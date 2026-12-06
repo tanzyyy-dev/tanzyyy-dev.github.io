@@ -30,9 +30,10 @@ export const shotokuChallenge: Game = {
   playUrl: 'https://tanzyyy-dev.github.io/shotoku-challenge/',
   repositoryUrl: 'https://github.com/tanzyyy-dev/shotoku-challenge',
   releasedAt: '2026-11-29',
-  updatedAt: '2026-11-30',
-  version: null,
+  updatedAt: '2026-12-06',
+  version: '1.1.0',
   updateNotes: [
+    { ja: '各問題の選択肢に含まれる漢字にふりがな（ルビ）を追加', en: 'Added furigana (reading guides) to kanji in the answer choices.' },
     { ja: '10問ごとに4音声を聞き分ける関所を追加', en: 'Added four-voice checkpoints every ten questions.' },
     { ja: '50問目からランダムな伴奏が流れるように変更', en: 'Added randomized background music from question 50.' }
   ]
