@@ -6,7 +6,7 @@ export const shotokuChallenge: Game = {
   category: 'games',
   genre: { ja: '音声聞き分けクイズ', en: 'Listening quiz' },
   format: 'browser',
-  homeFeature: 'new-release',
+  homeFeature: 'update',
   authRequirement: 'none',
   pricingModel: 'free',
   availabilityStatus: 'active',
