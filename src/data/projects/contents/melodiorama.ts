@@ -17,8 +17,8 @@ export const melodiorama: Content = {
     type: 'image',
     src: '/images/contents/melodiorama-demo.gif',
     alt: {
-      ja: '螺旋のカリヨン、月夜の湖、ろうそくのピラミッド、グラスハープの4作品をつないだ演奏デモ',
-      en: 'Animated demo of four works: Spiral Carillon, Lantern Lake, Candle Pyramid and Glass Reverie'
+      ja: '螺旋のカリヨン、月夜の湖、ろうそくのピラミッド、グラスハープの演奏シーンをつないだデモ',
+      en: 'Animated demo featuring Spiral Carillon, Lantern Lake, Candle Pyramid and Glass Reverie'
     }
   }],
   url: 'https://tanzyyy-dev.github.io/melodiorama/',
@@ -27,7 +27,7 @@ export const melodiorama: Content = {
   updatedAt: '2026-12-10',
   version: '1.0.0',
   updateNotes: [
-    { ja: 'Ver 1.0.0リリース（4作品収録）', en: 'Ver 1.0.0 released with four works' }
+    { ja: 'Ver 1.0.0リリース', en: 'Ver 1.0.0 released' }
   ],
   notes: [
     { ja: 'Three.jsによるリアルタイム3D描画とWeb Audio APIによる音響合成。音楽のタイムラインに合わせて演奏装置が動きます。', en: 'Real-time 3D rendering with Three.js and sound synthesis with the Web Audio API. The instruments move in sync with the musical timeline.' },
