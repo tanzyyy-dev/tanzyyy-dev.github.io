@@ -10,8 +10,8 @@ export const melodiorama: Content = {
   availabilityStatus: 'active',
   devices: ['pc', 'tablet', 'smartphone'],
   summary: {
-    ja: 'Music in motion. — 音楽が、動く彫刻になる。\n\n鉄球が奏でる螺旋のカリヨン、月夜の湖に広がる光の波紋、ろうそくで回るクリスマスピラミッド、光の妖精が奏でるグラスハープ。クラシックの名曲と独創的な演奏装置が一体となったWebアート作品。画面に触れるだけで、音と映像の世界が動き出します。訪れるたびにランダムで作品が選ばれ、お気に入りの作品はURLを保存していつでも鑑賞できます。',
-    en: 'Music in motion. — Music becomes a moving sculpture.\n\nA spiral carillon played by falling steel balls, ripples of light on a moonlit lake, a candle-powered Christmas pyramid, and a glass harp played by luminous fairies. Melodiorama brings classical music and imaginative instruments together in a browser-based artwork. Touch the screen to set the world of sound and motion in motion. A work is selected at random when you visit without a work ID, and you can save its URL to return to it anytime.'
+    ja: 'Music in motion. — 音楽が、動く彫刻になる。\n\n鉄球が奏でる螺旋のカリヨン、月夜の湖に広がる光の波紋、ろうそくで回るクリスマスピラミッド、光の妖精が奏でるグラスハープ。クラシックの名曲と独創的な演奏装置が一体となったWebアート作品。',
+    en: 'Music in motion. — Music becomes a moving sculpture.\n\nA spiral carillon played by falling steel balls, ripples of light on a moonlit lake, a candle-powered Christmas pyramid, and a glass harp played by luminous fairies. Melodiorama brings classical music and imaginative instruments together in a browser-based artwork.'
   },
   media: [{
     type: 'image',
