@@ -1,0 +1,645 @@
+{
+  "entries": [
+    {
+      "id": 1476585422,
+      "name": "shotoku-challenge",
+      "project": {
+        "slug": "shotoku-challenge",
+        "title": "聖徳太子ゲーム",
+        "category": "games",
+        "genre": {
+          "ja": "音声聞き分けクイズ",
+          "en": "Listening quiz"
+        },
+        "format": "browser",
+        "authRequirement": "none",
+        "pricingModel": "free",
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "同時に流れる3つの単語を聞き分け、四択から鳴らなかった単語を当てるゲーム。10問ごとの関所では、4つの音声から四択の中で唯一鳴った単語を選びます。聴き直しは1ゲームで5回まで。50問目からは伴奏が加わります。何問連続で正解できるか挑戦してみてください。",
+          "en": "Listen to three Japanese words played at once and pick the word you did not hear. At every tenth question, four words play and you pick the only choice you did hear. You have five replays per run, and background music starts at question 50. How long can you keep your streak going?"
+        },
+        "notices": [
+          {
+            "kind": "requirement",
+            "text": {
+              "ja": "音声を使用します。",
+              "en": "Audio is required to play."
+            }
+          }
+        ],
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/games/shotoku-challenge-demo.gif",
+            "alt": {
+              "ja": "聖徳太子ゲームのタイトル画面、再生前のカウントダウン、回答と結果画面",
+              "en": "Shotoku Challenge gameplay showing the title screen, listening countdown, answers, and results"
+            }
+          }
+        ],
+        "releasedAt": "2026-11-29",
+        "repositoryUrl": "https://github.com/tanzyyy-dev/shotoku-challenge",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/shotoku-challenge/",
+        "version": "1.1.0",
+        "updatedAt": "2026-12-06",
+        "updateNotes": [
+          {
+            "ja": "各問題の選択肢に含まれる漢字にふりがな（ルビ）を追加",
+            "en": "Added furigana (reading guides) to kanji in the answer choices."
+          },
+          {
+            "ja": "10問ごとに4音声を聞き分ける関所を追加",
+            "en": "Added four-voice checkpoints every ten questions."
+          },
+          {
+            "ja": "50問目からランダムな伴奏が流れるように変更",
+            "en": "Added randomized background music from question 50."
+          }
+        ],
+        "homeFeature": "update"
+      }
+    },
+    {
+      "id": 1461222653,
+      "name": "ukabete-asobo",
+      "project": {
+        "slug": "ukabete-asobo",
+        "title": "うかべてあそぼ",
+        "category": "games",
+        "genre": {
+          "ja": "お絵描き・サンドボックス",
+          "en": "Drawing sandbox"
+        },
+        "format": "browser",
+        "authRequirement": "none",
+        "pricingModel": "free",
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "描いた絵がふわふわ浮かんで動き出す！好きな絵を描いたり、キャラクターをつかんで動かしたり、自由に遊べるお絵描きブラウザゲーム。",
+          "en": "Draw your own characters and watch them float to life! A playful browser sandbox where you can create, move, and interact with your drawings."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/games/ukabete-asobo-demo.gif",
+            "alt": {
+              "ja": "「うかべてあそぼ」のお絵描き操作、浮かぶキャラクター、夜の花火を紹介するプレイ映像",
+              "en": "Gameplay animation showing the drawing tools, floating characters, and nighttime fireworks in Ukabete Asobo"
+            }
+          }
+        ],
+        "releasedAt": "2026-11-17",
+        "repositoryUrl": "https://github.com/tanzyyy-dev/ukabete-asobo",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/ukabete-asobo/",
+        "version": "2.0.0",
+        "updatedAt": "2026-11-19",
+        "updateNotes": [
+          {
+            "ja": "お絵描きの操作性を大幅に改善",
+            "en": "Significantly improved the drawing controls."
+          },
+          {
+            "ja": "浮かぶキャラクターに性格を追加",
+            "en": "Added personalities to floating characters."
+          },
+          {
+            "ja": "時間経過で発生するイベントを追加",
+            "en": "Added events that trigger over time."
+          },
+          {
+            "ja": "1分ごとに強風・雨・夜のイベントが発生する機能を追加（ver.1.1.0）",
+            "en": "Added strong wind, rain, and nighttime events that occur every minute (ver.1.1.0)."
+          },
+          {
+            "ja": "ピンチ操作による画面の拡大・縮小を無効化（ver.1.1.0）",
+            "en": "Disabled pinch-to-zoom gestures (ver.1.1.0)."
+          },
+          {
+            "ja": "Safariのダブルタップによる画面の拡大を無効化（ver.1.1.1）",
+            "en": "Disabled double-tap zoom in Safari (ver.1.1.1)."
+          }
+        ],
+        "homeFeature": "update"
+      }
+    },
+    {
+      "id": 1458067542,
+      "name": "hero-never-wins",
+      "project": {
+        "slug": "hero-never-wins",
+        "title": "主人公なのにやけに勝てない",
+        "category": "games",
+        "genre": {
+          "ja": "パチスロシミュレーター",
+          "en": "Pachislot simulator"
+        },
+        "format": "browser",
+        "authRequirement": "none",
+        "pricingModel": "free",
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "見た目は最強、実力は最弱。常に他力本願な筋肉主人公が、仲間の助けでなぜか継続するバトルボーナス特化型ブラウザゲーム。どこでもタップでサクサク遊べます。",
+          "en": "Strongest in looks, weakest in battle. A browser-based battle-bonus slot game where a helplessly reliant muscle hero keeps surviving thanks to allies—playable with simple tap-anywhere controls."
+        },
+        "notices": [
+          {
+            "kind": "info",
+            "text": {
+              "ja": "推奨年齢：18歳以上",
+              "en": "Recommended age: 18+"
+            }
+          }
+        ],
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/games/hero-never-wins.gif",
+            "alt": {
+              "ja": "「主人公なのにやけに勝てない」のプレイ画面",
+              "en": "Gameplay animation of HERO NEVER WINS"
+            }
+          }
+        ],
+        "releasedAt": "2026-11-15",
+        "repositoryUrl": "https://github.com/tanzyyy-dev/hero-never-wins",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/hero-never-wins/",
+        "version": "0.1.1",
+        "updatedAt": "2026-11-16",
+        "updateNotes": [
+          {
+            "ja": "iOS環境でのBGM再生の安定性を改善",
+            "en": "Improved BGM playback stability on iOS."
+          },
+          {
+            "ja": "初回ロードとゲーム開始時の動作を最適化",
+            "en": "Optimized initial loading and game startup."
+          },
+          {
+            "ja": "リール図柄の色彩・描画不具合を修正",
+            "en": "Fixed reel symbol color and rendering issues."
+          }
+        ],
+        "homeFeature": "update"
+      }
+    },
+    {
+      "id": 1452510277,
+      "name": "hacktempo",
+      "project": {
+        "slug": "hacktempo",
+        "title": "HACKTEMPO",
+        "category": "games",
+        "genre": {
+          "ja": "サイバーリズム・タイピング",
+          "en": "Cyber rhythm typing"
+        },
+        "format": "browser",
+        "authRequirement": "none",
+        "pricingModel": "free",
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "映画の天才ハッカー気分で猛烈打鍵！3難易度の専用楽曲に合わせて遊ぶ、PC・スマホ対応のサイバーリズムアクション。",
+          "en": "Mash keys like a movie hacker in this cyber rhythm action game, featuring three difficulty-specific tracks and PC/mobile controls."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/games/hollywood-hacker-demo.gif",
+            "alt": {
+              "ja": "HACKTEMPOのゲームプレイを紹介するアニメーション（旧バージョンの映像）",
+              "en": "HACKTEMPO gameplay animation (footage from an earlier version)"
+            }
+          }
+        ],
+        "releasedAt": "2026-10-14",
+        "repositoryUrl": "https://github.com/tanzyyy-dev/hacktempo",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/hacktempo/",
+        "version": "3.0.0",
+        "updatedAt": "2026-11-10",
+        "updateNotes": [
+          {
+            "ja": "THE HOLLYWOOD HACKERからHACKTEMPOへ改称し、プレイURL・リポジトリを刷新",
+            "en": "Renamed THE HOLLYWOOD HACKER to HACKTEMPO, with a new play URL and repository."
+          },
+          {
+            "ja": "スマホ向け4ボタン操作とプレイ画面を改善し、キーボードなしでもプレイ可能に",
+            "en": "Improved the mobile play screen and four touch controls for keyboard-free play."
+          },
+          {
+            "ja": "ゲーム中の一時停止・再開、ミッション選択への復帰に対応",
+            "en": "Added in-game pause/resume and return to mission selection."
+          },
+          {
+            "ja": "結果画面を整理し、詳細成績・認定証PNG保存・X共有を使いやすく改善",
+            "en": "Refined results, detailed stats, certificate PNG downloads, and sharing to X."
+          },
+          {
+            "ja": "ゲーム中の不要なキー入力やブラウザショートカットによる誤操作を軽減",
+            "en": "Reduced accidental inputs and browser shortcut interference during gameplay."
+          }
+        ],
+        "homeFeature": "update"
+      }
+    },
+    {
+      "name": "ai-distance",
+      "project": {
+        "slug": "ai-distance",
+        "title": "AIとのちょうどいい距離感",
+        "category": "contents",
+        "summary": {
+          "ja": "生成AIとの日常的なやり取りで感じる「あるある」や違和感を、短い漫画と文章で紹介するシリーズ。AIを活用したコンテンツ制作の試行錯誤も記録しています。",
+          "en": "A series of short comics and articles about the quirks and surprises of everyday interactions with generative AI, including experiments in AI-assisted content creation."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/contents/ai-distance-thumbnail.gif",
+            "alt": {
+              "ja": "「AIとのちょうどいい距離感」のサムネイル画像",
+              "en": "Thumbnail for Finding the Right Distance from AI"
+            }
+          }
+        ],
+        "url": "https://stellates.github.io/ai-distance/index.html",
+        "repositoryUrl": "https://github.com/stellates/ai-distance",
+        "availabilityStatus": "active",
+        "releasedAt": "2026-05-05",
+        "updatedAt": "2026-10-17",
+        "version": null,
+        "categoryLabel": {
+          "ja": "漫画",
+          "en": "Comics"
+        },
+        "genre": {
+          "ja": "4コマ漫画",
+          "en": "Four-panel comics"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "updateNotes": [
+          {
+            "ja": "2026年10月までに167本の記事を公開",
+            "en": "Published 167 articles by October 2026"
+          },
+          {
+            "ja": "ChatGPTやCodexを使った半自動化など、制作工程を試行錯誤",
+            "en": "Experimented with AI-assisted workflows using ChatGPT and Codex"
+          },
+          {
+            "ja": "現在は定期更新を設けず、アイデアが浮かんだときに記事を追加",
+            "en": "Now publishes occasionally when new ideas emerge"
+          }
+        ],
+        "notes": [
+          {
+            "ja": "個人制作の実験的な漫画・記事シリーズ",
+            "en": "An experimental personal comics and articles series"
+          },
+          {
+            "ja": "画像生成を含む制作工程にも生成AIを活用",
+            "en": "Generative AI is also used in the production process"
+          }
+        ]
+      },
+      "legacy": true
+    },
+    {
+      "id": 1466466176,
+      "name": "deslop-lab",
+      "project": {
+        "slug": "deslop-lab",
+        "title": "DeSlop Lab",
+        "category": "contents",
+        "categoryLabel": {
+          "ja": "インタラクティブ教材",
+          "en": "Interactive learning material"
+        },
+        "genre": {
+          "ja": "Webデザイン・生成AI",
+          "en": "Web design / Generative AI"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "AIが作ったWebサイトは、AIとの対話でどこまで改善できる？ 架空のAIアイドル「天音ルミ」の公式サイトを題材に、AI Slopの改善過程をスライダーで追体験できるWebデザイン教材。実際のプロンプトや修正理由、人間によるレビューも公開しています。",
+          "en": "How far can an AI-generated website be improved through dialogue with AI? Explore the evolution of a fictional AI idol Lumi Amane's website through an interactive slider, complete with actual prompts, design decisions, and human feedback."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/contents/deslop-lab-demo.gif",
+            "alt": {
+              "ja": "DeSlop Labでスライダーを操作し、天音ルミの公式サイトが段階的に改善される様子",
+              "en": "DeSlop Lab demo showing Lumi Amane’s website evolving step by step as the slider is moved"
+            }
+          }
+        ],
+        "releasedAt": "2026-11-21",
+        "notes": [
+          {
+            "ja": "Claude Opus 5.5による統括、Claude Haiku 5.5による実装、Codex CLIによる画像生成。",
+            "en": "Directed by Claude Opus 5.5, implemented by Claude Haiku 5.5, with images generated via Codex CLI."
+          },
+          {
+            "ja": "登場するアイドル、人物、団体、イベントはすべて架空です。",
+            "en": "The idol, people, organizations, and events featured are all fictional."
+          }
+        ],
+        "repositoryUrl": "https://github.com/tanzyyy-dev/deslop-lab",
+        "availabilityStatus": "active",
+        "url": "https://tanzyyy-dev.github.io/deslop-lab/",
+        "version": "1.0.0",
+        "updatedAt": "2026-11-21",
+        "updateNotes": [
+          {
+            "ja": "Ver 1.0.0リリース",
+            "en": "Ver 1.0.0 released"
+          }
+        ],
+        "homeFeature": "new-release"
+      }
+    },
+    {
+      "id": 1483173146,
+      "name": "web-mv-prototype",
+      "project": {
+        "slug": "web-mv-prototype",
+        "title": "君が消えるまで、あと三分。",
+        "category": "contents",
+        "categoryLabel": {
+          "ja": "インタラクティブMV",
+          "en": "Interactive music video"
+        },
+        "genre": {
+          "ja": "Webアート・音楽映像",
+          "en": "Web art / Music video"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "ブラウザを閉じると、彼女はいなくなる。\n\n電子世界に残された一人の少女と、画面越しに出会うあなたの物語。生成AIによる楽曲・イラストとThree.jsによるリアルタイム映像演出を組み合わせた、約4分28秒のインタラクティブWeb MV。完成済みの動画を使わず、ブラウザそのものを一つの映像作品にしています。",
+          "en": "Close the browser, and she disappears.\n\nThe story of a girl left alone in a digital world, and you, the person she meets through the screen. A four-minute interactive web music video combining AI-generated music and illustrations with real-time cinematic rendering powered by Three.js. No prerecorded video — the browser itself becomes the artwork."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/contents/web-mv-prototype-demo.gif",
+            "alt": {
+              "ja": "銀白色の髪の少女と電子世界の光や記憶の断片を描くWeb MVのデモ映像",
+              "en": "Web music video demo featuring a silver-haired girl, glowing particles and fragments of memory in a digital world"
+            }
+          }
+        ],
+        "releasedAt": "2026-12-04",
+        "notes": [
+          {
+            "ja": "ChatGPTによる企画・作詞・要件定義、Claude Opus 5.5による映像演出・実装、Codex CLIによる画像生成。",
+            "en": "Concept, lyrics and requirements by ChatGPT, cinematic direction and implementation by Claude Opus 5.5, and image generation via Codex CLI."
+          },
+          {
+            "ja": "Draw Things / WAI-illustrious-SDXL v17.0によるキャラクター原案。",
+            "en": "Original character design created using Draw Things / WAI-illustrious-SDXL v17.0."
+          },
+          {
+            "ja": "Three.js、GSAPを用いたリアルタイムレンダリング。",
+            "en": "Real-time rendering using Three.js and GSAP."
+          },
+          {
+            "ja": "バックエンドを持たない静的Webアート作品。",
+            "en": "A static web artwork with no backend."
+          }
+        ],
+        "repositoryUrl": "https://github.com/tanzyyy-dev/web-mv-prototype",
+        "availabilityStatus": "active",
+        "url": "https://tanzyyy-dev.github.io/web-mv-prototype/",
+        "version": "1.0.0",
+        "updatedAt": "2026-12-04",
+        "updateNotes": [
+          {
+            "ja": "Ver 1.0.0リリース",
+            "en": "Ver 1.0.0 released"
+          }
+        ],
+        "homeFeature": "new-release"
+      }
+    },
+    {
+      "id": 1489823566,
+      "name": "melodiorama",
+      "project": {
+        "slug": "melodiorama",
+        "title": "Melodiorama",
+        "category": "contents",
+        "categoryLabel": {
+          "ja": "インタラクティブWebアート",
+          "en": "Interactive web art"
+        },
+        "genre": {
+          "ja": "Webアート・音楽映像",
+          "en": "Web art / Musical animation"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "summary": {
+          "ja": "Music in motion. — 音楽が、動く彫刻になる。\n\n鉄球が奏でる螺旋のカリヨン、月夜の湖に広がる光の波紋、ろうそくで回るクリスマスピラミッド、光の妖精が奏でるグラスハープ。クラシックの名曲と独創的な演奏装置が一体となったWebアート作品。",
+          "en": "Music in motion. — Music becomes a moving sculpture.\n\nA spiral carillon played by falling steel balls, ripples of light on a moonlit lake, a candle-powered Christmas pyramid, and a glass harp played by luminous fairies. Melodiorama brings classical music and imaginative instruments together in a browser-based artwork."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/images/contents/melodiorama-demo.gif",
+            "alt": {
+              "ja": "螺旋のカリヨン、月夜の湖、ろうそくのピラミッド、グラスハープの演奏シーンをつないだデモ",
+              "en": "Animated demo featuring Spiral Carillon, Lantern Lake, Candle Pyramid and Glass Reverie"
+            }
+          }
+        ],
+        "releasedAt": "2026-12-10",
+        "notes": [
+          {
+            "ja": "Three.jsによるリアルタイム3D描画とWeb Audio APIによる音響合成。音楽のタイムラインに合わせて演奏装置が動きます。",
+            "en": "Real-time 3D rendering with Three.js and sound synthesis with the Web Audio API. The instruments move in sync with the musical timeline."
+          },
+          {
+            "ja": "外部の録音や映像素材を使用せず、ブラウザ内で音と映像を生成する静的Webアート作品。",
+            "en": "A static web artwork that generates sound and visuals in the browser without external recordings or visual assets."
+          }
+        ],
+        "repositoryUrl": "https://github.com/tanzyyy-dev/melodiorama",
+        "availabilityStatus": "active",
+        "url": "https://tanzyyy-dev.github.io/melodiorama/",
+        "version": "1.0.0",
+        "updatedAt": "2026-12-10",
+        "updateNotes": [
+          {
+            "ja": "Ver 1.0.0リリース",
+            "en": "Ver 1.0.0 released"
+          }
+        ],
+        "homeFeature": "new-release"
+      }
+    },
+    {
+      "id": 1501809741,
+      "name": "kids-toy-town",
+      "project": {
+        "slug": "kids-toy-town",
+        "category": "games",
+        "title": "ことことワールド",
+        "summary": {
+          "ja": "こわれた街をみんなで直し、働く車・船・飛行機・列車と一緒に平和な街を育てて眺める、子ども向けの3D箱庭ゲーム。4つの街をタップだけで遊べます。",
+          "en": "A gentle 3D sandbox game for children: help rebuild four towns with vehicles, boats, planes and trains, then enjoy watching the peaceful worlds you helped create. Play with simple taps."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/synced/f3c2c74b99a78dd7641f981424e69c1b08c032b00ec2be0d0789757bef148f3a.jpg",
+            "alt": {
+              "ja": "4つの街を選べることことワールドのトップ画面",
+              "en": "Kotokoto World town selection screen"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/7f9a7605b84297ad340a3f9c69515540acd690526cdaffa6818b44fae8ff882d.jpg",
+            "alt": {
+              "ja": "平和になったことことタウン",
+              "en": "The peaceful Kotokoto town"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/1b11dba18fa703e03e39d9382aed5e4795237a58adb5b7baaa35f5005b12373f.jpg",
+            "alt": {
+              "ja": "復興後のみなとタウン",
+              "en": "The restored harbor town"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/b72047b63321775f009e613cfd0c3674d37961a79fca3c5e1288b004a01a8fc7.jpg",
+            "alt": {
+              "ja": "平和になった空港の街、そらタウン",
+              "en": "The peaceful airport town"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/07079411ca1cdcef6a3181bc84ee28cb2d6064fb7c0032ea34f96aacf218dc02.jpg",
+            "alt": {
+              "ja": "列車やロープウェイが走るやまタウン",
+              "en": "The mountain town with trains and ropeways"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/1757e9157bb4ccfb8c6200f0463858fe7a96f3cf03b52cf10df657d67d4148d3.jpg",
+            "alt": {
+              "ja": "スマートフォンで表示したみなとタウン",
+              "en": "Harbor town on a smartphone"
+            }
+          }
+        ],
+        "releasedAt": "2026-12-19",
+        "genre": {
+          "ja": "子ども向け3D箱庭・街の復興",
+          "en": "Children's 3D sandbox / town restoration"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "format": "browser",
+        "pricingModel": "free",
+        "authRequirement": "none",
+        "notices": [
+          {
+            "kind": "storage",
+            "text": {
+              "ja": "進行状況は使用する端末のブラウザ内に保存されます。",
+              "en": "Progress is saved locally in your browser on your device."
+            }
+          },
+          {
+            "kind": "info",
+            "text": {
+              "ja": "30分遊ぶと60分の休憩に入ります。インターネット接続が必要です。",
+              "en": "After 30 minutes of play, a 60-minute break begins. An internet connection is required."
+            }
+          }
+        ],
+        "repositoryUrl": "https://github.com/tanzyyy-dev/kids-toy-town",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/kids-toy-town/",
+        "version": "6.6.0",
+        "updatedAt": "2026-12-19",
+        "updateNotes": [
+          {
+            "ja": "4つの街でブロック建築を楽しめるようになりました。",
+            "en": "Added block-building activities across all four towns."
+          },
+          {
+            "ja": "建築エリアの景観や夜の明かり、街の演出を改善しました。",
+            "en": "Improved construction-area scenery, nighttime lighting and town presentation."
+          }
+        ],
+        "homeFeature": "new-release"
+      }
+    }
+  ],
+  "articles": [
+    {
+      "id": "3f5767d2a379941af8d2",
+      "title": "MacBook Air M5（24GB）＋ローカル生成AIだけでアニメOP/ED風MVを作らせてみた（Gemini 4 Carbon / GPT-6.3 Astra / Opus 5.5 比較）",
+      "url": "https://qiita.com/tanzyto40/items/3f5767d2a379941af8d2",
+      "date": "2026-12-13"
+    },
+    {
+      "id": "a8c22cc77bc64e79243b",
+      "title": "おじさんとAIとの距離感 - 2026年11月",
+      "url": "https://qiita.com/tanzyto40/items/a8c22cc77bc64e79243b",
+      "date": "2026-11-18"
+    },
+    {
+      "id": "56e8e07ecb894602c0f8",
+      "title": "「守る側が最大の急所になる」歴史は繰り返す——2005年のウイルスバスターから飲食店のLINE登録まで考えるセキュリティの現実",
+      "url": "https://qiita.com/tanzyto40/items/56e8e07ecb894602c0f8",
+      "date": "2026-10-24"
+    }
+  ]
+}
