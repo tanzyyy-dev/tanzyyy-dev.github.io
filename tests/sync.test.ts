@@ -68,7 +68,19 @@ test('three category templates and opt-out', () => {
   ])
     assert.throws(() => check({ ...doc, ...patch }));
 });
-test('all seven migration records round-trip including localized notes and media', async () => {
+test('seven migrations survive serialization and honor deletion and opt-out', async () => {
+  const baseline = [...games, ...contents];
+  const repos = [site];
+  const files = new Map<string, Buffer<ArrayBuffer>>();
+  const get = async (url: string) => {
+    if (url.includes('stellates/')) return json(repo('ai-distance', 20));
+    if (url.includes('/contents/'))
+      return files.get(url.split('/')[5]) ?? missing;
+    return mock(doc, repos)(url);
+  };
+  const reload = (state: unknown) => JSON.parse(JSON.stringify(state));
+  const collect = (state: unknown) =>
+    sync(reload(state), get, quiet, quiet, false, baseline);
   for (const p of [...games, ...contents].filter(
     (p) => p.slug !== 'ai-distance',
   )) {
@@ -91,7 +103,50 @@ test('all seven migration records round-trip including localized notes and media
     if ('playUrl' in x)
       (Object.assign(x, { url: x.playUrl }),
         Reflect.deleteProperty(x, 'playUrl'));
-    assert.deepEqual(await convert(x, repo(p.slug, 2), p), p);
+    repos.push(repo(p.slug, repos.length + 1));
+    files.set(p.slug, json({ content: json(x).toString('base64') }));
+  }
+  const migrated = await collect(initial(baseline));
+  assert.equal(
+    migrated.entries.filter((entry: { legacy?: boolean }) => !entry.legacy)
+      .length,
+    7,
+  );
+  assert.deepEqual(
+    migrated.entries.map((entry: { project: unknown }) => entry.project),
+    baseline,
+  );
+  for (const [name, file] of [...files]) {
+    for (const stop of ['delete', 'opt-out']) {
+      if (stop === 'delete') files.delete(name);
+      else
+        files.set(
+          name,
+          json({ content: json({ published: false }).toString('base64') }),
+        );
+      const hidden = await collect(migrated);
+      assert.deepEqual(
+        hidden.entries,
+        migrated.entries.filter(
+          (entry: { name: string }) => entry.name !== name,
+        ),
+      );
+      assert.deepEqual(await collect(hidden), hidden);
+      assert.deepEqual(
+        await sync(
+          reload(hidden),
+          async () => {
+            throw Error('offline');
+          },
+          quiet,
+          quiet,
+          false,
+          baseline,
+        ),
+        hidden,
+      );
+    }
+    files.set(name, file);
   }
 });
 test('discover, release, repeat, ignore regression and prereleases', async () => {

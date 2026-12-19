@@ -48,6 +48,7 @@ npm run preview
 ```bash
 npm run check:work -- /path/to/work/portfolio.json
 npm test
+node --test tests/deployment.test.mjs
 npx tsc --noEmit
 npm run validate:projects
 npm run build

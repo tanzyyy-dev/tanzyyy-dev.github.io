@@ -52,7 +52,16 @@ jobs:
             git worktree add --detach .portfolio FETCH_HEAD
             test -s .portfolio/state.json
           elif [[ "$BOOTSTRAP" == true ]]; then
-            git worktree add --orphan -b portfolio-data .portfolio
+            git --version
+            help=$(git worktree add -h 2>&1 || true)
+            if [[ "$help" == *--orphan* ]]; then
+              echo "Using git worktree add --orphan"
+              git worktree add --orphan -b portfolio-data .portfolio
+            else
+              echo "Using git switch --orphan"
+              git worktree add --detach .portfolio HEAD
+              git -C .portfolio switch --orphan portfolio-data
+            fi
           else
             echo "::error::Restore portfolio-data or run the first manual bootstrap"
             exit 1
@@ -109,7 +118,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.build.outputs.sha }}
-      - run: |
+      - name: Acknowledge publication
+        run: |
           git rm pending
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pages published"
           git push origin HEAD:refs/heads/portfolio-data
