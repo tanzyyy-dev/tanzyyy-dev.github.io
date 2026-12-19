@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { games } from './projects/games';
 import { tools } from './projects/tools';
 import { contents } from './projects/contents';
