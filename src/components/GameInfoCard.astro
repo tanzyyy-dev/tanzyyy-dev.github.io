@@ -58,6 +58,7 @@ const dateLabel = (date: string) => new Intl.DateTimeFormat(ja ? 'ja-JP' : 'en-U
             <ul class="game-info-update-lines">
               {updateSlots.map(line => <li>{line}</li>)}
             </ul>
+            {game.releaseUrl && <a href={game.releaseUrl}>{ja ? 'リリース詳細' : 'Release notes'}</a>}
           </div>
           <div class="game-info-notes">
             <span class="game-info-label">{ja?'備考':'Notes'}</span>

@@ -1,0 +1,264 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ja": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 2000
+        },
+        "en": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "ja",
+        "en"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "published": {
+          "const": false
+        }
+      },
+      "required": [
+        "published"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "published": {
+          "const": true
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "category": {
+          "enum": [
+            "games",
+            "tools",
+            "contents"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 2000
+        },
+        "summary": {
+          "$ref": "#/definitions/text"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "maintenance",
+            "coming-soon",
+            "discontinued"
+          ]
+        },
+        "releasedAt": {
+          "type": "string",
+          "format": "date"
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "image"
+              },
+              "src": {
+                "type": "string",
+                "pattern": "^(/images/)?([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.(gif|webp|jpg|jpeg|png)$"
+              },
+              "alt": {
+                "$ref": "#/definitions/text"
+              }
+            },
+            "required": [
+              "type",
+              "src",
+              "alt"
+            ]
+          },
+          "maxItems": 6
+        },
+        "release": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "const": "manual"
+                },
+                "version": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "maxLength": 2000
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/text"
+                  },
+                  "maxItems": 100
+                }
+              },
+              "required": [
+                "source",
+                "version",
+                "updatedAt",
+                "notes"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "const": "github"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            }
+          ]
+        },
+        "$schema": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 2000
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^@\\s?#]+$"
+        },
+        "genre": {
+          "$ref": "#/definitions/text"
+        },
+        "categoryLabel": {
+          "$ref": "#/definitions/text"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pc",
+              "tablet",
+              "smartphone"
+            ]
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "format": {
+          "enum": [
+            "browser",
+            "download"
+          ]
+        },
+        "pricingModel": {
+          "enum": [
+            "free",
+            "freemium",
+            "paid"
+          ]
+        },
+        "authRequirement": {
+          "enum": [
+            "none",
+            "optional",
+            "required"
+          ]
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "maxItems": 100
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "requirement",
+                  "storage",
+                  "info"
+                ]
+              },
+              "text": {
+                "$ref": "#/definitions/text"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ]
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "published",
+        "slug",
+        "category",
+        "title",
+        "summary",
+        "status",
+        "releasedAt",
+        "media",
+        "release"
+      ],
+      "if": {
+        "properties": {
+          "category": {
+            "const": "games"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "url",
+          "genre",
+          "devices",
+          "format",
+          "pricingModel",
+          "authRequirement"
+        ]
+      }
+    }
+  ]
+}

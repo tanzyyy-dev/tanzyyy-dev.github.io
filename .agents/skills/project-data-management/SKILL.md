@@ -5,6 +5,8 @@ description: Register, review, update, or retire portfolio works by reading the 
 
 # Portfolio project data management
 
+For public organization works, follow `../portfolio-publish/SKILL.md` and `manual/portfolio-sync.md`. The TypeScript workflow below applies only to the offline baseline. Never register a synced work twice or restore missing live works from the baseline.
+
 ## Purpose and boundaries
 
 Maintain the portfolio's **Git-tracked source data** without a CMS, database, or persistent admin site. Optimize for a human to inspect and adjust proposed data before it is written. Do not alter the site's layout, styles, routing, analytics, or unrelated data as part of a data-maintenance request.

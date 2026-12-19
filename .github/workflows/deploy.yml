@@ -5,34 +5,121 @@ on:
     paths:
       - 'src/**'
       - 'public/**'
-      - 'package.json'
-      - 'package-lock.json'
+      - 'scripts/**'
+      - 'schemas/**'
+      - 'package*.json'
       - 'astro.config.mjs'
       - 'tsconfig.json'
       - '.github/workflows/deploy.yml'
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+    inputs:
+      bootstrap:
+        description: Initialize portfolio-data only on first installation
+        type: boolean
+        default: false
+
+permissions: {}
 concurrency:
   group: github-pages-deployment
   cancel-in-progress: false
+
 jobs:
-  deploy:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.snapshot.outputs.publish }}
+      sha: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - run: npm test
+      - name: Restore authoritative snapshot
+        env:
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: |
+          ref=$(git ls-remote --heads origin refs/heads/portfolio-data)
+          if [[ -n "$ref" ]]; then
+            git fetch --depth=1 origin refs/heads/portfolio-data
+            git worktree add --detach .portfolio FETCH_HEAD
+            test -s .portfolio/state.json
+          elif [[ "$BOOTSTRAP" == true ]]; then
+            git --version
+            help=$(git worktree add -h 2>&1 || true)
+            if [[ "$help" == *--orphan* ]]; then
+              echo "Using git worktree add --orphan"
+              git worktree add --orphan -b portfolio-data .portfolio
+            else
+              echo "Using git switch --orphan"
+              git worktree add --detach .portfolio HEAD
+              git -C .portfolio switch --orphan portfolio-data
+            fi
+          else
+            echo "::error::Restore portfolio-data or run the first manual bootstrap"
+            exit 1
+          fi
+      - name: Collect public data
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: npm run sync -- --init
+      - name: Check for changes
+        id: snapshot
+        run: |
+          git -C .portfolio add -A
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]] || ! git -C .portfolio diff --cached --quiet || [[ -f .portfolio/pending ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.snapshot.outputs.publish == 'true'
+        run: npm run build
+      - if: steps.snapshot.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      - name: Save validated data before publication
+        if: steps.snapshot.outputs.publish == 'true'
+        working-directory: .portfolio
+        run: |
+          touch pending
+          git add pending
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Sync portfolio"
+            git push origin HEAD:refs/heads/portfolio-data
+          fi
+          echo "SNAPSHOT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - id: revision
+        run: echo "sha=$SNAPSHOT" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  acknowledge:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+      - name: Acknowledge publication
+        run: |
+          git rm pending
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pages published"
+          git push origin HEAD:refs/heads/portfolio-data

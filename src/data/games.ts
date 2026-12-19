@@ -1,6 +1,7 @@
 import type { Lang } from './content';
-import { games } from './projects/games';
-import type { Game } from './types';
+import { catalog } from './catalog';
+const games = catalog.filter((p): p is Game => p.category === 'games');
+import type { Game, AuthRequirement, PricingModel, AvailabilityStatus } from './types';
 export type { Game, AuthRequirement, PricingModel, AvailabilityStatus } from './types';
 // Labels are prepared for future UI integration; existing cards/details are unchanged.
 export const authRequirementLabels: Record<AuthRequirement, Record<Lang, string>> = {
