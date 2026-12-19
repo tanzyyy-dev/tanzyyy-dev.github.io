@@ -6,12 +6,23 @@
     "dev": "astro dev",
     "build": "npm run validate:projects && astro build",
     "preview": "astro preview",
-    "validate:projects": "node scripts/validate-projects.mjs"
+    "validate:projects": "node scripts/validate-projects.mjs",
+    "sync": "tsx scripts/sync.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "check:work": "node scripts/check-work.mjs",
+    "postbuild": "tsx scripts/verify-output.ts"
   },
   "dependencies": {
     "astro": "^5.0.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "prettier": "^3.10.3",
+    "semver": "^7.8.6",
+    "sharp": "^0.34.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.0.0"
   }
 }

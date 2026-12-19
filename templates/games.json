@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tanzyyy-dev/tanzyyy-dev.github.io/main/schemas/portfolio.schema.json",
+  "schemaVersion": 1,
+  "published": true,
+  "slug": "example",
+  "category": "games",
+  "title": "Example",
+  "summary": {
+    "ja": "作品紹介",
+    "en": "Description"
+  },
+  "status": "active",
+  "url": "https://example.com/",
+  "media": [],
+  "releasedAt": "2026-01-01",
+  "release": {
+    "source": "github"
+  },
+  "genre": {
+    "ja": "パズル",
+    "en": "Puzzle"
+  },
+  "devices": [
+    "pc"
+  ],
+  "format": "browser",
+  "pricingModel": "free",
+  "authRequirement": "none"
+}

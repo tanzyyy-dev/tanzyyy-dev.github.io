@@ -15,6 +15,7 @@ export type ProjectBase<Category extends ProjectCategory> = {
   summary: LocalizedText;
   media: ProjectMedia[];
   repositoryUrl?: string;
+  releaseUrl?: string;
   homeFeature?: 'new-release' | 'recommended' | 'update';
   availabilityStatus: AvailabilityStatus;
   releasedAt: string | null;

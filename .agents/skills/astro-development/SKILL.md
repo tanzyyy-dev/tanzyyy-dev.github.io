@@ -5,6 +5,8 @@ description: Implement and verify the tanzyyy-dev Astro and TypeScript website. 
 
 # Astro development and verification
 
+Live project data comes from the snapshot through `src/data/catalog.ts`. The category modules below are the offline seed. Keep network calls out of pages and components. Run `npm test` for synchronization changes.
+
 ## Project conventions
 
 - Use Astro + TypeScript, generating static output compatible with GitHub Pages.
