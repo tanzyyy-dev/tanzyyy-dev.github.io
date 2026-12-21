@@ -624,6 +624,12 @@
   ],
   "articles": [
     {
+      "id": "1cc877797b2ba78f921c",
+      "title": "【macOS】ImageThumbnailExtensionが数百GBのメモリを消費する原因を調べたら、Quarto付属の2,380バイトのSVGに辿り着いた",
+      "url": "https://qiita.com/tanzyto40/items/1cc877797b2ba78f921c",
+      "date": "2026-12-21"
+    },
+    {
       "id": "3f5767d2a379941af8d2",
       "title": "MacBook Air M5（24GB）＋ローカル生成AIだけでアニメOP/ED風MVを作らせてみた（Gemini 4 Carbon / GPT-6.3 Astra / Opus 5.5 比較）",
       "url": "https://qiita.com/tanzyto40/items/3f5767d2a379941af8d2",
@@ -634,12 +640,6 @@
       "title": "おじさんとAIとの距離感 - 2026年11月",
       "url": "https://qiita.com/tanzyto40/items/a8c22cc77bc64e79243b",
       "date": "2026-11-18"
-    },
-    {
-      "id": "56e8e07ecb894602c0f8",
-      "title": "「守る側が最大の急所になる」歴史は繰り返す——2005年のウイルスバスターから飲食店のLINE登録まで考えるセキュリティの現実",
-      "url": "https://qiita.com/tanzyto40/items/56e8e07ecb894602c0f8",
-      "date": "2026-10-24"
     }
   ]
 }
