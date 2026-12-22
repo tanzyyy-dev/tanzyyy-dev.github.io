@@ -12,10 +12,14 @@ const SEG = 120;
 function cloth() {
   const pos: number[] = [];
   const idx: number[] = [];
-  // position = (angle, height 0..1, part): part 0 cloak, 1 hood outside, 2 hood inside.
-  const sheet = (part: number, rows: number, seg: number) => {
+  // position = (angle, height 0..1, part): part 0 cloak, 1 hood outside, 2 hood inside, 3 the darkness at the neck.
+  const sheet = (part: number, rows: number, seg: number, from = 0) => {
     const first = pos.length / 3;
-    for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) pos.push((i / seg) * Math.PI * 2, j / rows, part);
+    for (let j = 0; j <= rows; j++) {
+      // The crown of the hood is round: it needs its rows close together.
+      const h = part ? 1 - (1 - j / rows) ** 1.55 : j / rows;
+      for (let i = 0; i <= seg; i++) pos.push((i / seg) * Math.PI * 2, from + (1 - from) * h, part);
+    }
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < seg; i++) {
         const a = first + j * (seg + 1) + i;
@@ -24,8 +28,10 @@ function cloth() {
     }
   };
   sheet(0, ROWS, SEG);
-  sheet(1, 34, 64);
-  sheet(2, 14, 28);
+  sheet(1, 40, 96);
+  // Only what can be seen through the opening; lower down it would come out at the shoulders.
+  sheet(2, 14, 32, 0.3);
+  sheet(3, 3, 32);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setIndex(idx);
@@ -35,6 +41,7 @@ function cloth() {
 const shape = /* glsl */ `
 uniform vec4 uGait;   /* phase, speed, breath time, wetness */
 uniform vec2 uLag;    /* where the hem trails to, in body space */
+uniform vec3 uPose;   /* leaning forward, rising (-1) or falling (1), sinking into the knees */
 uniform float uWind;
 
 float bell(float x, float w) { return exp(-x * x / (w * w)); }
@@ -68,6 +75,10 @@ vec3 cloak(float a, float h) {
   /* A slight stoop, as of someone walking for a long time. */
   p.z += 0.035 * h * h;
   p.xz += uLag * loose * (1.0 + 0.25 * sin(a * 3.0 + uGait.z * 2.0));
+  /* In the air the cloth is a parachute; on the way up it hangs. */
+  float up = max(uPose.y, 0.0), down = max(-uPose.y, 0.0);
+  p.xz *= 1.0 + loose * (0.62 * up - 0.22 * down + 0.30 * uPose.z) * (1.0 + 0.18 * sin(a * 5.0 + uGait.z * 9.0));
+  p.y += loose * up * (0.34 + 0.07 * sin(a * 4.0 + uGait.z * 11.0));
   p.xz += vec2(sin(uGait.z * 1.7 + h * 3.0), cos(uGait.z * 1.3 + h * 4.0)) * loose * (0.005 + 0.05 * uWind);
   p.y += loose * loose * (0.022 * min(speed, 4.0) * (0.5 - 0.5 * cos(a)) + 0.022 * f + 0.012 * sin(a * 2.0 + 1.0));
   p.y += 0.022 * abs(cos(step)) * min(1.0, speed * 0.5) * h;
@@ -75,7 +86,7 @@ vec3 cloak(float a, float h) {
   return p;
 }
 
-/* Hood: falls over the shoulders, stands around the head, ends in a soft tip. */
+/* Hood: lies on the shoulders like a short cape, stands around the head, ends in a soft tip. */
 vec3 hood(float a, float v, float inside) {
   float r = mix(0.232, 0.142, smoothstep(0.0, 0.30, v));
   r = mix(r, 0.150, smoothstep(0.30, 0.55, v));
@@ -91,17 +102,34 @@ vec3 hood(float a, float v, float inside) {
   /* The rim of the opening is drawn forward. */
   float front = bell(wrapPi(a), 0.95) * smoothstep(0.20, 0.42, v) * (1.0 - smoothstep(0.74, 0.97, v));
   p.z += 0.052 * front;
+  p.y += 0.022 * abs(cos(uGait.x * PI)) * min(1.0, uGait.y * 0.5) + 0.006 * sin(uGait.z * 1.5);
+  p.xz += uLag * 0.05;
   if (inside > 0.5) {
     p.z = 0.012 + (p.z - 0.036) * 0.80 - 0.075 * front;
     p.x *= 0.86;
     p.y = 1.52 + (p.y - 1.52) * 0.90;
+    return p;
   }
-  p.y += 0.022 * abs(cos(uGait.x * PI)) * min(1.0, uGait.y * 0.5) + 0.006 * sin(uGait.z * 1.5);
-  p.xz += uLag * 0.05;
-  return p;
+  /* The cape rests on the cloak: a layer of its own thickness above whatever the cloak does there. */
+  float u = clamp(v / 0.34, 0.0, 1.0);
+  float hem = 0.770 + 0.016 * sin(a * 2.0 + 0.6) + 0.008 * sin(a * 5.0) - 0.040 * back;
+  vec3 rest = cloak(a, mix(hem, 1.0, u * (1.35 - 0.35 * u)));
+  rest.xz += vec2(sin(a), cos(a)) * (0.015 + 0.027 * u * u);
+  rest.y += 0.006 + 0.010 * u;
+  return mix(rest, p, smoothstep(0.62, 1.0, u));
+}
+/* Nobody is inside: without this one could look down through the collar to the ground. */
+vec3 collar(float a, float r) {
+  vec3 rim = cloak(a, 0.985), axis = 0.5 * (cloak(0.0, 0.985) + cloak(PI, 0.985));
+  return mix(vec3(axis.x, rim.y, axis.z), rim, r);
 }
 vec3 body(float a, float h, float part) {
-  return part < 0.5 ? cloak(a, h) : hood(a, h, part - 1.0);
+  vec3 p = part < 0.5 ? cloak(a, h) : part > 2.5 ? collar(a, h) : hood(a, h, part - 1.0);
+  /* Knees give way on landing; a runner leans into the way. */
+  p.y *= 1.0 - 0.17 * uPose.z;
+  float c = cos(uPose.x), s = sin(uPose.x);
+  float bend = smoothstep(0.0, 1.0, p.y);
+  return vec3(p.x, mix(p.y, p.y * c - p.z * s, bend), p.z + p.y * s * bend);
 }`;
 
 export class Figure {
@@ -110,9 +138,12 @@ export class Figure {
   private lagZ = 0;
   private velX = 0;
   private velZ = 0;
+  private lean = 0;
+  private fall = 0;
   private own = uniforms({
     uGait: { value: new Vector4() },
     uLag: { value: new Vector2() },
+    uPose: { value: new Vector3() },
     uWind: { value: 0 },
     uAmbient: { value: 1 },
     uShow: { value: 1 },
@@ -207,9 +238,10 @@ export class Figure {
   update(dt: number, time: number, p: Player, wind: number, ambient: number) {
     const s = Math.sin(p.heading);
     const c = Math.cos(p.heading);
-    // The hem follows the body like something hung from a spring.
-    const ax = -p.vx * 0.062 - this.lagX;
-    const az = -p.vz * 0.062 - this.lagZ;
+    // The hem follows the body like something hung from a spring, and there is only so much cloth.
+    const pull = 0.062 / (1 + Math.max(0, p.speed - 5) * 0.09);
+    const ax = -p.vx * pull - this.lagX;
+    const az = -p.vz * pull - this.lagZ;
     const n = 3;
     for (let i = 0; i < n; i++) {
       const h = dt / n;
@@ -222,6 +254,10 @@ export class Figure {
     const lz = this.lagX * s + this.lagZ * c;
     const spin = Math.max(-1, Math.min(1, p.turning * 0.12));
     this.own.uLag.value.set(lx - spin * 0.05, lz);
+    const rush = Math.max(0, Math.min(1, (p.speed - 5) / 4));
+    this.lean += (rush * 0.3 - this.lean) * (1 - Math.exp(-dt * 6));
+    this.fall += ((p.air ? Math.max(-1, Math.min(1, -p.vy / 4.4)) : 0) - this.fall) * (1 - Math.exp(-dt * (p.air ? 9 : 7)));
+    this.own.uPose.value.set(this.lean, this.fall, p.squash);
     this.own.uGait.value.set(p.stride, p.speed, time, p.wet ? 1 : 0);
     this.own.uWind.value = wind;
     this.own.uAmbient.value = ambient;

@@ -19,6 +19,8 @@ export interface Save {
   walked: number;
   tree: string;
   started: string;
+  /** How often what was sealed has been set free. */
+  pup?: number;
 }
 
 const KEY = 'mimei';
@@ -61,14 +63,17 @@ export interface Settings {
   volume: number;
   calm: boolean;
   quality: 'auto' | 'high' | 'low';
+  /** Running and jumping have been explained. */
+  moves: boolean;
 }
 export function loadSettings(): Settings {
-  const base: Settings = { volume: 0.9, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto' };
+  const base: Settings = { volume: 0.9, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto', moves: false };
   try {
     const raw = JSON.parse(localStorage.getItem(`${KEY}-settings`) ?? '{}');
     if (typeof raw.volume === 'number') base.volume = Math.min(1, Math.max(0, raw.volume));
     if (typeof raw.calm === 'boolean') base.calm = raw.calm;
     if (['auto', 'high', 'low'].includes(raw.quality)) base.quality = raw.quality;
+    base.moves = raw.moves === true;
   } catch {
     // Defaults are fine.
   }

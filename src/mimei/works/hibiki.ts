@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, DoubleSide, DynamicDrawUsage, GLSL3, LinearFilter,
-  Mesh, PlaneGeometry, Points, RedFormat, ShaderMaterial, UnsignedByteType, Vector3,
+  Mesh, PlaneGeometry, Points, Quaternion, RedFormat, ShaderMaterial, UnsignedByteType, Vector3,
 } from 'three';
 import { clamp, ease, mix } from '../core/director';
 import type { View } from '../core/rig';
@@ -20,6 +20,19 @@ const L = HIBIKI.plate;
 const RESONANCE = [5, 10, 17, 25, 34, 50, 65];
 const NOTES = [50, 57, 62, 65, 69, 76, 81];
 const WANTED = 4;
+/**
+ * The figures to look for, from easy to fine: which resonance, and whether the
+ * plate is touched towards the middle of a side (0) or towards a corner (1).
+ */
+const FIGURES: [band: number, corner: number][] = [[1, 1], [3, 0], [4, 1], [5, 0], [2, 1], [6, 0], [0, 0]];
+const cornerOf = (band: number) => FIGURES.find(([b]) => b === band)![1];
+/** Distance from the middle at which a resonance answers best. */
+const radiusOf = (band: number) => ((band + 0.5) / 7) * 2.3;
+/** The plate has eight good directions; a finger this close to one of them is led onto it (wider for the wanted figure). */
+const LEAD = 0.14;
+const LEAD_WANTED = 0.27;
+const EIGHTH = Math.PI / 4;
+const PANEL = 1.62;
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
 /**
@@ -28,7 +41,8 @@ const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
  * The plate is solved as a sum of its own modes, driven at the point that is
  * touched: u(x) = sum f(x0) f(x) / (w_mode - w + i g). The place of the touch
  * decides which modes answer, its distance from the centre decides the pitch,
- * and the grains only ever wander away from whatever moves.
+ * and the grains only ever wander away from whatever moves. Beyond the plate
+ * floats the figure to look for; it brightens as the sand comes closer to it.
  */
 export class Hibiki extends Work {
   readonly k = K;
@@ -49,13 +63,25 @@ export class Hibiki extends Work {
   private omega = RESONANCE[0];
   private band = 0;
   private held = 0;
+  /** Seconds for which the sand has kept the wanted shape. */
+  private fits = 0;
   private view: View = { eye: new Vector3(), at: new Vector3(), fov: 42 };
   private bearing = NaN;
   private touching = false;
   private keyBand = -1;
   private keyDown = false;
   found = new Set<number>();
-  private prints: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; tex: DataTexture; lit: number }[] = [];
+  private prints: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; lit: number; home: Vector3; rest: Quaternion; flight: number }[] = [];
+  /** The figure that is wanted now, upright beyond the plate, and where to find it. */
+  private goal = -1;
+  private panel: Mesh<PlaneGeometry, ShaderMaterial>;
+  private guide: Mesh<PlaneGeometry, ShaderMaterial>;
+  /** Direction for which the figure was drawn, and by how many quarters it has turned after the finger. */
+  private facing = 0;
+  private quarter = 0;
+  private turned = 0;
+  private near = 0;
+  private searching = 0;
   private voice: Drone | null = null;
   private hum: Drone | null = null;
   private sand: Playing | null = null;
@@ -121,35 +147,41 @@ export class Hibiki extends Work {
 
     // The figures that were found stand around the plate as pale prints.
     for (let i = 0; i < 7; i++) {
-      const tex = new DataTexture(new Uint8Array(G * G), G, G, RedFormat, UnsignedByteType);
-      tex.minFilter = tex.magFilter = LinearFilter;
-      const mesh = new Mesh(new PlaneGeometry(0.78, 0.78), new ShaderMaterial({
-        glslVersion: GLSL3, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
-        uniforms: uniforms({ uMap: { value: tex }, uLit: { value: 0 } }),
-        vertexShader: /* glsl */ `
-          out vec2 vUv; out vec3 vWorld;
-          void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: /* glsl */ `
-          ${GLSL}
-          uniform sampler2D uMap; uniform float uLit;
-          in vec2 vUv; in vec3 vWorld; out vec4 outColor;
-          void main() {
-            float line = texture(uMap, vUv).r;
-            line = pow(line, 2.2);
-            vec2 e = min(vUv, 1.0 - vUv);
-            float frame = smoothstep(0.012, 0.004, min(e.x, e.y)) * 0.25;
-            float grain = 0.55 + 0.9 * texture(uNoise, vUv * 2.7).b * texture(uNoise, vUv * 7.0 + 0.3).b * 2.0;
-            vec3 c = vec3(1.0, 0.90, 0.74) * (line * grain * 1.15 + frame) * uLit;
-            outColor = vec4(develop(c, vWorld), 1.0);
-          }`,
-      }));
+      const mesh = printed(0.78);
       const a = axisAngle(K) + ((i + 0.5) * Math.PI * 2) / 7 + Math.PI;
       mesh.position.set(cx + Math.sin(a) * 4.7, HIBIKI.y + 1.5, cz + Math.cos(a) * 4.7);
       mesh.rotation.y = a;
       mesh.visible = false;
       this.group.add(mesh);
-      this.prints.push({ mesh, tex, lit: 0 });
+      this.prints.push({ mesh, lit: 0, home: mesh.position.clone(), rest: mesh.quaternion.clone(), flight: 1 });
     }
+    this.panel = printed(PANEL);
+    this.panel.renderOrder = 22;
+    // For whoever does not find the place: first the right distance, then the right directions.
+    this.guide = new Mesh(new PlaneGeometry(L, L).rotateX(-Math.PI / 2), new ShaderMaterial({
+      glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({ uAt: { value: 1 }, uCorner: { value: 0 }, uShow: { value: 0 }, uSpots: { value: 0 } }),
+      vertexShader: /* glsl */ `
+        out vec2 vP; out vec3 vWorld;
+        void main() { vP = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */ `
+        ${GLSL}
+        uniform float uAt, uCorner, uShow, uSpots;
+        in vec2 vP; in vec3 vWorld; out vec4 outColor;
+        void main() {
+          float r = length(vP);
+          float line = smoothstep(0.034, 0.008, abs(r - uAt)) * 0.55 + exp(-abs(r - uAt) * 9.0) * 0.10;
+          line *= 0.7 + 0.3 * sin(uTime * 2.1);
+          float a = atan(vP.y, vP.x) - uCorner * PI * 0.25;
+          a = (fract(a / (PI * 0.5) + 0.5) - 0.5) * PI * 0.5;
+          float d = length(vec2(a * uAt, r - uAt));
+          float spot = (smoothstep(0.10, 0.03, d) * 1.6 + exp(-d * 7.0) * 0.5) * uSpots * (0.65 + 0.35 * sin(uTime * 3.4));
+          outColor = vec4(develop(vec3(1.0, 0.88, 0.70) * (line + spot) * uShow, vWorld), 1.0);
+        }`,
+    }));
+    this.guide.position.set(cx, HIBIKI.top + 0.03, cz);
+    this.guide.rotation.y = this.turn;
+    this.guide.renderOrder = 21;
+    this.group.add(this.panel, this.guide);
 
     this.shaft = new Mesh(new CylinderGeometry(HIBIKI.oculus * 0.99, HIBIKI.oculus * 1.12, 11.4, 40, 1, true), new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: uniforms({ uIn: { value: 0 } }),
@@ -181,10 +213,26 @@ export class Hibiki extends Work {
   /** Show a figure that was found on an earlier visit. */
   private recall(i: number) {
     this.found.add(i);
-    const a = 0.7 + i * 1.3;
-    this.solve(0.5 + Math.cos(a) * 0.3, 0.5 + Math.sin(a) * 0.3, RESONANCE[i], 1);
-    this.print(i);
+    this.engrave(this.prints[i].mesh, i);
+    this.prints[i].mesh.visible = true;
     this.prints[i].lit = 1;
+    this.solve(...this.spot(i), RESONANCE[i], 1);
+  }
+  /** Where the plate has to be touched for figure i, seen from direction `from` of the plate. */
+  private spot(i: number, from = 0.4): [number, number] {
+    const c = cornerOf(i) * EIGHTH;
+    const a = c + Math.round((from - c) / (EIGHTH * 2)) * EIGHTH * 2;
+    return [0.5 + (Math.sin(a) * radiusOf(i)) / L, 0.5 + (Math.cos(a) * radiusOf(i)) / L];
+  }
+  /** Draw figure i onto a print without disturbing the plate. */
+  private engrave(mesh: Mesh<PlaneGeometry, ShaderMaterial>, i: number, from?: number) {
+    const kept = [this.re, this.im, this.field].map((a) => a.slice());
+    this.solve(...this.spot(i, from), RESONANCE[i], 1);
+    const tex = mesh.material.uniforms.uMap.value as DataTexture;
+    const data = tex.image.data as Uint8Array;
+    for (let q = 0; q < data.length; q++) data[q] = Math.round(255 * Math.exp(-this.field[q] * 8.5));
+    tex.needsUpdate = true;
+    [this.re, this.im, this.field].forEach((a, n) => a.set(kept[n]));
   }
   private settleFor(i: number) {
     if (i < 0) return;
@@ -270,13 +318,6 @@ export class Hibiki extends Work {
     return moving / this.count;
   }
 
-  private print(i: number) {
-    const data = this.prints[i].tex.image.data as Uint8Array;
-    for (let q = 0; q < data.length; q++) data[q] = Math.round(255 * Math.exp(-this.field[q] * 8.5));
-    this.prints[i].tex.needsUpdate = true;
-    this.prints[i].mesh.visible = true;
-  }
-
   private plate(x: number, y: number): [number, number] | null {
     const p = this.s.onPlane(x, y, HIBIKI.top);
     if (!p) return null;
@@ -288,18 +329,19 @@ export class Hibiki extends Work {
   }
 
   claims(x: number, y: number) {
-    if (this.closing || this.s.rig.composed < 0.35) return false;
+    if (this.closing || (this.s.rig.composed < 0.35 && !this.s.leaving)) return false;
     const q = this.plate(x, y);
     return !!q && q[0] > -0.03 && q[0] < 1.03 && q[1] > -0.03 && q[1] < 1.03;
   }
-  tap() {
-    return false;
+  outward(x: number, z: number): [number, number] {
+    const r = Math.hypot(x - this.centre.x, z - this.centre.z) || 1;
+    return [(x - this.centre.x) / r, (z - this.centre.z) / r];
   }
 
   enter() {
     const { sound } = this.s;
     sound.preload('sand', 'hit', 'leap');
-    sound.preloadInstrument('plate');
+    sound.preloadInstrument('plate', 'glass');
     if (!this.voice && sound.ctx) {
       this.voice = sound.drone([[1, 0.5], [2.003, 0.2], [2.76, 0.09], [4.07, 0.05], [5.4, 0.022]], 0.9);
       this.hum = sound.drone([[1, 0.4], [1.5, 0.22], [2, 0.14], [2.4, 0.08]], 0.7);
@@ -329,10 +371,15 @@ export class Hibiki extends Work {
     this.shaft.material.uniforms.uIn.value = clamp((16 - away) / 5);
     this.group.visible = away < 46;
     s.sound.room(clamp((10.5 - away) / 3));
-    for (const p of this.prints) p.mesh.material.uniforms.uLit.value += (p.lit * (here ? 1 : 0.55) - p.mesh.material.uniforms.uLit.value) * (1 - Math.exp(-dt * 1.6));
+    for (const p of this.prints) {
+      const u = p.mesh.material.uniforms.uLit;
+      u.value += (p.lit * (here ? 1 : 0.55) - u.value) * (1 - Math.exp(-dt * 1.6));
+      if (p.flight < 1) this.carry(p, dt);
+    }
     if (!here) {
       this.bearing = NaN;
       this.light = 0.3;
+      this.panel.visible = this.guide.visible = false;
       return;
     }
 
@@ -342,12 +389,16 @@ export class Hibiki extends Work {
     this.bearing += Math.atan2(Math.sin(b - this.bearing), Math.cos(b - this.bearing)) * (1 - Math.exp(-dt * 1.6));
     if (away < 6.6 && s.walking && !s.director.playing) {
       const up = this.leap > 0 ? this.leap : 0;
-      this.view.eye.set(this.centre.x + Math.sin(this.bearing) * 6.5, HIBIKI.y + 5.2 - up * 2.2, this.centre.z + Math.cos(this.bearing) * 6.5);
-      this.view.at.set(this.centre.x + Math.sin(this.bearing) * 0.75, HIBIKI.top - 0.35 + up * 1.5, this.centre.z + Math.cos(this.bearing) * 0.75);
+      // An upright screen has room above the plate; a wide one has to look a little higher.
+      const tall = clamp((1 - s.engine.camera.aspect) / 0.5);
+      const near = mix(0.2, 0.3, tall);
+      this.view.eye.set(this.centre.x + Math.sin(this.bearing) * 6.6, HIBIKI.y + 5.1 - up * 2.2, this.centre.z + Math.cos(this.bearing) * 6.6);
+      this.view.at.set(this.centre.x + Math.sin(this.bearing) * near, HIBIKI.top + 0.18 + 0.82 * tall + up * 1.2, this.centre.z + Math.cos(this.bearing) * near);
+      this.view.fov = mix(47, 46, tall);
       s.rig.view = this.view;
     }
 
-    // Finger, mouse or the space bar.
+    // Finger, mouse or the touching key.
     let touch: [number, number] | null = null;
     const { input } = s;
     if (input.held && !this.closing) {
@@ -356,8 +407,9 @@ export class Hibiki extends Work {
       // Every press takes the next note; a key that stays down moves on by itself.
       if (!this.keyDown || this.held > 5) this.keyBand = (this.keyBand + 1) % 7;
       this.keyDown = true;
-      const r = ((this.keyBand + 0.5) / 7) * 2.3;
-      const a = this.bearing - this.turn;
+      const r = radiusOf(this.keyBand);
+      const c = (this.goal < 0 ? 0 : cornerOf(this.goal)) * EIGHTH;
+      const a = c + Math.round((this.bearing - this.turn - c) / (EIGHTH * 2)) * EIGHTH * 2;
       touch = [(Math.sin(a) * r) / L + 0.5, (Math.cos(a) * r) / L + 0.5];
     } else this.keyDown = false;
     if (!input.held && !input.action) {
@@ -365,14 +417,27 @@ export class Hibiki extends Work {
       if (hover && hover[0] > 0 && hover[0] < 1 && hover[1] > 0 && hover[1] < 1) s.lamp.target = this.toWorld(hover, 0.34);
     }
 
+    this.aim(dt);
+    let match = false;
     if (touch) {
-      const x = clamp(touch[0], 0.004, 0.996);
-      const y = clamp(touch[1], 0.004, 0.996);
+      let x = clamp(touch[0], 0.004, 0.996);
+      let y = clamp(touch[1], 0.004, 0.996);
       const r = Math.hypot(x - 0.5, y - 0.5) * L;
+      // The direction, too, holds on to the eight in which the figures are regular.
+      const a = Math.atan2(x - 0.5, y - 0.5);
+      const o = Math.round(a / EIGHTH);
+      const off = a - o * EIGHTH;
+      const fits = this.goal >= 0 && Math.abs(o) % 2 === cornerOf(this.goal);
+      const lead = fits ? LEAD_WANTED : LEAD;
+      const led = Math.sign(off) * Math.max(0, Math.abs(off) - lead) * (EIGHTH / 2 / (EIGHTH / 2 - lead));
+      const reach = Math.min(r / L, 0.496 / Math.max(Math.abs(Math.sin(o * EIGHTH + led)), Math.abs(Math.cos(o * EIGHTH + led))));
+      x = 0.5 + Math.sin(o * EIGHTH + led) * reach;
+      y = 0.5 + Math.cos(o * EIGHTH + led) * reach;
       // Pitch follows the radius but holds on to each resonance for a while.
       const q = clamp((r / 2.3) * 7 - 0.5, 0, 6);
       const i = Math.min(5, Math.floor(q));
-      const f = clamp((q - i - 0.25) / 0.5);
+      // The wanted resonance has a little more room than the others.
+      const f = clamp((q - i - (i === this.goal ? 0.5 : i + 1 === this.goal ? 0.22 : 0.34)) / 0.28);
       const e = ease(f);
       const omega = mix(RESONANCE[i], RESONANCE[i + 1], e);
       const band = f <= 0 ? i : f >= 1 ? i + 1 : -1;
@@ -393,10 +458,19 @@ export class Hibiki extends Work {
       const midi = mix(NOTES[i], NOTES[i + 1], e);
       this.voice?.tone(hz(midi) * (1 + 0.0025 * Math.sin(s.time * 31) * (band < 0 ? 4 : 1)), 0.08);
       this.voice?.level(0.20 * this.drive * (band < 0 ? 0.55 : 1), 0.3);
+      if (this.goal >= 0) {
+        // The floating figure turns with the finger, so that it lies the way the sand does.
+        this.quarter = Math.round((a - this.facing) / (EIGHTH * 2));
+        // How far the direction is from the next one that fits; close to the middle it does not matter.
+        const miss = (fits ? Math.abs(led) : EIGHTH - Math.abs(led)) * clamp((r - 0.25) / 0.3);
+        const want = Math.exp(-(((q - this.goal) / 0.95) ** 2)) * (0.4 + 0.6 * Math.exp(-((miss / 0.3) ** 2)));
+        this.near += (want - this.near) * (1 - Math.exp(-dt * 6));
+        match = band === this.goal && miss < 0.02;
+      }
     } else {
       if (this.touching) {
         this.touching = false;
-        this.held = 0;
+        this.held = this.fits = 0;
         this.voice?.level(0, 1.4);
         this.sand?.level(0, 0.5);
       }
@@ -408,12 +482,65 @@ export class Hibiki extends Work {
       this.attr.needsUpdate = true;
       this.sand?.level(clamp(moving * 1.5) * this.drive * 0.3, 0.1);
       if (this.touching && this.band >= 0) {
+        // Only the wanted figure counts, but the time a key rests on a note always runs.
         this.held += dt;
-        if (this.held > 2.4 && !this.found.has(this.band)) this.discover(this.band);
+        this.fits = match ? this.fits + dt : Math.max(0, this.fits - dt * 2);
+        if (this.fits > 1.9) this.discover(this.goal);
       }
     }
     this.light = 0.3 + 1.1 * this.drive;
     if (this.found.size) this.hum?.level(0.035 + 0.012 * this.found.size, 3);
+  }
+
+  /** Hold up the figure that is wanted, turned the way the plate is seen from here, and help whoever searches for long. */
+  private aim(dt: number) {
+    const { s } = this;
+    const next = this.closing || this.prints.some((p) => p.flight < 1) ? -1 : (FIGURES.find(([b]) => !this.found.has(b))?.[0] ?? -1);
+    if (next !== this.goal) {
+      this.goal = next;
+      this.searching = this.near = this.fits = 0;
+      if (next >= 0) {
+        const [x, y] = this.spot(next, this.bearing - this.turn);
+        this.facing = Math.atan2(x - 0.5, y - 0.5);
+        this.quarter = this.turned = 0;
+        this.engrave(this.panel, next, this.facing);
+        this.guide.material.uniforms.uAt.value = radiusOf(next);
+        this.guide.material.uniforms.uCorner.value = cornerOf(next);
+      }
+    }
+    if (!this.touching) this.near *= Math.exp(-dt * 2);
+    const seen = this.goal >= 0 && s.walking && !s.director.playing && !s.leaving ? clamp((s.rig.composed - 0.4) / 0.5) : 0;
+    this.searching += dt * seen;
+    const u = this.panel.material.uniforms;
+    u.uLit.value += ((seen * (0.5 + 0.75 * this.near)) - u.uLit.value) * (1 - Math.exp(-dt * (seen ? 3 : 7)));
+    u.uFill.value = clamp(this.fits / 1.9);
+    this.panel.visible = u.uLit.value > 0.01;
+    if (this.panel.visible) {
+      const b = this.bearing;
+      const tall = clamp((1 - s.engine.camera.aspect) / 0.5);
+      this.panel.position.set(this.centre.x - Math.sin(b) * 3.3, HIBIKI.top + 1.42 + 0.06 * tall + Math.sin(s.time * 0.7) * 0.02, this.centre.z - Math.cos(b) * 3.3);
+      this.panel.lookAt(s.rig.eye);
+      const rest = this.quarter - this.turned;
+      this.turned += (rest - 4 * Math.round(rest / 4)) * (1 - Math.exp(-dt * 7));
+      this.panel.rotateZ(this.turn - b + this.turned * EIGHTH * 2);
+      this.panel.scale.setScalar(1 + 0.12 * tall);
+    }
+    const g = this.guide.material.uniforms;
+    g.uShow.value += (seen * clamp((this.searching - 9) / 3) - g.uShow.value) * (1 - Math.exp(-dt * 3));
+    g.uSpots.value = clamp((this.searching - 20) / 3);
+    this.guide.visible = g.uShow.value > 0.01;
+  }
+
+  /** A figure that was found flies from beyond the plate to its post. */
+  private carry(p: Hibiki['prints'][number], dt: number) {
+    p.flight = Math.min(1, p.flight + dt / 1.7);
+    const t = ease(p.flight);
+    const { mesh } = p;
+    mesh.position.lerpVectors(this.panel.position, p.home, t);
+    mesh.position.y += Math.sin(Math.PI * t) * 0.7;
+    mesh.quaternion.slerpQuaternions(this.panel.quaternion, p.rest, t);
+    mesh.scale.setScalar(mix(PANEL / 0.78, 1, t));
+    if (p.flight >= 1) mesh.position.copy(p.home);
   }
 
   private toWorld([x, y]: [number, number], up: number) {
@@ -427,9 +554,20 @@ export class Hibiki extends Work {
   private discover(i: number) {
     const { s } = this;
     this.found.add(i);
-    this.print(i);
-    this.prints[i].lit = 1;
+    const p = this.prints[i];
+    // The print on the post is the one that was floating there.
+    const [from, to] = [this.panel, p.mesh].map((m) => m.material.uniforms.uMap.value as DataTexture);
+    (to.image.data as Uint8Array).set(from.image.data as Uint8Array);
+    to.needsUpdate = true;
+    p.mesh.visible = true;
+    p.mesh.material.uniforms.uLit.value = 2.2;
+    p.lit = 1;
+    p.flight = 0;
+    this.carry(p, 0);
+    this.panel.material.uniforms.uLit.value = 0;
+    this.fits = 0;
     s.sound.note('plate', NOTES[i], { gain: 0.6, at: this.prints[i].mesh.position, reach: 14, echo: 1.2 });
+    s.sound.note('glass', NOTES[i] + 12, { gain: 0.3, at: this.prints[i].mesh.position, reach: 14, echo: 1.2 });
     const left = WANTED - this.found.size;
     if (this.awake) return;
     if (left > 0) s.ui.how(s.text.figures(left));
@@ -470,4 +608,35 @@ export class Hibiki extends Work {
   mirror(on: boolean) {
     this.group.visible = on ? false : this.places() < 46;
   }
+}
+
+/** A square print of sand lines, drawn in light. */
+function printed(size: number) {
+  const tex = new DataTexture(new Uint8Array(G * G), G, G, RedFormat, UnsignedByteType);
+  tex.minFilter = tex.magFilter = LinearFilter;
+  const mesh = new Mesh(new PlaneGeometry(size, size), new ShaderMaterial({
+    glslVersion: GLSL3, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    uniforms: uniforms({ uMap: { value: tex }, uLit: { value: 0 }, uFill: { value: 0 } }),
+    vertexShader: /* glsl */ `
+      out vec2 vUv; out vec3 vWorld;
+      void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      ${GLSL}
+      uniform sampler2D uMap; uniform float uLit, uFill;
+      in vec2 vUv; in vec3 vWorld; out vec4 outColor;
+      void main() {
+        /* Seen from the visitor's side the far edge of the plate is up. */
+        float line = texture(uMap, vec2(vUv.x, 1.0 - vUv.y)).r;
+        line = pow(line, 2.2);
+        vec2 e = min(vUv, 1.0 - vUv);
+        float w = fwidth(vUv.x);
+        float frame = (1.0 - smoothstep(0.006, 0.006 + max(w, 0.004), min(e.x, e.y))) * 0.42;
+        float grain = 0.55 + 0.9 * texture(uNoise, vUv * 2.7).b * texture(uNoise, vUv * 7.0 + 0.3).b * 2.0;
+        /* While the sand keeps the shape, light runs into it from the middle. */
+        float full = smoothstep(0.08, -0.02, length(vUv - 0.5) - uFill * 0.80) * step(0.001, uFill);
+        vec3 c = vec3(1.0, 0.90, 0.74) * (line * grain * 1.15 * (1.0 + 1.9 * full) + frame * (1.0 + uFill)) * uLit;
+        outColor = vec4(develop(c, vWorld), 1.0);
+      }`,
+  }));
+  return mesh;
 }

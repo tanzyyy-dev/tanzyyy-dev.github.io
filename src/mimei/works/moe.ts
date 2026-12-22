@@ -468,6 +468,10 @@ export class Moe extends Work {
   claims(x: number, y: number) {
     return !this.closing && !!this.reach(x, y, false);
   }
+  outward(x: number, z: number): [number, number] {
+    const r = Math.hypot(x - this.centre.x, z - this.centre.z) || 1;
+    return [(x - this.centre.x) / r, (z - this.centre.z) / r];
+  }
 
   update(dt: number, here: boolean) {
     const { s, tree } = this;

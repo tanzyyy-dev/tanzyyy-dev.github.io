@@ -1,5 +1,5 @@
 import type { Save, Settings } from '../core/state';
-import { AXES, axisAngle, onAxis } from '../world/plan';
+import { AXES, ISLET, axisAngle, onAxis } from '../world/plan';
 import { clauses, type Text, type WorkText } from './text';
 
 const $ = <T extends Element>(q: string, root: ParentNode = document) => root.querySelector<T>(q)!;
@@ -16,6 +16,8 @@ export interface UiActions {
   quality(q: Settings['quality']): void;
   menu(open: boolean): void;
   leave(href: string): void;
+  /** The button for jumping goes down or up. */
+  jump(down: boolean): void;
 }
 
 const PLACE_Z = [103, 62, 64, 78, 66, 68, 66];
@@ -32,6 +34,12 @@ export class Ui {
   private menu = $<HTMLDialogElement>('#menu');
   private sealBox = $<HTMLDialogElement>('#seal');
   private bar = $<HTMLElement>('#bar');
+  private taking = $<HTMLButtonElement>('#take-seal');
+  private box = $<HTMLElement>('#ask');
+  private cryBox = $<HTMLElement>('#cry');
+  private first: (() => void) | null = null;
+  private asked = 0;
+  private cryTimer = 0;
   private sayTimer = 0;
   private labelTimer = 0;
   private skipTimer = 0;
@@ -43,8 +51,30 @@ export class Ui {
     $('#start').addEventListener('click', () => act.start(false));
     $('#afresh').addEventListener('click', () => act.start(true));
     $('#open-menu').addEventListener('click', () => this.openMenu());
-    this.menu.addEventListener('close', () => act.menu(false));
-    this.sealBox.addEventListener('close', () => act.menu(false));
+    for (const d of [this.menu, this.sealBox]) {
+      d.addEventListener('close', () => {
+        act.menu(false);
+        // The next key belongs to the world again, not to the button that opened this.
+        $<HTMLElement>('#world').focus({ preventScroll: true });
+      });
+    }
+    const jump = $<HTMLButtonElement>('#jump');
+    jump.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      jump.dataset.down = '1';
+      act.jump(true);
+    });
+    for (const e of ['pointerup', 'pointercancel', 'pointerleave']) {
+      jump.addEventListener(e, () => {
+        delete jump.dataset.down;
+        act.jump(false);
+      });
+    }
+    jump.addEventListener('contextmenu', (e) => e.preventDefault());
+    jump.addEventListener('click', (e) => {
+      // Screen readers and keyboards press buttons without touching them.
+      if (e.detail === 0) act.jump(true);
+    });
     for (const d of [this.menu, this.sealBox]) {
       d.addEventListener('click', (e) => {
         if (e.target === d || (e.target as Element).closest('[data-close]')) d.close();
@@ -150,12 +180,21 @@ export class Ui {
     document.body.dataset.light = on ? 'day' : 'night';
   }
 
-  stick(s: { x0: number; y0: number; x: number; y: number } | null) {
+  stick(s: { x0: number; y0: number; x: number; y: number; far: boolean } | null) {
     const b = this.stickBox;
     b.dataset.on = s ? '1' : '0';
     if (!s) return;
+    b.dataset.far = s.far ? '1' : '0';
     b.style.transform = `translate(${s.x0}px, ${s.y0}px)`;
-    (b.firstElementChild as HTMLElement).style.transform = `translate(${s.x * 40}px, ${-s.y * 40}px)`;
+    const k = s.far ? 70 : 40;
+    (b.firstElementChild as HTMLElement).style.transform = `translate(${s.x * k}px, ${-s.y * k}px)`;
+  }
+  /** The controls that only make sense while one walks. */
+  scene(on: boolean) {
+    document.body.dataset.scene = on ? '1' : '0';
+  }
+  touch() {
+    document.body.dataset.touch = '1';
   }
 
   openMenu() {
@@ -190,12 +229,15 @@ export class Ui {
       const a = axisAngle(k + 0.5);
       petals += `<path d="M${(Math.sin(a - 0.07) * 33).toFixed(1)} ${(Math.cos(a - 0.07) * 33).toFixed(1)}L${(Math.sin(a) * 25).toFixed(1)} ${(Math.cos(a) * 25).toFixed(1)}L${(Math.sin(a + 0.07) * 33).toFixed(1)} ${(Math.cos(a + 0.07) * 33).toFixed(1)}Z"/>`;
     }
+    // In the morning something out on the water has its eyes open. Nobody says what.
+    const eyes = s?.done && !s.pup ? [-1.7, 1.7].map((x) => `<circle cx="${ISLET.x + x}" cy="${ISLET.z}" r="1.1"/>`).join('') : '';
     // North is up, so the causeway comes in from below.
     box.innerHTML = `<svg viewBox="-96 -96 192 210" role="img" aria-label="${this.text.plan}">
       <g class="lines"><circle r="28"/><circle r="13"/><path d="${d}"/></g>
       <g class="petals">${petals}</g>
       <path class="walked" d="${path}"/>
       <g class="works">${[0, 1, 2, 3, 4, 5, 6].map(mark).join('')}</g>
+      <g class="eyes">${eyes}</g>
       <circle class="here" cx="${this.position[0].toFixed(1)}" cy="${this.position[1].toFixed(1)}" r="3.2"/>
     </svg>`;
     list.textContent = '';
@@ -231,9 +273,56 @@ export class Ui {
     this.sealBox.showModal();
   }
   offerSeal(on: boolean, fn?: () => void) {
-    const b = $<HTMLButtonElement>('#take-seal');
-    b.hidden = !on;
-    if (fn) b.onclick = fn;
+    this.taking.hidden = !on;
+    if (fn) this.taking.onclick = fn;
+    this.makeRoom();
+  }
+
+  /** One or two answers to choose from; the first one also listens to E and Enter. */
+  ask(options: [label: string, fn: () => void][] | null) {
+    this.box.replaceChildren(...(options ?? []).map(([label, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', () => this.answer(fn));
+      return b;
+    }));
+    this.box.hidden = !options?.length;
+    this.makeRoom();
+    this.first = options?.[0]?.[1] ?? null;
+    this.asked = performance.now();
+  }
+  /** A button stands where the hints would be. */
+  get asking() {
+    return !this.box.hidden || !this.taking.hidden;
+  }
+  private makeRoom() {
+    document.body.dataset.asked = this.asking ? '1' : '0';
+    if (this.asking) this.hint(null);
+  }
+  private answer(fn: () => void) {
+    this.ask(null);
+    $<HTMLElement>('#world').focus({ preventScroll: true });
+    fn();
+  }
+  /** The keyboard says yes; a key that was already going up and down before the question does not count. */
+  yes() {
+    if (!this.first || performance.now() - this.asked < 450) return false;
+    this.answer(this.first);
+    return true;
+  }
+  /** A word called out over the picture, with a line of advice as long as it is needed. */
+  cry(word: string | null, tip = '') {
+    clearTimeout(this.cryTimer);
+    if (!word) {
+      this.cryBox.dataset.on = '0';
+      return;
+    }
+    $('b', this.cryBox).textContent = word;
+    write($('span', this.cryBox), tip);
+    this.cryBox.dataset.on = '1';
+    this.live.textContent = `${word} ${tip}`;
+    this.cryTimer = window.setTimeout(() => (this.cryBox.dataset.on = '0'), tip ? 3000 : 1500);
   }
 
   /** WebGL is missing. */
@@ -248,6 +337,8 @@ export class Ui {
     this.hint(null);
     this.skippable(false);
     this.offerSeal(false);
+    this.ask(null);
+    this.cry(null);
     this.sayBox.dataset.on = '0';
     this.veil.removeAttribute('inert');
     $('.doors small').textContent = why;

@@ -17,6 +17,10 @@ export interface Framing {
   fov: number;
 }
 
+/** How far one can look up and down, in radians: almost to the zenith, almost to one's feet. */
+const UP = -1.3;
+const DOWN = 1.32;
+
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -37,6 +41,13 @@ export class Rig {
   private offset = 0;
   /** Looking around within a composed view. */
   private peek = [0, 0];
+  /** How far one may look away from it: 1 almost all the way round, less where something must stay in sight. */
+  give = 1;
+  /** Lowest place for the eye: just above whatever floor is under it. */
+  private low = 0.35;
+  private rush = 0;
+  /** Trembling of the ground in metres; it dies down by itself. */
+  shake = 0;
   private lookedAt = -1e9;
   /** Keeps the following camera inside narrow places. */
   confine: ((eye: Vector3) => void) | null = null;
@@ -72,14 +83,17 @@ export class Rig {
     const free = 1 - this.blend;
     if (input.lookX || input.lookY) {
       this.yaw -= input.lookX * 2.6 * (0.35 + 0.65 * free);
-      this.offset += input.lookY * 1.9 * (0.35 + 0.65 * free);
-      this.peek[0] = Math.max(-1.1, Math.min(1.1, this.peek[0] - input.lookX * 1.7 * this.blend));
-      this.peek[1] = Math.max(-0.45, Math.min(0.45, this.peek[1] - input.lookY * 1.3 * this.blend));
+      this.offset += input.lookY * 2.5 * (0.35 + 0.65 * free);
+      const soft = this.blend * Math.sqrt(this.give);
+      const [x, y] = [2.6 * this.give, 1.3 * this.give];
+      this.peek[0] = Math.max(-x, Math.min(x, this.peek[0] - input.lookX * 2.1 * soft));
+      this.peek[1] = Math.max(-y, Math.min(y, this.peek[1] - input.lookY * 1.9 * soft));
       this.lookedAt = now;
     }
-    if (now - this.lookedAt > 2600) {
-      this.peek[0] *= Math.exp(-dt * 1.1);
-      this.peek[1] *= Math.exp(-dt * 1.1);
+    if (now - this.lookedAt > 2600 * this.give) {
+      const back = Math.exp((-dt * 1.1) / this.give);
+      this.peek[0] *= back;
+      this.peek[1] *= back;
     }
     if (input.zoom) this.zoom = Math.min(1.9, Math.max(0.42, this.zoom * Math.exp(input.zoom * 0.09)));
     const rest = now - this.lookedAt > 1700;
@@ -88,14 +102,18 @@ export class Rig {
       const d = wrap(p.heading + Math.PI - this.yaw);
       const strength = Math.min(1, p.speed / 3) * (Math.abs(d) > 2.5 ? 0.12 : 0.85);
       this.yaw += d * (1 - Math.exp(-dt * strength));
-      this.offset *= Math.exp(-dt * 0.5);
+      this.offset *= Math.exp(-dt * 0.4);
     }
     const f = this.framing;
     const k = 1 - Math.exp(-dt * 1.5);
-    this.distance += (f.distance * this.zoom - this.distance) * k;
+    // Running opens the view; looking up brings the eye close to the visitor.
+    const fast = Math.max(0, Math.min(1, (p.speed - 5.6) / 3));
+    this.rush += (fast - this.rush) * (1 - Math.exp(-dt * (fast > this.rush ? 2.6 : 1.6)));
+    const near = 1 - 0.45 * Math.max(0, Math.min(1, (-0.35 - this.pitch) / 0.6));
+    this.distance += ((f.distance * near + 0.7 * this.rush) * this.zoom - this.distance) * k;
     this.rise += (f.rise - this.rise) * k;
     this.fov += (f.fov - this.fov) * k;
-    this.offset = Math.min(1.25 - f.pitch, Math.max(-0.32 - f.pitch, this.offset));
+    this.offset = Math.min(DOWN - f.pitch, Math.max(UP - f.pitch, this.offset));
     const pitch = f.pitch + this.offset;
     this.pitch += (pitch - this.pitch) * (1 - Math.exp(-dt * (rest ? 2.2 : 16)));
 
@@ -103,7 +121,7 @@ export class Rig {
     const q = 1 - Math.exp(-dt * 10);
     this.follow.x += (p.x - this.follow.x) * q;
     this.follow.z += (p.z - this.follow.z) * q;
-    this.follow.y += (p.y - this.follow.y) * (1 - Math.exp(-dt * 5));
+    if (!p.sunk) this.follow.y += (p.y - this.follow.y) * (1 - Math.exp(-dt * 5));
 
     const tx = this.follow.x;
     const ty = this.follow.y + this.rise;
@@ -118,16 +136,23 @@ export class Rig {
       }
     }
     this.pulled += (reach - this.pulled) * (1 - Math.exp(-dt * (reach < this.pulled ? 14 : 2.2)));
-    const e = new Vector3(tx + dir[0] * this.pulled, Math.max(0.35, ty + dir[1] * this.pulled), tz + dir[2] * this.pulled);
+    const e = new Vector3(tx + dir[0] * this.pulled, ty + dir[1] * this.pulled, tz + dir[2] * this.pulled);
     const a = new Vector3(tx, ty, tz);
+    const floor = Math.max(0.35, (this.ground.height(e.x, e.z, p.y, 0.7, 4)?.y ?? 0) + 0.32);
+    this.low += (floor - this.low) * (1 - Math.exp(-dt * 7));
+    e.y = Math.max(this.low, e.y);
     this.confine?.(e);
+    // Where the eye cannot go any lower (or higher), the gaze goes on by itself.
+    const gaze = a.clone().sub(e);
+    const tilt = -this.pitch - Math.asin(gaze.y / (gaze.length() || 1));
+    if (Math.abs(tilt) > 0.002) a.copy(e).add(gaze.applyAxisAngle(new Vector3(-gaze.z, 0, gaze.x).normalize(), tilt));
 
     // Travel between following and a composed view.
     if (this.view) this.held = this.view;
     const goal = this.view ? 1 : 0;
     const step = dt / this.blendTime;
     this.blend = goal > this.blend ? Math.min(1, this.blend + step) : Math.max(0, this.blend - step);
-    let fov = this.fov;
+    let fov = this.fov + 8 * this.rush * (0.25 + 0.75 * this.breathe);
     if (this.held && this.blend > 0) {
       const t = ease(this.blend);
       e.lerp(this.held.eye, t);
@@ -143,7 +168,15 @@ export class Rig {
 
     const b = this.breathe * 0.018;
     e.x += Math.sin(time * 0.31) * b;
-    e.y += Math.sin(time * 0.43 + 1) * b;
+    e.y += Math.sin(time * 0.43 + 1) * b - p.squash * 0.05 * this.breathe;
+    if (this.shake > 0.001) {
+      const s = this.shake * (0.12 + 0.88 * this.breathe);
+      const [x, y] = [Math.sin(time * 47) + Math.sin(time * 71 + 2), Math.sin(time * 59 + 1) + Math.sin(time * 83)];
+      e.x += x * s * 0.4;
+      e.y += y * s * 0.5;
+      a.y += y * s * 0.3;
+      this.shake *= Math.exp(-dt * 5);
+    } else this.shake = 0;
     this.eye.copy(e);
     this.at.copy(a);
     this.camera.position.copy(e);
@@ -159,5 +192,13 @@ export class Rig {
 
   get composed() {
     return this.blend;
+  }
+  /** Put the following camera behind the visitor while a composed view still hides it. */
+  behind(p: Player) {
+    this.yaw = p.heading + Math.PI;
+    this.offset = 0;
+    this.pitch = this.framing.pitch;
+    this.follow.set(p.x, p.y, p.z);
+    this.peek[0] = this.peek[1] = 0;
   }
 }

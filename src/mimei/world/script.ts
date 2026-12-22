@@ -15,7 +15,8 @@ const FONT = "'Mimei Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif";
  * drawn with one even line.
  */
 function sign(c: CanvasRenderingContext2D, code: number, x: number, y: number, size: number) {
-  const r = mulberry(code * 2654435761);
+  // ワ would come out as a plain cross, which already means something: it takes the sign of ガ, which is never written here.
+  const r = mulberry((code === 0x30ef ? 0x30ac : code) * 2654435761);
   const u = size / 6;
   c.save();
   c.translate(x, y);

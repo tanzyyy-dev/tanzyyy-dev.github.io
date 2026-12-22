@@ -213,6 +213,9 @@ void main() {
   /* Whoever stands here keeps some sky off the floor. */
   vec3 under = vWorld - uFigure;
   E *= 1.0 - 0.72 * exp(-dot(under.xz, under.xz) * 7.0) * smoothstep(0.5, 0.0, abs(under.y)) * step(0.5, N.y);
+  under = vWorld - uPup.xyz;
+  vec2 lies = vec2(under.x * cos(uPup.w) - under.z * sin(uPup.w), under.x * sin(uPup.w) + under.z * cos(uPup.w));
+  E *= 1.0 - 0.66 * exp(-dot(lies * lies, vec2(48.0, 13.0))) * smoothstep(0.35, 0.0, abs(under.y)) * step(0.5, N.y);
 
   E += lampLight(vWorld, bump) * 1.0;
 

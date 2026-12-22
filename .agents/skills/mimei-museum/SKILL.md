@@ -15,7 +15,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
 - `public/mimei/`: `light/` baked light, `audio/`, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
 
@@ -23,20 +23,33 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 - **Light is baked.** After changing geometry, materials' reflectance or lamps in `plan.ts`, `kit.ts` or `light.ts`, run `npm run mimei:bake` and commit the images. `npm run mimei:bake -- draft` is for trials only.
 - Geometry uses one seeded random sequence. An extra call to `k.random` / `k.between` moves every stone after it. Walk boxes and colliders are not part of the bake.
-- Floors must overlap. `tests/mimei.test.ts` walks the whole museum and fails when a work cannot be reached or left.
+- Floors must overlap. `tests/mimei.test.ts` walks and jumps through the whole museum and fails when a work cannot be reached, when a place cannot be left, or when something narrow stops whoever walks straight on.
 - Endless sounds need their exact length in `LOOPS` (`core/sound.ts`) and must contain 0.25 s of their other end on both sides, because browsers pad AAC differently.
 - Keep every sound file referenced and every reference present. New sounds: AAC `.m4a`, no clicks at the edges, notes from D E F A B♭.
 - Balance as recorded from the running page: steps about −33 LUFS, works −19 to −25, an awakening no louder than −13.
 - Texts live in `ui/text.ts` in both languages with equal meaning. After changing them, rebuild the typeface from Zen Old Mincho Regular with `pyftsubset --flavor=woff2 --no-hinting --layout-features=vert,vrt2,kern,palt,ccmp` for all characters used there, in `Page.astro` and in `ui/seal.ts`. The poems are read aloud in Japanese in both languages; a changed line needs a new recording.
-- Every work must be playable to its awakening with a mouse, with touch alone in portrait and landscape, and with the keyboard alone (walking and the space bar). A work made of things one aims at sets `firm`, or a finger on them starts the walking stick.
+- Every work must be playable to its awakening with a mouse, with touch alone in portrait and landscape, and with the keyboard alone (walking, with E or Enter as the hand). A work made of things one aims at sets `firm`, or a finger on them starts the walking stick.
+- Space and the round button jump, Shift or a pull beyond the ring runs, Escape opens the plan. The key that skips a scene must not also touch the work behind it.
+- Nobody may have to search for the way out. `world/wayout.ts` lights it for whoever turns to go or has woken the work; a work that holds the camera says in `outward()` which way is away. Look at it from inside after changing a hall or a composed view.
+- A work that waits for a particular result shows that result in the room, not only in words.
 - Respect reduced motion through `settings.calm`; long camera flights need a still version, as the finale has.
 - Write Japanese lines through `clauses()` so that they only turn after commas and stops.
 - Starting over reloads the page. Do not try to reset the running world.
 - `entrance/` and `og*.jpg` are photographs of the running museum. Take new ones when its look changes.
-- Colour is absent until work 2 has woken. New shaders must end in `develop()` so that they follow this.
+- Colour is absent until work 2 has woken. New shaders must end in `develop()` so that they follow this; only the fire of the beast is added after it.
+
+## The encounter
+
+- It is a secret for those who have brought the morning. Outside of it nothing explains it: open eyes, a growl and two dots on the plan have to do.
+- What can hurt has the colour of fire, what is white belongs to the visitor. Every trick is announced by a word, a sound and a mark on the water before it can hurt, and losing only makes the beast milder.
+- `beast/fight.ts` holds the rules and draws nothing. `tests/beast.test.ts` lets small machines play it, so change timings together with that test.
+- `beast/` is loaded only when it is needed. `Sound.play()` stays silent for a file that has not arrived: preload what has to be on time in `start()` or `welcome()`, or use `cue()`, which waits.
+- The coat of the small dog draws its skin many times over, from two degrees of fineness. Measure triangles and frame time after changing it.
 
 ## Verification
 
 - Run `npm test`, `npx tsc --noEmit` and `npm run build`; compare the built portfolio pages with the previous build to show they are unchanged.
 - Changes to pictures, movement or sound need a real browser with a GPU: play the changed work to its awakening at desktop size and as a phone in portrait. Report sound as measured, not as heard, when nobody listened.
-- After changes to starting, saving or the overlay, also check a first visit from the shore without reloading, leaving and coming back inside a work, the plan on its first opening, a connection that drops, and a lost WebGL context.
+- The title of a work, a hint or a button, a called word and the jump button can all be on the screen at once. After changing one of them, see that they stay apart in both languages at phone, tablet (641 to 1240 px) and desktop widths.
+- After changes to starting, saving or the overlay, also check a first visit from the shore without reloading, leaving and coming back inside a work, coming back in the morning (the seal is offered at the table and the finale does not play again), the plan on its first opening, a connection that drops, and a lost WebGL context.
+- After changes to `beast/`, the player or the camera, play the encounter to its end with a mouse and with touch, lose once, seal the beast again, and come back later with the small dog.

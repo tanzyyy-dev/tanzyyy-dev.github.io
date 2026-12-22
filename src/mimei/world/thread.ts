@@ -44,6 +44,8 @@ export function thread(strand: Strand) {
     /** The line is lit up to this moment. */
     uHead: { value: 1e9 },
     uGlow: { value: 1 },
+    /** Pulses that run along the line in the direction of time. */
+    uStream: { value: 0 },
     uInk: { value: new Color(1, 0.4, 0.2) },
   });
   const mesh = new Mesh(strand.geometry, new ShaderMaterial({
@@ -73,7 +75,7 @@ export function thread(strand: Strand) {
       }`,
     fragmentShader: /* glsl */ `
       ${GLSL}
-      uniform float uHead, uGlow; uniform vec3 uInk;
+      uniform float uHead, uGlow, uStream; uniform vec3 uInk;
       in vec3 vQ; in vec3 vWorld; in float vWhen, vThin; out vec4 outColor;
       void main() {
         float d = length(vec2(max(max(-vQ.x, vQ.x - vQ.z), 0.0), vQ.y));
@@ -81,6 +83,7 @@ export function thread(strand: Strand) {
         float lit = smoothstep(uHead, uHead - 0.6, vWhen);
         float front = exp(-abs(uHead - vWhen) * 0.35) * step(vWhen, uHead);
         float g = smoothstep(0.55, 0.12, d) * 1.4 + pow(1.0 - d, 2.0) * 0.6;
+        g *= 1.0 + uStream * 2.6 * pow(0.5 + 0.5 * cos(vWhen * 1.25 - uTime * 4.2), 9.0);
         vec3 c = mix(uInk, vec3(1.0, 0.92, 0.84), front * 0.7) * g * lit * uGlow * vThin * (1.0 + front * 2.0);
         outColor = vec4(develop(c, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
       }`,

@@ -8,6 +8,30 @@ export interface WorkText {
   returned: string;
 }
 
+/** What was asleep on the islet. */
+export interface HuntText {
+  sign: string;
+  eyes: string;
+  open: string;
+  again: string;
+  work: WorkText;
+  eaten: string;
+  mouse: string;
+  touch: string;
+  tired: string;
+  /** The word that sets it off, and what to do about it. */
+  tricks: Record<'paw' | 'paws' | 'fetch' | 'speak' | 'shake' | 'spin' | 'howl', [word: string, tip: string]>;
+  bark: string;
+  lost: string;
+  waits: string;
+  retry: string;
+  close: string;
+  sit: string;
+  good: string;
+  hungry: string;
+  shown: string;
+}
+
 export interface Text {
   title: string;
   description: string;
@@ -40,6 +64,10 @@ export interface Text {
   moving: string;
   moveMouse: string;
   moveTouch: string;
+  /** Said once, after the first steps. */
+  moreMouse: string;
+  moreTouch: string;
+  jump: string;
   touchKey: string;
   skip: string;
   works: Record<number, WorkText>;
@@ -56,7 +84,7 @@ export interface Text {
   sealNote: string;
   save: string;
   dog: string;
-  dogGone: string;
+  hunt: HuntText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -104,12 +132,15 @@ const ja: Text = {
     '歩いた道と目覚めた作品は、この端末にだけ保存されます。',
   ],
   moving: '歩きかた',
-  moveMouse: 'W A S D か矢印キーで歩く。ドラッグで見回す。床をクリックすると、そこまで歩く。',
+  moveMouse: 'W A S D か矢印キーで歩く。ドラッグで上下左右を見回す。床をクリックすると、そこまで歩く。',
   moveTouch: '左下をなぞって歩く。ほかの場所をなぞって見回す。床に触れると、そこまで歩く。',
-  touchKey: '作品にはそのまま触れられます。マウスの代わりに、スペースキーを押しつづけても触れられます。',
+  moreMouse: 'Shift を押しながら歩くと走る。スペースキーで跳ぶ。',
+  moreTouch: '左下の輪の外まで引くと走る。右下の丸を押すと跳ぶ。',
+  jump: '跳ぶ',
+  touchKey: '作品にはそのまま触れられます。マウスの代わりに、E キーか Enter キーを押しつづけても触れられます。',
   skip: '画面に触れると先へ進みます',
   works: {
-    1: { title: '砂は聴いている', media: '石の板、砂、触れた音', how: '板に触れつづけると、砂がその音の形に集まる。中心から離れるほど音は高い。', returned: '響きが戻った。' },
+    1: { title: '砂は聴いている', media: '石の板、砂、触れた音', how: '向こうに浮かぶ形になるように、板に触れつづける。中心から離れるほど形は細かく、向きが変われば模様も変わる。', returned: '響きが戻った。' },
     2: { title: '白をほどく', media: '六つのガラス、ひとすじの光', how: 'ガラスの柱をつまんで回す。白い光がほどけて、床と壁に広がる。', returned: '色が戻った。' },
     3: { title: '一歩ぶんの時間', media: '三十七の振り子、あなたの歩み', how: '歩けば時間が進み、引き返せば時間も戻る。いちばん奥まで歩く。', returned: '時間が戻った。' },
     4: { title: '眠る海を踏む', media: '浅い水、夜光虫、足', how: '水に入って歩く。水面をなぞっても、光は目を覚ます。', returned: '流れが戻った。' },
@@ -121,7 +152,7 @@ const ja: Text = {
   toTable: '中央の石の卓へ。',
   finale: '最後のひとつは、あなた。',
   morning: 'おはよう。',
-  figures: (n) => (n > 0 ? `あと${n}つの形を見つける。` : ''),
+  figures: (n) => (n > 0 ? `砂が形になった。あと${n}つ。` : ''),
   keepWalking: '時間は、あなたが歩いた分だけ進む。',
   poemAgain: '外へ出て別の門をくぐると、別の歌になる。',
   record: (s, m, t) => `${s.toLocaleString('ja-JP')}歩、${m.toLocaleString('ja-JP')}メートル、${t}分。`,
@@ -129,7 +160,35 @@ const ja: Text = {
   sealNote: 'あなたの足跡と歌を押した、一枚の朱印です。画像として保存できます。',
   save: '画像を保存',
   dog: 'よく眠っている。',
-  dogGone: '犬は、先に帰ったらしい。',
+  hunt: {
+    sign: '封',
+    eyes: '目が、開いている。',
+    open: '封を解く',
+    again: 'もう一度あそぶ',
+    work: { title: '朝を食べる犬', media: '黒い石、呑まれた朝日、空腹', how: '光る結び目に灯を投げて、六つともほどく。', returned: '' },
+    eaten: '朝が、食べられた。',
+    mouse: 'クリックか E キーで灯を投げる。押しつづけてもよい。Shift で走り、スペースキーで跳ぶ。',
+    touch: '右側に触れると灯を投げる。左下の輪の外まで引くと走り、右下の丸で跳ぶ。',
+    tired: '息が切れている。灯を投げるなら、いま。',
+    tricks: {
+      paw: ['お手', '影から離れ、来る波を跳び越える。'],
+      paws: ['おかわり', '波は、二つ来る。'],
+      fetch: ['とってこい', '走ってくる道から出る。'],
+      speak: ['ほえろ', '声が落ちてくる所に立たない。'],
+      shake: ['ぶるぶる', '光る輪のない所へ。'],
+      spin: ['まわれ', '走って離れる。'],
+      howl: ['うたって', '波が届くたびに跳ぶ。'],
+    },
+    bark: 'ワン！',
+    lost: '灯が、消えた。',
+    waits: '魔物は、待っている。',
+    retry: 'もう一度',
+    close: '封を戻す',
+    sit: 'おすわり',
+    good: 'よし',
+    hungry: 'お腹が、空いていただけだった。',
+    shown: '知っている芸を、ぜんぶ見せてくれた。',
+  },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
   stopped: '読み込みが途中で止まりました。',
@@ -182,12 +241,15 @@ const en: Text = {
     'The path you walk and the works you wake are stored on this device only.',
   ],
   moving: 'Getting around',
-  moveMouse: 'Walk with W A S D or the arrow keys. Drag to look around. Click the ground to walk there.',
+  moveMouse: 'Walk with W A S D or the arrow keys. Drag to look around, up and down. Click the ground to walk there.',
   moveTouch: 'Slide in the lower left to walk. Slide anywhere else to look around. Tap the ground to walk there.',
-  touchKey: 'Touch the works directly with the mouse, or hold the space bar instead.',
+  moreMouse: 'Hold Shift while walking to run. Press the space bar to jump.',
+  moreTouch: 'Pull beyond the ring in the lower left to run. Press the circle in the lower right to jump.',
+  jump: 'Jump',
+  touchKey: 'Touch the works directly with the mouse, or hold the E key or Enter instead.',
   skip: 'Touch the screen to move on',
   works: {
-    1: { title: 'The Sand Is Listening', media: 'Stone plate, sand, the sound of touch', how: 'Keep touching the plate and the sand gathers into the shape of the sound. The farther from the centre, the higher the note.', returned: 'Echo has returned.' },
+    1: { title: 'The Sand Is Listening', media: 'Stone plate, sand, the sound of touch', how: 'Keep touching the plate until the sand takes the shape that floats beyond it. Farther from the centre the shape grows finer; another direction gives another pattern.', returned: 'Echo has returned.' },
     2: { title: 'Unravelling White', media: 'Six pieces of glass, one ray of light', how: 'Take hold of a glass pillar and turn it. White light comes undone across the floor and walls.', returned: 'Colour has returned.' },
     3: { title: 'The Length of One Step', media: 'Thirty-seven pendulums, your walking', how: 'Walk and time moves on. Turn back and so does time. Walk to the far end.', returned: 'Time has returned.' },
     4: { title: 'Walking on a Sleeping Sea', media: 'Shallow water, sea sparkle, feet', how: 'Step into the water and walk. Stroking the surface wakes the light too.', returned: 'Flow has returned.' },
@@ -199,7 +261,7 @@ const en: Text = {
   toTable: 'Go to the stone table at the centre.',
   finale: 'The last one is you.',
   morning: 'Good morning.',
-  figures: (n) => (n > 0 ? `Find ${n} more ${n === 1 ? 'figure' : 'figures'}.` : ''),
+  figures: (n) => (n > 0 ? `The sand has taken shape. ${n} more to go.` : ''),
   keepWalking: 'Time moves exactly as far as you walk.',
   poemAgain: 'Go back out and take other gates for another poem.',
   record: (s, m, t) => `${s.toLocaleString('en')} steps, ${m.toLocaleString('en')} metres, ${t} ${t === 1 ? 'minute' : 'minutes'}.`,
@@ -207,7 +269,35 @@ const en: Text = {
   sealNote: 'A temple-style seal made from your path and your poem. You can keep it as a picture.',
   save: 'Save the picture',
   dog: 'Fast asleep.',
-  dogGone: 'The dog seems to have gone home already.',
+  hunt: {
+    sign: 'SEALED',
+    eyes: 'Its eyes are open.',
+    open: 'Break the seal',
+    again: 'Play again',
+    work: { title: 'The Dog That Ate the Morning', media: 'Black stone, a swallowed sun, hunger', how: 'Throw light at the glowing knots. Undo all six.', returned: '' },
+    eaten: 'The morning has been eaten.',
+    mouse: 'Click or press E to throw your light, and hold to keep throwing. Shift runs, the space bar jumps.',
+    touch: 'Touch the right side to throw your light. Pull beyond the ring in the lower left to run, and press the circle in the lower right to jump.',
+    tired: 'It is out of breath. Throw your light now.',
+    tricks: {
+      paw: ['Shake hands', 'Step out of its shadow, then jump the wave.'],
+      paws: ['Other paw', 'Two waves are coming.'],
+      fetch: ['Fetch', 'Get off the track it will run along.'],
+      speak: ['Speak', 'Do not stand where its voice comes down.'],
+      shake: ['Shake it off', 'Go where there are no glowing rings.'],
+      spin: ['Spin', 'Run away from it.'],
+      howl: ['Sing', 'Jump whenever a wave reaches you.'],
+    },
+    bark: 'WOOF',
+    lost: 'Your light has gone out.',
+    waits: 'The beast is waiting.',
+    retry: 'Once more',
+    close: 'Put the seal back',
+    sit: 'Sit',
+    good: 'Good dog',
+    hungry: 'It was only hungry.',
+    shown: 'It showed you every trick it knew.',
+  },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',
   stopped: 'Loading stopped halfway.',

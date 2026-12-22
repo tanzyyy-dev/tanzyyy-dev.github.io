@@ -38,10 +38,10 @@ export class Director {
     return this.to(length, () => {});
   }
 
-  /** Only one scene plays at a time; a second one waits for the first. */
+  /** Only one scene plays at a time; a second one waits for the first, however that one ends. */
   private last: Promise<void> = Promise.resolve();
   scene(fn: () => Promise<void>) {
-    this.last = this.last.then(async () => {
+    const play = async () => {
       this.playing = true;
       try {
         await fn();
@@ -49,7 +49,8 @@ export class Director {
         this.playing = false;
         this.rate = 1;
       }
-    });
+    };
+    this.last = this.last.then(play, play);
     return this.last;
   }
 

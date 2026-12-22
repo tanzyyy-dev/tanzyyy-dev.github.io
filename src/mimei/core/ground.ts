@@ -4,6 +4,14 @@ import type { Collider, Floor } from '../world/kit';
 export class Ground {
   constructor(private floors: Floor[], private colliders: Collider[]) {}
 
+  /** Add a floor for a while; returns what takes it away again. */
+  lay(f: Floor) {
+    this.floors = [...this.floors, f];
+    return () => {
+      this.floors = this.floors.filter((g) => g !== f);
+    };
+  }
+
   /** Highest floor at (x, z) reachable from height y, or null over open water. */
   height(x: number, z: number, y: number, up = 0.5, down = 1.1): { y: number; wet: boolean } | null {
     let best: { y: number; wet: boolean } | null = null;

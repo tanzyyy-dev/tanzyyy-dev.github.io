@@ -89,7 +89,7 @@ ${GLSL}
 uniform sampler2D uSpectrum; uniform sampler2D uWall; uniform float uSpectrumPower; uniform mat4 uRoom;
 uniform vec3 uPlanes[6]; uniform vec3 uDiscs[2]; uniform vec4 uShape; /* planes, discs, height, glow */ uniform float uSolid;
 uniform vec4 uTop;
-in vec3 vWorld; in vec3 vN; in vec2 vEdge; out vec4 outColor;
+centroid in vec3 vWorld; centroid in vec3 vN; centroid in vec2 vEdge; out vec4 outColor;
 
 const vec2 room = vec2(${HX.toFixed(2)}, ${HZ.toFixed(2)});
 const float tall = ${(IRODORI.h).toFixed(2)};
@@ -107,7 +107,9 @@ vec3 hall(vec3 o, vec3 d) {
   if (ty < tx && ty < tz) {
     vec3 p = o + d * ty;
     if (d.y > 0.0) return dim * 0.5;
-    return (floorLight(p.xz, 0.7) + dim) * 0.46;
+    /* The lower the ray, the longer the strip of floor that one point of the picture has to answer for. */
+    float strip = ty * 0.005 / max(-d.y, 0.012);
+    return (floorLight(p.xz, max(0.7, log2(strip * float(textureSize(uSpectrum, 0).x) / ${SPAN.toFixed(1)}))) + dim) * 0.46;
   }
   vec3 p = o + d * min(tx, tz);
   if (tz < tx) {
@@ -151,6 +153,8 @@ vec3 through(vec3 p, vec3 d, vec3 n, float ior, out vec3 veil) {
   for (int hop = 0; hop < 3; hop++) {
     vec3 m;
     float t = leave(p, r, m);
+    /* A chip thinner than a finger does not carry the whole window: it would only sparkle. */
+    if (hop == 0) fade = smoothstep(0.0, 0.07, t);
     /* Light that crosses the glass makes its inside visible. */
     for (int i = 0; i < 5; i++) {
       vec3 q = p + r * t * (float(i) + 0.5) / 5.0;
@@ -172,10 +176,11 @@ void main() {
   vec3 p = (uRoom * vec4(vWorld, 1.0)).xyz;
   vec3 eye = (uRoom * vec4(cameraPosition, 1.0)).xyz;
   vec3 n = normalize(mat3(uRoom) * vN);
-  vec4 worn = texture(uNoise, vec2(p.x + p.z, p.y) * 0.55 + n.xz * 3.0);
+  vec4 worn = texture(uNoise, vec2(p.x + p.z, p.y) * 0.55 + n.xz * 3.0, 3.0);
   vec4 fine = texture(uNoise, vec2(p.x + p.z, p.y) * 2.7 + n.xz * 5.0);
-  /* Hand-ground faces, not optical ones: they wave a little. */
-  n = normalize(n + (vec3(worn.r, worn.g, worn.r) - 0.5) * 0.030 + (vec3(fine.g, fine.r, fine.g) - 0.5) * 0.014);
+  /* Hand-ground faces, not optical ones: they wave a little, but never from one point of the picture to the next. */
+  vec4 wave = texture(uNoise, vec2(p.x + p.z, p.y) * 2.7 + n.xz * 5.0, 3.0);
+  n = normalize(n + (vec3(worn.r, worn.g, worn.r) - 0.5) * 0.030 + (vec3(wave.g, wave.r, wave.g) - 0.5) * 0.014);
   vec3 d = normalize(p - eye);
   float cosv = sat(-dot(d, n));
   float F = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);
@@ -382,7 +387,7 @@ export class Irodori extends Work {
         uPlanes: { value: Array.from({ length: 6 }, () => new Vector3()) }, uDiscs: { value: Array.from({ length: 2 }, () => new Vector3()) },
       }),
       vertexShader: /* glsl */ `
-        in vec2 aEdge; out vec3 vWorld; out vec3 vN; out vec2 vEdge;
+        in vec2 aEdge; centroid out vec3 vWorld; centroid out vec3 vN; centroid out vec2 vEdge;
         void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = mat3(modelMatrix) * normal; vEdge = aEdge; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: glassFragment,
     });
@@ -640,6 +645,15 @@ export class Irodori extends Work {
     const tall = [...this.pieces].sort((a, b) => b.h - a.h).indexOf(this.pieces[this.grabbed]);
     this.s.sound.note('glass', [62, 65, 69, 74, 77, 81, 86][tall % 7], { gain: 0.16, echo: 1.1 });
     return true;
+  }
+
+  /** Towards the door, but only from the half of the hall that lies before it. */
+  outward(x: number, z: number): [number, number] {
+    const f = new Vector3(x, 0, z).applyMatrix4(this.room);
+    if (f.z > -1.5) return [0, 0];
+    const [dx, dz] = onAxis(K, 0, IRODORI.z - HZ);
+    const r = Math.hypot(dx - x, dz - z) || 1;
+    return [(dx - x) / r, (dz - z) / r];
   }
 
   enter() {

@@ -14,6 +14,8 @@ export const shared = {
   /** 0 is the hour before dawn, 1 is sunrise. */
   uDawn: u(0),
   uSunDir: u(new Vector3(0, 0.03, 1)),
+  /** The eaten sun: darkness, growth of its disc, mouthfuls taken (0 to 3), ring of light around the hole. */
+  uEclipse: u(new Vector4(0, 0, 0, 0)),
   /** Weights of the three baked sun positions. */
   uSunMix: u(new Vector3(0, 0, 0)),
   uFlow: u(0),
@@ -26,6 +28,8 @@ export const shared = {
   uLampColor: u(new Color(1, 1, 1)),
   uLampPower: u(1),
   uFigure: u(new Vector3(0, 0, 0)),
+  /** The small dog at the visitor's side: where it stands and which way it looks. */
+  uPup: u(new Vector4(0, -99, 0, 0)),
   /** rgb x intensity of the baked local lights, per region. */
   uLocal: u(Array.from({ length: 16 }, () => new Vector3(0, 0, 0))),
   uShaft: u(0.36),
@@ -53,6 +57,7 @@ uniform float uFlowTime;
 uniform float uDawn;
 uniform vec3 uSunDir;
 uniform vec3 uSunMix;
+uniform vec4 uEclipse;
 uniform float uFlow;
 uniform float uLife;
 uniform float uStars;
@@ -61,6 +66,7 @@ uniform vec3 uLamp;
 uniform vec3 uLampColor;
 uniform float uLampPower;
 uniform vec3 uFigure;
+uniform vec4 uPup;
 uniform float uPlane;
 uniform vec2 uResolution;
 uniform sampler2D uNoise;
@@ -115,11 +121,18 @@ vec3 atmosphere(vec3 d) {
   // Aureole of the rising sun.
   float s = max(dot(d, uSunDir), 0.0);
   c += k * (vec3(1.0, 0.55, 0.26) * pow(s, 24.0) * 0.42 + vec3(1.0, 0.70, 0.40) * pow(s, 260.0) * 1.1);
+  if (uEclipse.x > 0.0) {
+    /* Without the sun, evening stands at every horizon at once and night in the middle of the sky. */
+    vec3 rim = mix(vec3(0.20, 0.118, 0.078), vec3(0.46, 0.25, 0.125), pow(south, 4.0));
+    vec3 e = mix(mix(rim, vec3(0.028, 0.040, 0.080), 1.0 - exp(-y * 11.0)), vec3(0.007, 0.010, 0.026), b);
+    e += vec3(0.30, 0.35, 0.46) * uEclipse.w * (pow(s, 60.0) * 0.34 + pow(s, 9.0) * 0.08);
+    c = mix(c, e, uEclipse.x);
+  }
   return c;
 }
 
 /* The sky as an even light, for whatever lies open to all of it. */
-vec3 skyTint() { return mix(vec3(0.235, 0.275, 0.360), vec3(0.50, 0.52, 0.66), smoothstep(0.0, 1.0, uDawn)); }
+vec3 skyTint() { return mix(mix(vec3(0.235, 0.275, 0.360), vec3(0.50, 0.52, 0.66), smoothstep(0.0, 1.0, uDawn)), vec3(0.115, 0.125, 0.175), uEclipse.x); }
 
 /* Sea fog: thin nearby, and thickest close to the water. */
 float fogAmount(vec3 p, vec3 eye) {

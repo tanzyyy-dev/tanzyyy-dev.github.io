@@ -1,5 +1,5 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, GLSL3, Mesh, Points, ShaderMaterial, SphereGeometry } from 'three';
-import { GLSL, uniforms } from '../core/shared';
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, GLSL3, Mesh, Points, ShaderMaterial, SphereGeometry, Vector4 } from 'three';
+import { GLSL, shared, uniforms } from '../core/shared';
 import { mulberry } from './kit';
 
 /** Dome with cloud bands; the disc of the sun; stars that wait for time. */
@@ -40,7 +40,35 @@ export function createSky(starCount: number) {
           }
           float s = dot(d, uSunDir);
           float disc = smoothstep(0.99985, 0.99992, s) * k;
-          c += disc * vec3(26.0, 14.0, 6.5) * smoothstep(-0.012, 0.004, d.y);
+          float above = smoothstep(-0.012, 0.004, d.y);
+          if (uEclipse.y > 0.0 && s > 0.9) {
+            /* The sun as something that can be eaten: degrees on the sky around its middle. */
+            vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir));
+            vec2 q = vec2(dot(d, side), dot(d, cross(uSunDir, side))) * 57.2958;
+            float r = length(q);
+            float R = mix(0.95, 2.25, uEclipse.y);
+            float ball = smoothstep(R + 0.035, R - 0.035, r);
+            float left = 1.0;
+            for (int i = 0; i < 3; i++) {
+              float n = float(i), bite = sat(uEclipse.z - n);
+              if (bite <= 0.0) continue;
+              /* Each mouthful leaves the marks of the teeth. */
+              float from = 0.35 - n * 0.55 + n * n * 0.42;
+              vec2 at = q - R * vec2(cos(from), sin(from)) * mix(1.9, i == 2 ? 0.1 : 0.72, bite);
+              float mouth = R * (i == 2 ? 1.5 : 0.80) + 0.075 * R * abs(sin(atan(at.y, at.x) * 8.0));
+              left *= smoothstep(mouth - 0.04, mouth + 0.04, length(at));
+            }
+            float gone = ball * (1.0 - left);
+            c = mix(c, vec3(0.0015, 0.002, 0.004), gone);
+            disc = ball * left;
+            float a = atan(q.y, q.x);
+            float strands = texture(uNoise, vec2(a * 0.21 + 0.37, 0.12 + r * 0.004)).b * texture(uNoise, vec2(a * 0.67, 0.61 - r * 0.006)).b * 3.4;
+            float out1 = max(r - R, 0.0);
+            float wide = 0.75 + 0.5 * cos(a * 2.0 + 0.5);
+            vec3 ring = vec3(0.92, 0.97, 1.10) * (exp(-out1 * 9.0) * 2.6 + exp(-out1 * mix(1.5, 0.85, wide)) * (0.22 + 0.95 * strands * wide) * 1.15);
+            c += ring * uEclipse.w * (1.0 - ball) * above;
+          }
+          c += disc * vec3(26.0, 14.0, 6.5) * above;
           float reach = max(uChroma.w, smoothstep(180.0, 420.0, uChroma.z));
           outColor = vec4(tint(c, reach), 1.0);
         }`,
@@ -107,12 +135,18 @@ export function createSky(starCount: number) {
   return { dome, stars };
 }
 
-/** The sea: a mirror until flow returns, then slow swell and small ripples. */
+const RINGS = 18;
+
+/** The sea: a mirror until flow returns, then slow swell and small ripples; rings spread from whatever falls into it. */
 export function createSea() {
   const own = uniforms({
     uMirror: { value: null as unknown },
     uMirrorMatrix: { value: null as unknown },
+    /** x, z, moment of the fall, size */
+    uRings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, -1e3, 0)) },
+    uRingsTill: { value: -1 },
   });
+  let next = 0;
   const g = new BufferGeometry();
   // A large fan whose rings widen with distance keeps the horizon straight.
   const rings = [0, 40, 120, 400, 1400, 6000];
@@ -151,6 +185,29 @@ export function createSea() {
         out vec4 outColor;
         uniform sampler2D uMirror;
         uniform mat4 uMirrorMatrix;
+        uniform vec4 uRings[${RINGS}]; uniform float uRingsTill;
+
+        /* Slope of the rings: a few crests that run outwards, grow long and die. */
+        vec2 rings(vec2 p) {
+          vec2 sum = vec2(0.0);
+          if (uTime > uRingsTill) return sum;
+          for (int i = 0; i < ${RINGS}; i++) {
+            vec4 q = uRings[i];
+            float age = uTime - q.z;
+            float life = 1.6 + 2.4 * q.w;
+            if (q.w <= 0.0 || age > life) continue;
+            vec2 d = p - q.xy;
+            float r = length(d) + 1e-3;
+            float front = age * (1.5 + 2.6 * q.w);
+            float x = front - r;
+            float wide = 0.35 + 0.9 * q.w + age * 0.5;
+            if (x < -0.4 || x > wide * 3.0) continue;
+            float wave = 5.6 / (0.35 + 1.1 * q.w + 0.22 * age);
+            float k = smoothstep(-0.35, 0.15, x) * exp(-max(x, 0.0) / wide) * (1.0 - age / life);
+            sum += d / r * sin(x * wave) * k * q.w * 1.1 / (0.7 + 0.16 * r);
+          }
+          return sum;
+        }
 
         vec2 ripples(vec2 p, float t, float dist) {
           vec2 a = texture(uNoise, p * 0.031 + vec2(t * 0.006, t * 0.004)).rg - 0.5;
@@ -165,8 +222,7 @@ export function createSea() {
           float dist = length(v);
           v /= dist;
           float swell = uFlow * mix(1.0, 1.5, uDawn);
-          vec2 slope = ripples(vWorld.xz, uFlowTime, dist) * swell * 0.62;
-          /* Even still water gives way around someone standing in it. */
+          vec2 slope = ripples(vWorld.xz, uFlowTime, dist) * swell * 0.62 + rings(vWorld.xz) * 0.34;
           vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 
           vec4 m = uMirrorMatrix * vec4(vWorld, 1.0);
@@ -196,5 +252,15 @@ export function createSea() {
     }),
   );
   mesh.frustumCulled = false;
-  return { mesh, uniforms: own };
+  return {
+    mesh,
+    uniforms: own,
+    /** Something of this size (1 is a person) touches the water. */
+    ring(x: number, z: number, size: number) {
+      const t = shared.uTime.value;
+      own.uRings.value[next].set(x, z, t, size);
+      next = (next + 1) % RINGS;
+      own.uRingsTill.value = Math.max(own.uRingsTill.value, t + 1.6 + 2.4 * size);
+    },
+  };
 }
