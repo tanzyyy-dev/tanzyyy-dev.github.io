@@ -1,0 +1,246 @@
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { GLSL, shared, uniforms } from '../core/shared';
+import type { Player } from '../core/player';
+
+/**
+ * The visitor: a hooded cloak, no face. The cloth is a parametric surface whose
+ * folds, lag and step are computed in the vertex shader from a few springs.
+ */
+const ROWS = 36;
+const SEG = 120;
+
+function cloth() {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  // position = (angle, height 0..1, part): part 0 cloak, 1 hood outside, 2 hood inside.
+  const sheet = (part: number, rows: number, seg: number) => {
+    const first = pos.length / 3;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) pos.push((i / seg) * Math.PI * 2, j / rows, part);
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = first + j * (seg + 1) + i;
+        idx.push(a, a + 1, a + seg + 2, a, a + seg + 2, a + seg + 1);
+      }
+    }
+  };
+  sheet(0, ROWS, SEG);
+  sheet(1, 34, 64);
+  sheet(2, 14, 28);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  return g;
+}
+
+const shape = /* glsl */ `
+uniform vec4 uGait;   /* phase, speed, breath time, wetness */
+uniform vec2 uLag;    /* where the hem trails to, in body space */
+uniform float uWind;
+
+float bell(float x, float w) { return exp(-x * x / (w * w)); }
+float wrapPi(float a) { return mod(a + PI, 2.0 * PI) - PI; }
+
+/* Radius of the cloak by height: wide hem, long fall, sloping shoulders. */
+float profile(float h) {
+  float r = mix(0.345, 0.215, smoothstep(0.0, 0.78, h));
+  r += 0.018 * bell(h - 0.80, 0.10);
+  return r * (1.0 - 0.52 * smoothstep(0.86, 1.0, h));
+}
+/* Folds hang from the shoulders and open towards the hem; no two are alike. */
+float folds(float a, float h) {
+  float w = a + 0.22 * sin(a * 2.0 + 1.1) + 0.10 * sin(h * 5.0 + a);
+  float deep = 1.0 - abs(sin(w * 3.5 + 0.7));
+  float fine = 1.0 - abs(sin(w * 8.5 + 2.1 + h * 1.2));
+  return (deep * deep - 0.34) * 0.72 + (fine * fine - 0.34) * 0.30;
+}
+
+vec3 cloak(float a, float h) {
+  float loose = pow(1.0 - h, 1.25);
+  float speed = uGait.y;
+  float step = uGait.x * PI;
+  float f = folds(a, h);
+  float r = profile(h) * (1.0 + f * mix(0.035, 0.23, smoothstep(0.92, 0.0, h)));
+  /* Knees push the cloth forward in turn. */
+  float left = bell(wrapPi(a - 0.42), 0.55) * max(0.0, sin(step));
+  float right = bell(wrapPi(a + 0.42), 0.55) * max(0.0, -sin(step));
+  r += (left + right) * bell(h - 0.30, 0.24) * 0.085 * min(1.0, speed * 0.6);
+  vec3 p = vec3(sin(a) * r * 1.08, h * 1.36 + 0.03, cos(a) * r * 0.84);
+  /* A slight stoop, as of someone walking for a long time. */
+  p.z += 0.035 * h * h;
+  p.xz += uLag * loose * (1.0 + 0.25 * sin(a * 3.0 + uGait.z * 2.0));
+  p.xz += vec2(sin(uGait.z * 1.7 + h * 3.0), cos(uGait.z * 1.3 + h * 4.0)) * loose * (0.005 + 0.05 * uWind);
+  p.y += loose * loose * (0.022 * min(speed, 4.0) * (0.5 - 0.5 * cos(a)) + 0.022 * f + 0.012 * sin(a * 2.0 + 1.0));
+  p.y += 0.022 * abs(cos(step)) * min(1.0, speed * 0.5) * h;
+  p.y += 0.006 * sin(uGait.z * 1.5) * smoothstep(0.5, 0.9, h);
+  return p;
+}
+
+/* Hood: falls over the shoulders, stands around the head, ends in a soft tip. */
+vec3 hood(float a, float v, float inside) {
+  float r = mix(0.232, 0.142, smoothstep(0.0, 0.30, v));
+  r = mix(r, 0.150, smoothstep(0.30, 0.55, v));
+  r *= sqrt(max(0.0, 1.0 - pow(max(0.0, (v - 0.46) / 0.54), 2.4)));
+  float back = 0.5 - 0.5 * cos(a);
+  float drape = 1.0 - smoothstep(0.0, 0.34, v);
+  float f = folds(a * 1.0 + 0.4, 0.5);
+  r *= 1.0 + f * (0.05 + 0.10 * drape);
+  vec3 p = vec3(sin(a) * r * mix(0.96, 1.02, drape), 1.205 + 0.545 * v, cos(a) * r * mix(1.06, 0.84, drape));
+  p.y -= 0.05 * drape * (0.4 + 0.6 * back);
+  p.z += 0.036 - 0.10 * v * v * v * v;
+  p.z -= 0.040 * back * bell(v - 0.52, 0.26);
+  /* The rim of the opening is drawn forward. */
+  float front = bell(wrapPi(a), 0.95) * smoothstep(0.20, 0.42, v) * (1.0 - smoothstep(0.74, 0.97, v));
+  p.z += 0.052 * front;
+  if (inside > 0.5) {
+    p.z = 0.012 + (p.z - 0.036) * 0.80 - 0.075 * front;
+    p.x *= 0.86;
+    p.y = 1.52 + (p.y - 1.52) * 0.90;
+  }
+  p.y += 0.022 * abs(cos(uGait.x * PI)) * min(1.0, uGait.y * 0.5) + 0.006 * sin(uGait.z * 1.5);
+  p.xz += uLag * 0.05;
+  return p;
+}
+vec3 body(float a, float h, float part) {
+  return part < 0.5 ? cloak(a, h) : hood(a, h, part - 1.0);
+}`;
+
+export class Figure {
+  group = new Group();
+  private lagX = 0;
+  private lagZ = 0;
+  private velX = 0;
+  private velZ = 0;
+  private own = uniforms({
+    uGait: { value: new Vector4() },
+    uLag: { value: new Vector2() },
+    uWind: { value: 0 },
+    uAmbient: { value: 1 },
+    uShow: { value: 1 },
+  });
+  mesh: Mesh<BufferGeometry, ShaderMaterial>;
+
+  constructor() {
+    this.mesh = new Mesh(
+      cloth(),
+      new ShaderMaterial({
+        glslVersion: GLSL3,
+        side: DoubleSide,
+        uniforms: this.own,
+        vertexShader: /* glsl */ `
+          #define PI 3.14159265359
+          ${shape}
+          out vec3 vWorld;
+          out vec3 vN;
+          out vec3 vForm;
+          out float vFold;
+          void main() {
+            float a = position.x, h = position.y, part = position.z;
+            vec3 p = body(a, h, part);
+            vec3 pa = body(a + 0.018, h, part) - body(a - 0.018, h, part);
+            vec3 ph = body(a, min(1.0, h + 0.02), part) - body(a, max(0.0, h - 0.02), part);
+            vec3 n = normalize(cross(pa, ph) + vec3(0.0, 1e-5, 0.0));
+            vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
+            vN = mat3(modelMatrix) * n;
+            vForm = vec3(a, h, part);
+            vFold = folds(a, h);
+            gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          ${GLSL}
+          uniform float uAmbient;
+          uniform float uShow;
+          uniform vec4 uGait;
+          in vec3 vWorld;
+          in vec3 vN;
+          in vec3 vForm;
+          in float vFold;
+          out vec4 outColor;
+          void main() {
+            if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
+            vec3 V = normalize(cameraPosition - vWorld);
+            float a = mod(vForm.x + PI, 2.0 * PI) - PI;
+            float opening = 0.0;
+            if (vForm.z > 0.5 && vForm.z < 1.5) {
+              /* The face is an opening in the hood. */
+              float oval = length(vec2(a / 0.86, (vForm.y - 0.575) / 0.235));
+              if (oval < 1.0) discard;
+              opening = smoothstep(1.35, 1.0, oval);
+            }
+            vec3 N = normalize(vN);
+            bool lining = !gl_FrontFacing;
+            if (lining) N = -N;
+            vec3 weave = texture(uNoise, vec2(vForm.x * 1.9, vForm.y * 2.6)).rgb;
+            N = normalize(N + vec3(weave.r - 0.5, weave.g - 0.5, 0.0) * 0.22);
+
+            vec3 albedo = mix(vec3(0.085, 0.090, 0.118), vec3(0.120, 0.120, 0.145), weave.b);
+            if (lining || vForm.y < 0.022 && vForm.z < 0.5) albedo = vec3(0.42, 0.085, 0.045);
+            if (vForm.z > 1.5) albedo = vec3(0.004);
+            float damp = uGait.w * (1.0 - smoothstep(0.02, 0.30, vForm.y)) * step(vForm.z, 0.5);
+            albedo *= 1.0 - 0.6 * damp;
+
+            /* Sky as three broad patches; the horizon does most of the work. */
+            vec3 E = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * N.y) * 1.2;
+            vec3 flatN = normalize(vec3(N.x, 0.04, N.z) + 1e-4);
+            E += atmosphere(flatN) * 1.35 * (1.0 - 0.4 * abs(N.y));
+            float f = vForm.z > 0.5 ? 0.0 : vFold;
+            E *= mix(0.35, 1.0, smoothstep(0.0, 0.55, vForm.z > 0.5 ? 1.0 : vForm.y));
+            E *= 1.0 + 1.1 * f * (1.0 - 0.6 * vForm.y);
+            E *= uAmbient;
+            float sun = sat(dot(N, uSunDir)) * smoothstep(0.35, 1.0, uDawn) * uAmbient;
+            E += sun * vec3(2.6, 1.35, 0.72);
+            E += lampLight(vWorld, N) * 0.9;
+            if (lining) E *= 0.45;
+            vec3 c = albedo * E;
+            /* Nap of the wool: light grazes along the edges. */
+            float rim = pow(1.0 - sat(dot(N, V)), 3.0);
+            c += rim * (atmosphere(normalize(reflect(-V, N) * vec3(1.0, 0.5, 1.0) + vec3(0.0, 0.02, 0.0))) * uAmbient * 0.16 + lampLight(vWorld, N) * 0.05) * (vForm.z > 1.5 ? 0.0 : 1.0);
+            c *= 1.0 - 0.5 * opening;
+            c = applyFog(c, vWorld, cameraPosition);
+            outColor = vec4(develop(c, vWorld), 1.0);
+          }`,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.group.add(this.mesh);
+  }
+
+  update(dt: number, time: number, p: Player, wind: number, ambient: number) {
+    const s = Math.sin(p.heading);
+    const c = Math.cos(p.heading);
+    // The hem follows the body like something hung from a spring.
+    const ax = -p.vx * 0.062 - this.lagX;
+    const az = -p.vz * 0.062 - this.lagZ;
+    const n = 3;
+    for (let i = 0; i < n; i++) {
+      const h = dt / n;
+      this.velX += (ax * 62 - this.velX * 8.5) * h;
+      this.velZ += (az * 62 - this.velZ * 8.5) * h;
+      this.lagX += this.velX * h;
+      this.lagZ += this.velZ * h;
+    }
+    const lx = this.lagX * c - this.lagZ * s;
+    const lz = this.lagX * s + this.lagZ * c;
+    const spin = Math.max(-1, Math.min(1, p.turning * 0.12));
+    this.own.uLag.value.set(lx - spin * 0.05, lz);
+    this.own.uGait.value.set(p.stride, p.speed, time, p.wet ? 1 : 0);
+    this.own.uWind.value = wind;
+    this.own.uAmbient.value = ambient;
+    this.group.position.set(p.x, p.y, p.z);
+    this.group.rotation.y = p.heading;
+    shared.uFigure.value.set(p.x, p.y, p.z);
+  }
+
+  /** Dissolve the figure when the camera has to pass through it. */
+  show(v: number) {
+    this.own.uShow.value = v;
+    this.mesh.visible = v > 0.01;
+  }
+
+  /** Where the companion light likes to hover: over the right shoulder. */
+  perch(p: Player, out: Vector3) {
+    const s = Math.sin(p.heading);
+    const c = Math.cos(p.heading);
+    const [x, y, z] = [-0.52, 1.5, 0.28];
+    return out.set(p.x + x * c + z * s, p.y + y, p.z - x * s + z * c);
+  }
+}

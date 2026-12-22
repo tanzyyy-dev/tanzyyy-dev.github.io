@@ -1,0 +1,265 @@
+---
+import { text, type Lang } from './ui/text';
+import Lines from './ui/Lines.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = text[lang];
+const home = lang === 'en' ? '/en/' : '/';
+const site = Astro.site ?? new URL('https://tanzyyy-dev.github.io');
+const here = lang === 'en' ? '/en/mimei/' : '/mimei/';
+const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <meta name="theme-color" content="#0b0c0e" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={new URL(here, site).href} />
+    <link rel="alternate" hreflang={lang} href={new URL(here, site).href} />
+    <link rel="alternate" hreflang={lang === 'en' ? 'ja' : 'en'} href={new URL(other, site).href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:url" content={new URL(here, site).href} />
+    <meta property="og:image" content={new URL(lang === 'en' ? '/mimei/og-en.jpg' : '/mimei/og.jpg', site).href} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/mimei/type/mincho.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body data-lang={lang} data-light="night">
+    <canvas id="world" tabindex="0" aria-label={t.description}></canvas>
+
+    <header class="hud">
+      <a href={home} data-leave>{t.back}</a>
+      <button type="button" id="open-menu">{t.menu}</button>
+    </header>
+
+    <div id="label" data-on="0" aria-hidden="true"><b></b><i></i><p></p></div>
+    <p id="say" data-on="0" aria-hidden="true"></p>
+    <p id="hint" data-on="0"></p>
+    <p id="skip" data-on="0">{t.skip}</p>
+    <button type="button" id="take-seal" hidden>{t.seal}</button>
+    <div id="stick" data-on="0" aria-hidden="true"><span></span></div>
+    <p id="live" class="unseen" aria-live="polite"></p>
+
+    <main id="veil" data-state="loading">
+      <div class="opening">
+        <h1>{t.title}</h1>
+        <p id="opening">{t.opening([], false).map((line) => <span>{line}</span>)}</p>
+      </div>
+      <div class="entry">
+        <p class="wait">{t.preparing}<span class="line"><span id="bar"></span></span></p>
+        <p class="fail">{t.unsupported}</p>
+        <noscript><p class="nojs">{t.noScript}</p></noscript>
+        <div class="doors">
+          <button type="button" id="start">{t.start}</button>
+          <button type="button" id="afresh" hidden>{t.afresh}</button>
+          <small>{t.sound}</small>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="menu" aria-labelledby="menu-title">
+      <div class="sheet">
+        <div class="top"><h2 id="menu-title">{t.plan}</h2><button type="button" data-close>{t.close}</button></div>
+        <div class="columns">
+          <div id="plan"></div>
+          <div>
+            <p class="note"><Lines text={t.planNote} /></p>
+            <ul id="places"></ul>
+          </div>
+          <div class="settings">
+            <h3>{t.settings}</h3>
+            <label class="row">{t.volume}<input id="volume" type="range" min="0" max="100" step="1" /></label>
+            <div class="row" role="radiogroup" aria-labelledby="quality-name"><span id="quality-name">{t.quality}</span>
+              {(['auto', 'high', 'low'] as const).map((q) => <label><input type="radio" name="quality" value={q} />{t.qualities[q]}</label>)}
+            </div>
+            <label class="row check"><input id="calm" type="checkbox" />{t.calm}</label>
+            <h3>{t.moving}</h3>
+            <p class="note by-mouse"><Lines text={t.moveMouse} /></p>
+            <p class="note by-mouse"><Lines text={t.touchKey} /></p>
+            <p class="note by-finger"><Lines text={t.moveTouch} /></p>
+            <h3>{t.about}</h3>
+            {t.aboutText.map((line) => <p class="note"><Lines text={line} /></p>)}
+            <p class="links">
+              <a href={other} hreflang={lang === 'en' ? 'ja' : 'en'} lang={lang === 'en' ? 'ja' : 'en'}>{t.other}</a>
+              <button type="button" id="restart">{t.restart}</button>
+              <a href={home} data-leave>{t.back}</a>
+            </p>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="seal" aria-labelledby="seal-title">
+      <div class="sheet narrow">
+        <div class="top"><h2 id="seal-title">{t.seal}</h2><button type="button" data-close>{t.close}</button></div>
+        <img alt={t.sealNote} />
+        <p class="note"><Lines text={t.sealNote} /></p>
+        <p class="links"><a class="save" download>{t.save}</a></p>
+      </div>
+    </dialog>
+    <script>
+      import './main';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  @font-face {
+    font-family: 'Mimei Mincho';
+    src: url('/mimei/type/mincho.woff2') format('woff2');
+    font-display: swap;
+  }
+  :root { --ink: #ecebe6; --dim: rgb(236 235 230 / 0.66); --shade: rgb(8 9 11 / 0.72); --seal: #c2452d; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #0b0c0e; }
+  body {
+    color: var(--ink); font: 400 15px/1.75 'Mimei Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+    -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  /* In the morning the sky is paper, but the ground stays dark. */
+  body[data-light='day'] { --dim: rgb(244 243 239 / 0.86); --shade: rgb(8 9 11 / 0.85); }
+  /* By day the two words are printed on slips of paper: the sky and the stones are both too bright and too varied to write on. */
+  body[data-light='day'] .hud { --ink: #17191d; --dim: rgb(23 25 29 / 0.88); --shade: transparent; }
+  body[data-light='day'] .hud > * { background: rgb(240 239 235 / 0.66); padding: 0 12px; }
+  button, a, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
+  a { text-underline-offset: 0.3em; text-decoration-thickness: 1px; }
+  h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: 400; }
+  :focus-visible { outline: 1px solid var(--ink); outline-offset: 5px; }
+  #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  .clause { display: inline-block; }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .hud {
+    position: fixed; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; pointer-events: none;
+    padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 18px) 0 calc(env(safe-area-inset-left) + 18px);
+    transition: opacity 0.8s;
+  }
+  .hud > * {
+    pointer-events: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; font-size: 14px;
+    text-decoration: none; color: var(--dim); text-shadow: 0 0 14px var(--shade), 0 0 5px var(--shade); transition: color 0.3s, opacity 0.8s;
+  }
+  .hud > *:hover, .hud > *:focus-visible { color: var(--ink); text-decoration: underline; }
+  body:not([data-walking]) #open-menu { opacity: 0; pointer-events: none; }
+  body[data-quiet='1'] .hud, body[data-quiet='1'] #label, body[data-quiet='1'] #hint { opacity: 0; }
+
+  #label {
+    position: fixed; z-index: 2; left: calc(env(safe-area-inset-left) + 24px); bottom: calc(env(safe-area-inset-bottom) + 28px);
+    width: min(30em, 42vw); pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity 1.2s, transform 1.2s;
+    text-shadow: 0 0 16px var(--shade), 0 0 4px var(--shade);
+  }
+  #label::before {
+    /* A breath of night behind the words, for the places where the light is white. */
+    content: ''; position: absolute; z-index: -1; inset: -70px -110px -80px -90px; opacity: 0.72;
+    background: radial-gradient(closest-side, #0b0c0d, rgb(11 12 13 / 0.72) 42%, transparent);
+  }
+  #label[data-on='1'] { opacity: 1; transform: none; }
+  #label b { display: block; font-size: 23px; line-height: 1.4; font-weight: 400; }
+  #label i { display: block; font-style: normal; font-size: 13px; color: var(--dim); margin-bottom: 0.7em; }
+  #label p { line-height: 1.8; text-wrap: pretty; }
+
+  #say, #hint, #skip { position: fixed; z-index: 2; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1.1s; text-shadow: 0 0 18px var(--shade), 0 0 5px var(--shade); padding: 0 24px; }
+  /* These lines are laid over whatever the picture happens to show, white stone included. */
+  #say, #hint, #skip { text-shadow: 0 0 30px var(--shade), 0 0 14px var(--shade), 0 0 7px var(--shade), 0 0 3px var(--shade), 0 0 2px var(--shade); }
+  #say { bottom: 21%; font-size: clamp(18px, 14px + 1.6vw, 30px); line-height: 1.7; text-wrap: balance; }
+  #hint { bottom: calc(env(safe-area-inset-bottom) + 34px); text-wrap: balance; }
+  #skip { bottom: calc(env(safe-area-inset-bottom) + 26px); font-size: 13px; color: var(--dim); }
+  #say[data-on='1'], #hint[data-on='1'], #skip[data-on='1'] { opacity: 1; }
+  #take-seal {
+    position: fixed; z-index: 3; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 30px); transform: translateX(-50%); min-height: 48px; padding: 0 22px;
+    border: 1px solid rgb(236 235 230 / 0.55); background: rgb(11 12 14 / 0.62); white-space: nowrap; transition: background 0.3s;
+  }
+
+  #take-seal:hover { background: rgb(11 12 14 / 0.85); }
+
+  #stick { position: fixed; z-index: 2; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #stick::before { content: ''; position: absolute; width: 112px; height: 112px; margin: -56px; border: 1px solid var(--dim); border-radius: 50%; }
+  #stick span { position: absolute; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: var(--dim); }
+  #stick[data-on='1'] { opacity: 0.7; }
+
+  #veil {
+    position: fixed; inset: 0; z-index: 2; display: grid; grid-template-rows: 1fr auto; transition: opacity 1.8s, visibility 0s 1.8s;
+    padding: calc(env(safe-area-inset-top) + 64px) 24px calc(env(safe-area-inset-bottom) + 34px);
+    background: linear-gradient(rgb(9 10 12 / 0.45), rgb(9 10 12 / 0.12) 45%, rgb(9 10 12 / 0.62));
+  }
+  body[data-light='day'] #veil { background: linear-gradient(rgb(9 10 12 / 0.5), rgb(9 10 12 / 0.34) 45%, rgb(9 10 12 / 0.66)); }
+  #veil[data-state='gone'] { opacity: 0; visibility: hidden; pointer-events: none; }
+  .opening { display: flex; align-items: center; justify-content: center; gap: clamp(28px, 6vw, 96px); min-height: 0; }
+  .opening h1 { font-size: clamp(76px, min(17vh, 17vw), 168px); line-height: 1.06; letter-spacing: 0.02em; }
+  .opening p { font-size: clamp(16px, 2.5vh, 21px); line-height: 2.25; text-shadow: 0 0 16px var(--shade); }
+  .opening span { display: block; white-space: nowrap; }
+  [data-lang='ja'] .opening { flex-direction: row-reverse; }
+  [data-lang='ja'] .opening h1, [data-lang='ja'] .opening p { writing-mode: vertical-rl; }
+  [data-lang='en'] .opening { flex-direction: column; text-align: center; gap: clamp(14px, 3vh, 34px); }
+  [data-lang='en'] .opening p { line-height: 1.9; }
+  .entry { min-height: 128px; display: grid; place-items: start center; text-align: center; }
+  .entry > * { grid-area: 1 / 1; }
+  .wait { font-size: 14px; color: var(--dim); }
+  .line { display: block; width: min(260px, 60vw); height: 1px; margin: 14px auto 0; background: rgb(236 235 230 / 0.2); overflow: hidden; }
+  #bar { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform 0.4s; }
+  .doors, .fail { visibility: hidden; opacity: 0; transition: opacity 1.2s; }
+  .doors button { min-height: 52px; padding: 0 26px; margin: 0 8px; font-size: 19px; border-bottom: 1px solid var(--dim); transition: border-color 0.3s; }
+  .doors button:hover { border-color: var(--ink); }
+  .doors #afresh { font-size: 15px; color: var(--dim); border-color: transparent; }
+  .doors small { display: block; margin-top: 16px; font-size: 13px; color: var(--dim); }
+  #veil[data-state='ready'] .wait, #veil[data-state='failed'] .wait, #veil[data-state='gone'] .wait { visibility: hidden; }
+  #veil[data-state='ready'] .doors, #veil[data-state='failed'] .fail { visibility: visible; opacity: 1; }
+
+  dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: #ecebe6; background: rgb(11 12 14 / 0.94); overflow: auto; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; --ink: #ecebe6; --dim: rgb(236 235 230 / 0.66); }
+  dialog::backdrop { background: transparent; }
+  .sheet { min-height: 100%; padding: calc(env(safe-area-inset-top) + 14px) clamp(20px, 4vw, 64px) calc(env(safe-area-inset-bottom) + 32px); }
+  .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .top h2 { font-size: 26px; }
+  .top button, .links a, .links button { min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
+  .columns { display: grid; grid-template-columns: minmax(280px, 1.15fr) minmax(230px, 0.8fr) minmax(250px, 0.9fr); gap: clamp(24px, 4vw, 72px); align-items: start; }
+  #plan svg { display: block; width: 100%; max-height: calc(100dvh - 130px); fill: none; stroke: rgb(236 235 230 / 0.5); stroke-width: 0.6; }
+  #plan .petals { fill: rgb(236 235 230 / 0.32); stroke: none; }
+  #plan .works circle { fill: #0b0c0e; stroke-width: 0.9; }
+  #plan .works .on { fill: #ecebe6; }
+  #plan .walked { stroke: #ecebe6; stroke-width: 0.5; opacity: 0.75; }
+  #plan .here { fill: var(--seal); stroke: none; }
+  .note { font-size: 14px; color: var(--dim); text-wrap: pretty; }
+  #places { list-style: none; margin-top: 10px; }
+  #places button { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; min-height: 48px; text-align: left; border-bottom: 1px solid rgb(236 235 230 / 0.18); }
+  #places button:hover { border-color: #ecebe6; }
+  #places b { font-weight: 400; font-size: 17px; }
+  #places small { color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .settings h3 { font-size: 17px; margin: 0 0 8px; }
+  .settings h3:not(:first-child) { margin-top: 26px; }
+  .settings .note + .note { margin-top: 0.7em; }
+  @media (pointer: coarse) { .by-mouse { display: none; } }
+  @media not (pointer: coarse) { .by-finger { display: none; } }
+  .row { display: flex; align-items: center; gap: 0 14px; min-height: 44px; flex-wrap: wrap; }
+  .row label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .row input[type='range'] { flex: 1; min-width: 130px; accent-color: #ecebe6; }
+  .row input[type='radio'], .row input[type='checkbox'] { width: 17px; height: 17px; accent-color: #ecebe6; }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 26px; margin-top: 16px; }
+  .sheet.narrow { max-width: 620px; margin: 0 auto; }
+  #seal img { display: block; width: 100%; max-height: calc(100dvh - 250px); object-fit: contain; margin: 0 auto 14px; -webkit-touch-callout: default; }
+
+  @media (max-width: 900px) {
+    .columns { grid-template-columns: 1fr; gap: 26px; }
+    #plan svg { max-height: 58dvh; }
+  }
+  @media (max-width: 640px), (max-height: 480px) {
+    #label { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); width: auto; right: 24px; font-size: 14px; }
+    #label b { font-size: 20px; }
+    #hint { bottom: 24%; }
+    .hud { padding-left: 14px; padding-right: 14px; }
+  }
+  @media (max-height: 480px) {
+    #label { width: 46vw; right: auto; }
+    #veil { padding-top: 40px; padding-bottom: 12px; }
+    .entry { min-height: 96px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { transition-duration: 0.01s !important; }
+  }
+</style>
