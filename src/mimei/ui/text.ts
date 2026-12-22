@@ -1,0 +1,229 @@
+export type Lang = 'ja' | 'en';
+
+export interface WorkText {
+  title: string;
+  /** Materials, as on a museum label. */
+  media: string;
+  how: string;
+  returned: string;
+}
+
+export interface Text {
+  title: string;
+  description: string;
+  /** The lines under the title; they follow what has woken so far. */
+  opening: (awake: number[], done: boolean) => string[];
+  preparing: string;
+  start: string;
+  resume: string;
+  afresh: string;
+  sound: string;
+  back: string;
+  menu: string;
+  close: string;
+  plan: string;
+  planNote: string;
+  go: string;
+  here: string;
+  awake: string;
+  asleep: string;
+  settings: string;
+  volume: string;
+  quality: string;
+  qualities: { auto: string; high: string; low: string };
+  calm: string;
+  other: string;
+  restart: string;
+  restartAsk: string;
+  about: string;
+  aboutText: string[];
+  moving: string;
+  moveMouse: string;
+  moveTouch: string;
+  touchKey: string;
+  skip: string;
+  works: Record<number, WorkText>;
+  centre: WorkText;
+  allAwake: string;
+  toTable: string;
+  finale: string;
+  morning: string;
+  figures: (n: number) => string;
+  keepWalking: string;
+  poemAgain: string;
+  record: (steps: number, metres: number, minutes: number) => string;
+  seal: string;
+  sealNote: string;
+  save: string;
+  dog: string;
+  dogGone: string;
+  stele: string[];
+  unsupported: string;
+  /** Loading failed, or the device took the graphics away. */
+  stopped: string;
+  lost: string;
+  reopen: string;
+  noScript: string;
+  tanka: string[][];
+}
+
+const ja: Text = {
+  title: '未明',
+  description: '夜明け前にだけ開いている美術館。歩いて、触れて、聴いて、世界にひとつずつ性質を取り戻していく、ブラウザの中の空間作品。',
+  opening: (awake, done) => [
+    done ? 'ここでは、もう夜が明けている。' : awake.length ? 'ここは、目を覚ましかけている。' : 'ここでは、まだ何も始まっていない。',
+    `${awake.includes(1) ? '音は響き' : '音は響かず'}、${awake.includes(4) ? '水は流れ' : '水は揺れず'}、`,
+    awake.includes(2) ? '色は光の中で目を開けた。' : '色は白の中に眠っている。',
+    done ? 'あなたが触れたから。' : awake.length ? 'あなたが触れたところから。' : 'あなたが触れるまで。',
+  ],
+  preparing: '準備しています',
+  start: '歩きはじめる',
+  resume: 'つづきを歩く',
+  afresh: 'はじめから歩く',
+  sound: '音が鳴ります。ヘッドホンがおすすめです。',
+  back: 'ポートフォリオへ戻る',
+  menu: '見取り図',
+  close: '閉じる',
+  plan: '見取り図',
+  planNote: '場所を選ぶと、その入口まで移動します。',
+  go: '入口へ移動',
+  here: '現在地',
+  awake: '目覚めている',
+  asleep: '眠っている',
+  settings: '設定',
+  volume: '音量',
+  quality: '画質',
+  qualities: { auto: '自動', high: '高い', low: '軽い' },
+  calm: '画面の動きを控えめにする',
+  other: 'English',
+  restart: 'はじめから歩き直す',
+  restartAsk: 'ここまでの足跡を消して、最初の岸辺に戻りますか。',
+  about: 'この場所について',
+  aboutText: [
+    '「未明」は、このブラウザの中だけにある美術館です。作品も建物も光も音楽も、この場所のために作りました。',
+    '歩いた道と目覚めた作品は、この端末にだけ保存されます。',
+  ],
+  moving: '歩きかた',
+  moveMouse: 'W A S D か矢印キーで歩く。ドラッグで見回す。床をクリックすると、そこまで歩く。',
+  moveTouch: '左下をなぞって歩く。ほかの場所をなぞって見回す。床に触れると、そこまで歩く。',
+  touchKey: '作品にはそのまま触れられます。マウスの代わりに、スペースキーを押しつづけても触れられます。',
+  skip: '画面に触れると先へ進みます',
+  works: {
+    1: { title: '砂は聴いている', media: '石の板、砂、触れた音', how: '板に触れつづけると、砂がその音の形に集まる。中心から離れるほど音は高い。', returned: '響きが戻った。' },
+    2: { title: '白をほどく', media: '六つのガラス、ひとすじの光', how: 'ガラスの柱をつまんで回す。白い光がほどけて、床と壁に広がる。', returned: '色が戻った。' },
+    3: { title: '一歩ぶんの時間', media: '三十七の振り子、あなたの歩み', how: '歩けば時間が進み、引き返せば時間も戻る。いちばん奥まで歩く。', returned: '時間が戻った。' },
+    4: { title: '眠る海を踏む', media: '浅い水、夜光虫、足', how: '水に入って歩く。水面をなぞっても、光は目を覚ます。', returned: '流れが戻った。' },
+    5: { title: '三十一文字の庭', media: '石の門、五つの句、声', how: '外の輪から内へ、門をひとつずつ選んでくぐる。くぐった門の句が、一首の歌になる。', returned: '言葉が戻った。' },
+    6: { title: '灯を追う木', media: '種、土、あなたの灯', how: '灯を動かすと、木はその方へ枝を伸ばす。まわりを歩くと、奥にも伸ばせる。', returned: 'いのちが戻った。' },
+  },
+  centre: { title: 'あなた', media: 'ここまで歩いた道', how: '線はあなたの足跡。高さは時間。なぞると、その時のあなたが見える。', returned: '' },
+  allAwake: '環には、まだひとつぶんの隙間がある。',
+  toTable: '中央の石の卓へ。',
+  finale: '最後のひとつは、あなた。',
+  morning: 'おはよう。',
+  figures: (n) => (n > 0 ? `あと${n}つの形を見つける。` : ''),
+  keepWalking: '時間は、あなたが歩いた分だけ進む。',
+  poemAgain: '外へ出て別の門をくぐると、別の歌になる。',
+  record: (s, m, t) => `${s.toLocaleString('ja-JP')}歩、${m.toLocaleString('ja-JP')}メートル、${t}分。`,
+  seal: '朱印を受け取る',
+  sealNote: 'あなたの足跡と歌を押した、一枚の朱印です。画像として保存できます。',
+  save: '画像を保存',
+  dog: 'よく眠っている。',
+  dogGone: '犬は、先に帰ったらしい。',
+  stele: ['夜明け前だけ', 'ここは', '開いている'],
+  unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
+  stopped: '読み込みが途中で止まりました。',
+  lost: '画面が途切れました。ここまでの足跡は残っています。',
+  reopen: '開き直す',
+  noScript: 'この場所を歩くには JavaScript を有効にしてください。',
+  tanka: [
+    ['水底に', '暁に', '掌に', '石の上に', '遠空に', '眠る間に', '眼裏に'],
+    ['千年待ちし', '誰か忘れし', '風の置きたる', 'いまだ名のなき', '降りつもりたる', 'かすかに揺れる', '生まれるまえの'],
+    ['星あかり', '砂の音', '歌ひとつ', '波の跡', '鳥の影', '夢の骨', '時の種'],
+    ['踏めばこぼれて', '触れればひらき', '歩めば遠く', '振り向くたびに', 'わたしのなかで', 'だれも知らずに', '息をするたび'],
+    ['夜がほどける', 'いま明けてゆく', '海へ還りぬ', '光にかわる', 'わが名を呼べり', 'しずかに満ちる', 'また灯りだす'],
+  ],
+};
+
+const en: Text = {
+  title: 'Mimei',
+  description: 'A museum that is open only before dawn. Walk, touch and listen, and give the world back its properties one at a time: a spatial work inside your browser.',
+  opening: (awake, done) => [
+    done ? 'Here the night is over.' : awake.length ? 'This place is beginning to wake.' : 'Nothing here has begun yet.',
+    `Sound ${awake.includes(1) ? 'echoes' : 'does not echo'}, water ${awake.includes(4) ? 'flows' : 'does not stir'},`,
+    awake.includes(2) ? 'colour has opened its eyes.' : 'colour is asleep inside white.',
+    done ? 'Because you touched it.' : awake.length ? 'Wherever you have touched it.' : 'Until you touch it.',
+  ],
+  preparing: 'Preparing',
+  start: 'Start walking',
+  resume: 'Continue your walk',
+  afresh: 'Begin again',
+  sound: 'This place has sound. Headphones are recommended.',
+  back: 'Back to the portfolio',
+  menu: 'Plan',
+  close: 'Close',
+  plan: 'Plan',
+  planNote: 'Choose a place to be taken to its entrance.',
+  go: 'Go to the entrance',
+  here: 'You are here',
+  awake: 'Awake',
+  asleep: 'Asleep',
+  settings: 'Settings',
+  volume: 'Volume',
+  quality: 'Picture quality',
+  qualities: { auto: 'Automatic', high: 'High', low: 'Light' },
+  calm: 'Keep camera movement gentle',
+  other: '日本語',
+  restart: 'Start over from the shore',
+  restartAsk: 'Erase the path you have walked and return to the first shore?',
+  about: 'About this place',
+  aboutText: [
+    'Mimei (“before daybreak”) is a museum that exists only in this browser. Its works, buildings, light and music were all made for this place.',
+    'The path you walk and the works you wake are stored on this device only.',
+  ],
+  moving: 'Getting around',
+  moveMouse: 'Walk with W A S D or the arrow keys. Drag to look around. Click the ground to walk there.',
+  moveTouch: 'Slide in the lower left to walk. Slide anywhere else to look around. Tap the ground to walk there.',
+  touchKey: 'Touch the works directly with the mouse, or hold the space bar instead.',
+  skip: 'Touch the screen to move on',
+  works: {
+    1: { title: 'The Sand Is Listening', media: 'Stone plate, sand, the sound of touch', how: 'Keep touching the plate and the sand gathers into the shape of the sound. The farther from the centre, the higher the note.', returned: 'Echo has returned.' },
+    2: { title: 'Unravelling White', media: 'Six pieces of glass, one ray of light', how: 'Take hold of a glass pillar and turn it. White light comes undone across the floor and walls.', returned: 'Colour has returned.' },
+    3: { title: 'The Length of One Step', media: 'Thirty-seven pendulums, your walking', how: 'Walk and time moves on. Turn back and so does time. Walk to the far end.', returned: 'Time has returned.' },
+    4: { title: 'Walking on a Sleeping Sea', media: 'Shallow water, sea sparkle, feet', how: 'Step into the water and walk. Stroking the surface wakes the light too.', returned: 'Flow has returned.' },
+    5: { title: 'The Garden of Thirty-One Sounds', media: 'Stone gates, five phrases, a voice', how: 'From the outer ring to the inner, choose one gate at a time. The phrases of the gates you pass become a poem.', returned: 'Words have returned.' },
+    6: { title: 'The Tree That Follows the Light', media: 'Seed, soil, your light', how: 'Move your light and the tree grows toward it. Walk around it to reach the far side.', returned: 'Life has returned.' },
+  },
+  centre: { title: 'You', media: 'The path walked so far', how: 'The line is your path. Its height is time. Slide along it to see yourself at that moment.', returned: '' },
+  allAwake: 'There is still one gap in the ring.',
+  toTable: 'Go to the stone table at the centre.',
+  finale: 'The last one is you.',
+  morning: 'Good morning.',
+  figures: (n) => (n > 0 ? `Find ${n} more ${n === 1 ? 'figure' : 'figures'}.` : ''),
+  keepWalking: 'Time moves exactly as far as you walk.',
+  poemAgain: 'Go back out and take other gates for another poem.',
+  record: (s, m, t) => `${s.toLocaleString('en')} steps, ${m.toLocaleString('en')} metres, ${t} ${t === 1 ? 'minute' : 'minutes'}.`,
+  seal: 'Receive your seal',
+  sealNote: 'A temple-style seal made from your path and your poem. You can keep it as a picture.',
+  save: 'Save the picture',
+  dog: 'Fast asleep.',
+  dogGone: 'The dog seems to have gone home already.',
+  stele: ['Open only', 'before', 'daybreak'],
+  unsupported: 'This place needs a browser that supports WebGL 2.',
+  stopped: 'Loading stopped halfway.',
+  lost: 'The picture was interrupted. The path you have walked is safe.',
+  reopen: 'Open it again',
+  noScript: 'Please enable JavaScript to walk through this place.',
+  tanka: [
+    ['On the seafloor,', 'At the break of night,', 'In an open palm,', 'Upon the stone,', 'In the distant sky,', 'While all things sleep,', 'Behind closed eyes,'],
+    ['waiting a thousand years,', 'forgotten by someone,', 'set down by the wind,', 'still without a name,', 'fallen, heaped, and still,', 'trembling, barely,', 'from before its birth,'],
+    ['starlight.', 'the sound of sand.', 'a single song.', 'the trace of a wave.', 'the shadow of a bird.', 'the bones of a dream.', 'a seed of time.'],
+    ['One step, and it spills;', 'One touch, and it opens;', 'The nearer I walk, the farther;', 'Each time I turn around,', 'Somewhere inside me', 'With no one to know,', 'With every breath'],
+    ['the night comes undone.', 'now it is dawning.', 'it goes home to the sea.', 'it turns into light.', 'it calls me by my name.', 'it quietly fills.', 'it kindles again.'],
+  ],
+};
+
+export const text: Record<Lang, Text> = { ja, en };
+
+/** Pieces of a line that should not be broken inside: Japanese turns the line after its commas and stops. */
+export const clauses = (line: string) => (/[、。]/.test(line) ? line.match(/[^、。]+[、。」]*/g)! : [line]);

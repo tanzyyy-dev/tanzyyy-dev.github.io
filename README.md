@@ -41,6 +41,24 @@ npm run preview
 `/` と `/en/` が各言語のトップページです。`/projects/` と `/en/projects/` にも作品一覧があります。
 
 
+## デジタル美術館「未明」
+
+`/mimei/`（英語版は `/en/mimei/`）は、トップページの最下部から入れる、歩いて体験する WebGL 作品です。サイト本体とは独立したページで、作品紹介のデータ、共通レイアウト、広告、アクセス解析を使いません。
+
+- 世界と作品のコード: `src/mimei/`（描画は three.js）
+- 焼き込んだ光、音、書体、入口の画像: `public/mimei/`（出典とライセンスは `public/mimei/CREDITS.txt`）
+- 入口: `src/components/MuseumEntrance.astro`
+- 動作には WebGL 2 が必要です。歩いた記録はブラウザの `localStorage` にだけ保存されます。
+
+建物の形や灯りを変えたときは、光を焼き直します。
+
+```bash
+npm run mimei:bake            # 本番用。数分かかります
+npm run mimei:bake -- draft   # 確認用
+```
+
+保守の決まりは [美術館のSkill](.agents/skills/mimei-museum/SKILL.md) にあります。
+
 ## 作品データの追加と検証
 
 [共通Skill](.agents/skills/portfolio-publish/SKILL.md) と [運用手順](manual/portfolio-sync.md) を参照してください。初回だけ Deploy Astro の bootstrap が必要です。

@@ -1,0 +1,125 @@
+/** What the museum remembers of a visitor. It never leaves the browser. */
+export interface Save {
+  v: 1;
+  /** Axes of the works that have woken, in order. */
+  awake: number[];
+  /** Second of the visit at which each of them woke. */
+  when: number[];
+  done: boolean;
+  at: [number, number, number, number];
+  /** Flat list of x, z, seconds. */
+  path: number[];
+  steps: number;
+  metres: number;
+  seconds: number;
+  poem: number[];
+  /** Bit per sounded figure of the sand plate. */
+  posts: number;
+  glass: number[];
+  walked: number;
+  tree: string;
+  started: string;
+}
+
+const KEY = 'mimei';
+export const blank = (): Save => ({
+  v: 1, awake: [], when: [], done: false, at: [0, 103, Math.PI, 0.55], path: [], steps: 0, metres: 0, seconds: 0, poem: [], posts: 0, glass: [], walked: 0, tree: '',
+  started: new Date().toISOString(),
+});
+
+export function load(): Save | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (raw?.v !== 1 || !Array.isArray(raw.awake) || !Array.isArray(raw.path)) return null;
+    const s: Save = { ...blank(), ...raw };
+    s.awake = s.awake.filter((k, i) => Number.isInteger(k) && k > 0 && k < 7 && s.awake.indexOf(k) === i);
+    if (!Array.isArray(s.when)) s.when = [];
+    if (!s.at.every(Number.isFinite) || s.path.some((v) => !Number.isFinite(v))) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+export function store(s: Save) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // Private windows may refuse; the visit simply is not remembered.
+  }
+}
+
+export function forget() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Nothing to forget.
+  }
+}
+
+export interface Settings {
+  volume: number;
+  calm: boolean;
+  quality: 'auto' | 'high' | 'low';
+}
+export function loadSettings(): Settings {
+  const base: Settings = { volume: 0.9, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto' };
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${KEY}-settings`) ?? '{}');
+    if (typeof raw.volume === 'number') base.volume = Math.min(1, Math.max(0, raw.volume));
+    if (typeof raw.calm === 'boolean') base.calm = raw.calm;
+    if (['auto', 'high', 'low'].includes(raw.quality)) base.quality = raw.quality;
+  } catch {
+    // Defaults are fine.
+  }
+  return base;
+}
+export function storeSettings(s: Settings) {
+  try {
+    localStorage.setItem(`${KEY}-settings`, JSON.stringify(s));
+  } catch {
+    // See store().
+  }
+}
+
+/** The visitor's path: a point per stride, and one more on leaving a resting place. */
+export class Trace {
+  /** x, z, seconds */
+  points: number[];
+  version = 0;
+  private lx = NaN;
+  private lz = NaN;
+  constructor(points: number[] = []) {
+    this.points = points;
+    const n = points.length;
+    if (n >= 3) {
+      this.lx = points[n - 3];
+      this.lz = points[n - 2];
+    }
+  }
+  get count() {
+    return this.points.length / 3;
+  }
+  get end() {
+    return this.points.length ? this.points[this.points.length - 1] : 0;
+  }
+  add(x: number, z: number, seconds: number) {
+    const r = (v: number) => Math.round(v * 20) / 20;
+    const moved = Math.hypot(x - this.lx, z - this.lz);
+    if (moved < 0.55) return;
+    if (seconds - this.end > 1.2 && this.points.length) this.points.push(this.lx, this.lz, r(seconds - 0.2));
+    // A jump (travelling by the plan) breaks the thread instead of crossing the sea.
+    this.points.push(r(x), r(z), r(seconds));
+    this.lx = r(x);
+    this.lz = r(z);
+    this.version++;
+    if (this.points.length > 3 * 3600) this.thin();
+  }
+  private thin() {
+    const p = this.points;
+    const out: number[] = [];
+    for (let i = 0; i < p.length; i += 3) if (i % 6 === 0 || i >= p.length - 3) out.push(p[i], p[i + 1], p[i + 2]);
+    this.points = out;
+    this.version++;
+  }
+}

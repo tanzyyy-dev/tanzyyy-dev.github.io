@@ -1,0 +1,144 @@
+---
+import type { Lang } from '../data/content';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const ja = lang === 'ja';
+const t = ja
+  ? {
+      name: '未明',
+      href: '/mimei/',
+      // Phrases that must not break in the middle on a narrow screen.
+      night: ['犬たちが眠ったあとに開く、', 'もうひとつの展示場。'],
+      morning: ['夜が明けました。', '犬たちが起きるまで、', 'まだ歩けます。'],
+      note: ['音が鳴ります。', 'パソコンでもスマートフォンでも歩けます。'],
+      enter: { new: '歩いて入る', again: 'つづきを歩く', morning: '朝を歩く' }
+    }
+  : {
+      name: 'Mimei',
+      href: '/en/mimei/',
+      night: ['Another gallery, ', 'open only while the dogs are asleep.'],
+      morning: ['The night is over. ', 'You can still walk until the dogs wake up.'],
+      note: ['It has sound. ', 'You can walk it on a computer or a phone.'],
+      enter: { new: 'Walk in', again: 'Continue your walk', morning: 'Walk in the morning' }
+    };
+// The title in the typeface of the museum (Zen Old Mincho, OFL), as outlines so that no font has to load here.
+const title = ja
+  ? { width: 200, d: 'M47.9 95.2Q45.8 95.2 45.8 93.5Q45.8 93 45.9 89.9Q46 86.8 46.1 82.2Q46.2 77.5 46.3 72.2Q46.4 66.9 46.4 62.1V53Q42.2 59.4 37.1 65.3Q31.9 71.2 26.4 76.3Q20.9 81.5 15.6 85.7Q10.3 89.8 5.9 92.5Q5.2 92.3 4.9 91.8Q4.6 91.3 4.8 90.7Q8.7 87.7 13.7 82.8Q18.7 77.9 24 71.8Q29.3 65.8 34.1 59.1Q38.9 52.5 42.4 46H11.1Q11.1 46 9.5 46Q7.8 46.1 5.8 46.6L5 42.2Q7.5 42.8 9.3 42.9Q11.1 43 11.1 43H46.4V26.1H17.6Q17.6 26.1 16 26.1Q14.3 26.2 12.2 26.6L11.4 22.3Q13.9 22.9 15.7 23Q17.5 23.1 17.5 23.1H46.4V10.8Q46.4 7.1 45.7 6.1Q45.4 5.6 45.7 5Q46.2 4.7 46.7 4.8Q47.8 5 49.6 5.4Q51.4 5.8 53.2 6.2Q55.1 6.6 56.2 6.9Q57.2 7.2 57 8.1Q57 9.1 56 9.1Q54.9 9.2 53.9 9.5Q52.8 9.9 52.8 11.4V23.1H72.6Q73.5 23.1 74 22.5Q74.3 22.1 75.1 21.1Q75.9 20.1 76.7 19.1Q77.4 18.1 77.7 17.8Q78.4 16.9 79.5 17.8Q80 18.1 81.5 19.3Q82.9 20.6 84.4 21.8Q85.8 23.1 86.2 23.5Q87 24.2 86.8 25.1Q86.6 26.1 85.7 26.1H52.8V43H79.3Q80 43 80.4 42.6Q80.7 42.3 81.8 41.2Q82.8 40.1 83.9 39Q85 37.9 85.2 37.7Q85.9 37 86.9 37.6Q87.4 37.9 89.1 39.2Q90.8 40.5 92.5 41.8Q94.1 43 94.5 43.4Q95.3 44.1 95.1 45Q94.9 46 94.1 46H54.1Q58.1 52.7 63.4 58.5Q68.7 64.2 74.6 68.8Q80.4 73.4 86 76.7Q91.6 79.9 96.2 81.6Q93.6 82.4 91 84.3Q88.4 86.3 87.3 88Q82.1 84.7 76 79.2Q69.9 73.8 63.9 66.2Q57.8 58.6 52.8 48.9V62.1Q52.8 66.8 52.9 71.8Q53 76.8 53.2 81.2Q53.3 85.7 53.4 88.7Q53.5 91.6 53.5 92.2Q53.5 93 51.9 94.1Q50.2 95.2 47.9 95.2ZM126.1 95.3Q124.7 94.6 125.5 93.3Q134.2 89.5 139.8 84.7Q145.5 79.9 148.8 73.5Q152 67 153.3 58.5Q154.7 50 154.7 38.9Q154.7 24.4 154.4 17Q154.2 9.7 153.3 7.8Q153.1 7.1 153.5 6.7Q153.9 6.3 154.6 6.6Q155.3 7 156.9 7.8Q158.4 8.6 160 9.4Q161.6 10.3 162.6 10.9H180.9Q181.6 10.9 182 10.5Q182.5 9.8 183.5 8.7Q184.5 7.7 185.1 7.1Q185.8 6.4 186.8 7.1Q187.5 7.5 188.8 8.5Q190.1 9.6 191.5 10.6Q192.8 11.7 193.3 12.2Q194.6 13.3 192.8 14.1Q192 14.5 191.1 14.9Q190.2 15.3 189.4 15.7Q189 15.9 188.8 16.2Q188.6 16.5 188.6 17.5V41.5Q188.6 48.7 188.8 55.5Q188.9 62.3 189 67.8Q189.1 73.4 189.2 77.1Q189.3 80.7 189.3 81.6Q189.3 85.4 187.2 89Q185.1 92.6 178.9 94.5Q177 89.4 174.1 87.4Q171.2 85.4 166.2 84.7Q165.8 84.2 166 83.6Q166.1 83 166.6 82.7Q168 82.8 171.6 83.2Q175.1 83.5 179.3 83.5Q180.9 83.5 181.5 82.9Q182.1 82.3 182.1 81.1V58.6H160Q158.4 67.8 154.9 74.1Q151.4 80.4 146.7 84.5Q142 88.5 136.7 91Q131.4 93.6 126.1 95.3ZM112.3 72.6Q110.5 72.6 110.5 70.9Q110.5 70.6 110.5 67.3Q110.6 64.1 110.8 59Q110.9 53.9 111 47.8Q111.1 41.8 111.2 35.7Q111.2 29.6 111.2 24.5Q111.2 19.7 111.1 17Q110.9 14.4 110.7 13Q110.5 11.6 110.1 10.7Q110.1 10.7 110.1 10.6Q109.9 10 110.3 9.7Q110.8 9.2 111.4 9.6Q112.5 10.2 114.8 11.5Q117.1 12.8 118.5 13.6H133Q133.9 13.6 134.2 13.2Q134.7 12.6 135.6 11.4Q136.6 10.2 137.2 9.5Q137.9 8.5 139.1 9.4Q139.8 9.8 141.2 10.9Q142.5 12 143.8 13.1Q145.2 14.2 145.8 14.7Q147 15.7 145.5 16.7Q144.8 17 143.9 17.4Q143.1 17.9 142.3 18.3Q141.9 18.4 141.7 18.7Q141.5 19 141.5 20Q141.5 23 141.6 27.5Q141.6 32.1 141.7 37.3Q141.8 42.5 141.9 47.6Q142 52.8 142.1 57.1Q142.2 61.5 142.2 64.2Q142.3 67 142.3 67.4Q142.3 68.1 140.7 69Q139.1 70 137.2 70Q135.1 70 135.1 68.5V61.7H117.5V70Q117.5 70.9 115.9 71.8Q114.3 72.6 112.3 72.6ZM160.4 55.5H182.1L182.2 36H161.2V43.4Q161.2 46.7 161 49.8Q160.8 52.8 160.4 55.5ZM161.2 33H182.2V13.9H161.2ZM117.5 36.4H135.1V16.6H117.5ZM117.5 58.7H135.1V39.4H117.5Z' }
+  : { width: 266, d: 'M4.7 88Q3.3 88 3.3 86.4Q3.3 85.7 3.7 85.2Q4 84.7 4.7 84.7Q8.2 84.7 10.3 81.8Q12.4 78.8 12.4 71.3V25.6Q12.4 21 10.3 19.9Q8.2 18.7 5.1 18.7Q4.4 18.7 4.1 18.2Q3.7 17.7 3.7 17Q3.7 16.4 4.1 15.9Q4.4 15.4 5.1 15.4Q5.9 15.4 9.6 15.5Q13.2 15.7 20.7 15.7Q22.6 15.7 23.6 16.4Q24.6 17 25 18.3Q25.2 18.9 26.3 21.9Q27.4 25 29.1 29.6Q30.7 34.2 32.6 39.5Q34.5 44.8 36.4 50Q38.3 55.3 39.9 59.7Q41.5 64.1 42.5 66.8Q43.4 69.5 43.5 69.7Q43.7 70.2 44.1 70.2Q44.5 70.1 44.6 69.7Q44.8 69.1 45.8 66.2Q46.8 63.3 48.4 58.8Q49.9 54.4 51.8 49.2Q53.6 44 55.4 38.8Q57.2 33.7 58.8 29.3Q60.3 24.9 61.3 22.1Q62.3 19.2 62.5 18.7Q63.1 17 64.2 16.4Q65.4 15.7 67 15.7Q74.4 15.7 77.7 15.5Q80.9 15.4 81.6 15.4Q82.3 15.4 82.7 15.9Q83 16.4 83 17Q83 17.7 82.7 18.2Q82.3 18.7 81.6 18.7Q78.6 18.7 76.8 19.9Q75 21.1 75 24.7V78.3Q75 82.3 76.5 83.5Q78 84.7 81.1 84.7Q81.8 84.7 82.2 85.2Q82.5 85.7 82.5 86.4Q82.5 88 81.1 88Q80.1 88 77.1 87.9Q74.1 87.8 69.5 87.8Q64.9 87.8 62 87.9Q59.1 88 58 88Q56.6 88 56.6 86.4Q56.6 85.7 57 85.2Q57.4 84.7 58 84.7Q61.8 84.7 64 83.7Q66.1 82.6 66.1 78.3V22.5Q66.1 21.9 65.7 21.8Q65.2 21.7 65 22.2Q64.9 22.6 63.7 26Q62.4 29.5 60.5 34.9Q58.6 40.3 56.4 46.8Q54.1 53.2 51.8 59.7Q49.5 66.2 47.5 71.8Q45.6 77.3 44.4 80.9Q43.1 84.5 42.9 85.1Q42.5 86.1 41.6 86.1Q40.7 86.1 40.4 85.2Q40.3 84.9 39 81.5Q37.7 78 35.6 72.5Q33.5 67.1 31.1 60.7Q28.6 54.3 26.2 47.9Q23.7 41.6 21.7 36.2Q19.6 30.9 18.4 27.6Q17.1 24.4 17.1 24.4Q17 24.1 16.6 24.1Q16.2 24.2 16.2 24.7V71.2Q16.2 76.4 17.4 79.3Q18.7 82.2 20.6 83.5Q22.6 84.7 24.7 84.7Q25.4 84.7 25.8 85.2Q26.1 85.7 26.1 86.4Q26.1 88 24.7 88Q23.7 88 21.5 87.9Q19.2 87.8 14.7 87.8Q9.5 87.8 7.7 87.9Q5.8 88 4.7 88ZM92.3 88Q90.9 88 90.9 86.4Q90.9 84.8 92.3 84.8Q95.8 84.8 96.7 83.6Q97.6 82.4 97.6 79.7V53.3Q97.6 50.8 97.1 49.9Q96.6 49.1 95.3 49Q94.6 48.8 93.4 48.7Q92.2 48.6 91.6 48.5Q90.3 48.2 90.3 46.8Q90.3 46.2 90.7 45.7Q91.1 45.2 91.7 45.2Q92 45.2 93.7 45.1Q95.3 45.1 97.4 45.1Q99.5 45.1 101.2 45Q103 45 103.5 45Q105.8 45 105.8 47.4V79.7Q105.8 82.4 106.7 83.6Q107.5 84.8 110.4 84.8Q111.8 84.8 111.8 86.4Q111.8 88 110.4 88Q109.4 88 106.7 87.9Q104 87.8 101.7 87.8Q99.3 87.8 96.4 87.9Q93.4 88 92.3 88ZM101 30.7Q98.7 30.7 97.1 29Q95.5 27.4 95.5 25.2Q95.5 22.9 97.1 21.3Q98.7 19.7 101 19.7Q103.3 19.7 104.9 21.3Q106.5 22.9 106.5 25.2Q106.5 27.4 104.9 29Q103.3 30.7 101 30.7ZM120.1 88Q118.7 88 118.7 86.4Q118.7 84.8 120.1 84.8Q123.1 84.8 124 83.7Q124.9 82.6 124.9 79.8V53.1Q124.9 51.2 124.6 50.2Q124.3 49.3 123.1 49Q122.4 48.8 121.5 48.7Q120.5 48.6 119.9 48.5Q118.6 48.2 118.6 46.9Q118.6 46.2 119 45.7Q119.3 45.2 120 45.2Q120.3 45.2 121.7 45.1Q123.1 45.1 124.9 45.1Q126.7 45.1 128.2 45Q129.8 45 130.4 45Q132.6 45 132.6 47.4V50.7Q132.6 51 132.9 51.1Q133.2 51.2 133.5 50.8Q135.2 48.3 138.1 46Q140.9 43.8 145.3 43.8Q148.8 43.8 151.9 45.5Q155 47.2 156.6 51.5Q156.8 52 157.1 52Q157.4 52 157.6 51.6Q158.5 50 160.1 48.2Q161.7 46.4 164.2 45.1Q166.7 43.8 170.2 43.8Q175.3 43.8 178.7 46.8Q182 49.9 182 57.7V79.6Q182 82.5 182.8 83.7Q183.5 84.8 185.3 84.8Q186.6 84.8 186.6 86.4Q186.6 88 185.3 88Q184.3 88 182.3 87.9Q180.3 87.8 177.9 87.8Q175.5 87.8 173.2 87.9Q170.9 88 169.9 88Q168.5 88 168.5 86.4Q168.5 84.8 169.9 84.8Q172.3 84.8 173.1 83.7Q173.8 82.6 173.8 79.8V59.2Q173.8 53.9 172.1 51.8Q170.4 49.7 167 49.7Q164.4 49.7 162.2 51.4Q160.1 53.2 158.8 56Q157.5 58.9 157.5 62.4V79.6Q157.5 82.5 158.4 83.7Q159.3 84.8 161.5 84.8Q162.9 84.8 162.9 86.4Q162.9 88 161.5 88Q160.5 88 158.1 87.9Q155.7 87.8 153.3 87.8Q151 87.8 148.4 87.9Q145.9 88 144.8 88Q143.4 88 143.4 86.4Q143.4 84.8 144.8 84.8Q147.8 84.8 148.6 83.7Q149.3 82.6 149.3 79.8V59.2Q149.3 54.1 147.4 51.8Q145.5 49.5 142.1 49.5Q138.2 49.5 135.6 52.7Q133.1 55.9 133.1 60.6V79.6Q133.1 82.5 134 83.7Q134.9 84.8 137.4 84.8Q138.7 84.8 138.7 86.4Q138.7 88 137.4 88Q136.4 88 133.9 87.9Q131.4 87.8 129 87.8Q126.6 87.8 123.9 87.9Q121.2 88 120.1 88ZM215.7 89.2Q209.2 89.2 204.2 86.3Q199.3 83.4 196.6 78.5Q193.9 73.5 193.9 67.2Q193.9 62.8 195.5 58.6Q197 54.5 199.9 51.1Q202.7 47.8 206.6 45.8Q210.5 43.8 215.1 43.8Q220 43.8 223.5 45.9Q227 48 229.3 51.2Q231.6 54.5 232.7 58Q233.8 61.6 233.8 64.5Q233.8 66 232 66H205.1Q204.1 66 203.8 66.3Q203.5 66.6 203.5 67.4Q203.5 74 205.3 77.8Q207.1 81.6 210.1 83.2Q213.1 84.8 216.6 84.8Q220.2 84.8 222.9 83.5Q225.6 82.2 227.4 80.5Q229.2 78.8 230.2 77.5Q231.2 76.1 232.6 77.1Q233.9 77.9 233.1 79.3Q232.1 81 229.9 83.3Q227.6 85.7 224.1 87.5Q220.6 89.2 215.7 89.2ZM205.4 62.1H222.1Q224 62.1 224 60.4Q224 57.6 223.2 54.5Q222.4 51.4 220.4 49.2Q218.4 47.1 214.9 47.1Q211.9 47.1 209.8 49.1Q207.6 51.1 206.3 54.2Q204.9 57.3 204.2 60.8Q203.9 62.1 205.4 62.1ZM243.7 88Q242.3 88 242.3 86.4Q242.3 84.8 243.7 84.8Q247.2 84.8 248.1 83.6Q249 82.4 249 79.7V53.3Q249 50.8 248.5 49.9Q248 49.1 246.7 49Q246 48.8 244.8 48.7Q243.6 48.6 243 48.5Q241.7 48.2 241.7 46.8Q241.7 46.2 242.1 45.7Q242.5 45.2 243.1 45.2Q243.4 45.2 245.1 45.1Q246.7 45.1 248.8 45.1Q250.9 45.1 252.7 45Q254.4 45 254.9 45Q257.2 45 257.2 47.4V79.7Q257.2 82.4 258.1 83.6Q258.9 84.8 261.8 84.8Q263.2 84.8 263.2 86.4Q263.2 88 261.8 88Q260.8 88 258.1 87.9Q255.4 87.8 253.1 87.8Q250.7 87.8 247.8 87.9Q244.8 88 243.7 88ZM252.4 30.7Q250.1 30.7 248.5 29Q246.9 27.4 246.9 25.2Q246.9 22.9 248.5 21.3Q250.1 19.7 252.4 19.7Q254.7 19.7 256.3 21.3Q257.9 22.9 257.9 25.2Q257.9 27.4 256.3 29Q254.7 30.7 252.4 30.7Z' };
+---
+<section class="museum" aria-labelledby="museum-heading">
+  <a class="museum-door" href={t.href} data-museum="new" data-ga-event="museum_enter_click" data-ga-source="home_museum">
+    {['dim', 'lit'].map(layer => <picture class={layer} aria-hidden="true">
+      <source media="(max-width: 700px)" srcset="/mimei/entrance/night-tall.webp" width="800" height="1000"/>
+      <img src="/mimei/entrance/night-wide.webp" width="2400" height="430" alt="" loading="lazy" decoding="async"/>
+    </picture>)}
+    <span class="lamp" aria-hidden="true"></span>
+    <div class="words">
+      <h2 id="museum-heading"><svg viewBox={`0 0 ${title.width} 100`} role="img" aria-label={t.name}><path d={title.d}/></svg></h2>
+      <p class="for-new for-again">{t.night.map(phrase => <span class="phrase">{phrase}</span>)}</p>
+      <p class="for-morning">{t.morning.map(phrase => <span class="phrase">{phrase}</span>)}</p>
+      <small>{t.note.map(phrase => <span class="phrase">{phrase}</span>)}</small>
+      {Object.entries(t.enter).map(([state, label]) => <span class={`enter for-${state}`}>{label}</span>)}
+    </div>
+  </a>
+</section>
+<script>
+  const door = document.querySelector<HTMLAnchorElement>('[data-museum]');
+  if (door) {
+    // A visitor who has been there finds the door as they left it. Only this browser knows.
+    try {
+      const seen = JSON.parse(localStorage.getItem('mimei') ?? 'null');
+      if (seen?.done) {
+        door.dataset.museum = 'morning';
+        door.querySelectorAll('source').forEach(source => { source.srcset = '/mimei/entrance/dawn-tall.webp'; });
+        door.querySelectorAll('img').forEach(img => { img.src = '/mimei/entrance/dawn-wide.webp'; });
+      } else if (seen?.path?.length) door.dataset.museum = 'again';
+    } catch {
+      // Without storage the door is simply always new.
+    }
+
+    // The lamp goes where the pointer goes.
+    door.addEventListener('pointermove', event => {
+      const box = door.getBoundingClientRect();
+      door.style.setProperty('--museum-x', `${((event.clientX - box.left) / box.width) * 100}%`);
+      door.style.setProperty('--museum-y', `${((event.clientY - box.top) / box.height) * 100}%`);
+    });
+    door.addEventListener('pointerleave', () => {
+      door.style.removeProperty('--museum-x');
+      door.style.removeProperty('--museum-y');
+    });
+
+    // Night spreads from the door over the page, then the museum opens.
+    door.addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.gtag?.('event', door.dataset.gaEvent, { source: door.dataset.gaSource, transport_type: 'beacon' });
+      let left = false;
+      const leave = () => {
+        if (left) return;
+        left = true;
+        window.location.assign(door.href);
+      };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !door.animate) return leave();
+      const box = door.getBoundingClientRect();
+      const from = `inset(${box.top}px ${document.documentElement.clientWidth - box.right}px ${window.innerHeight - box.bottom}px ${box.left}px round 14px)`;
+      const night = document.createElement('div');
+      night.className = 'museum-night';
+      document.body.append(night);
+      night.animate([
+        { clipPath: from, opacity: 0 },
+        { clipPath: from, opacity: 1, offset: 0.34 },
+        { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }
+      ], { duration: 900, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).finished.then(leave, leave);
+      window.setTimeout(leave, 1300);
+    });
+    // The browser may keep this page and show it again when the visitor comes back.
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) document.querySelectorAll('.museum-night').forEach(night => night.remove());
+    });
+  }
+</script>
+<style>
+@property --museum-x{syntax:'<percentage>';inherits:true;initial-value:34%}
+@property --museum-y{syntax:'<percentage>';inherits:true;initial-value:80%}
+.museum{margin-top:clamp(16px,2vw,28px)}
+.museum-door{position:relative;display:flex;align-items:center;min-height:clamp(224px,17.9vw,420px);overflow:hidden;border-radius:14px;background:#17181A;color:#F0EFEB;text-decoration:none;isolation:isolate;transition:--museum-x .55s cubic-bezier(.2,.7,.3,1),--museum-y .55s cubic-bezier(.2,.7,.3,1)}
+.museum-door:focus-visible{outline:3px solid #777A7B;outline-offset:5px}
+picture,picture img{position:absolute;inset:0;width:100%;height:100%}
+picture img{object-fit:cover}
+.dim img{filter:brightness(.36)}
+.lit{-webkit-mask-image:radial-gradient(circle clamp(130px,15vw,340px) at var(--museum-x) var(--museum-y),#000 8%,rgb(0 0 0 / .55) 45%,transparent),linear-gradient(90deg,transparent 300px,#000 470px);mask-image:radial-gradient(circle clamp(130px,15vw,340px) at var(--museum-x) var(--museum-y),#000 8%,rgb(0 0 0 / .55) 45%,transparent),linear-gradient(90deg,transparent 300px,#000 470px);-webkit-mask-composite:source-in;mask-composite:intersect}
+.lamp{position:absolute;left:var(--museum-x);top:var(--museum-y);width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 14px 5px rgb(255 255 255 / .6),0 0 60px 26px rgb(255 255 255 / .16)}
+.words{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:26px clamp(22px,3vw,48px);line-height:1.75;text-shadow:0 0 14px rgb(23 24 26 / .9)}
+h2{margin:0 0 10px;line-height:0}
+h2 svg{display:block;height:clamp(42px,3.8vw,60px);width:auto;fill:currentColor}
+p{margin:0;font-size:15px}
+.phrase{display:inline-block;white-space:pre-wrap}
+[data-museum=new] :is(.for-again,.for-morning):not(.for-new),[data-museum=again] :is(.for-new,.for-morning):not(.for-again),[data-museum=morning] :is(.for-new,.for-again){display:none}
+small{font-size:12px;color:#C9CAC6}
+.enter{margin-top:14px;font-size:15px;font-weight:700;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+.museum-door:hover .enter{text-decoration-thickness:2px}
+[data-museum=morning] .dim img{filter:none}
+[data-museum=morning] .lit,[data-museum=morning] .lamp{display:none}
+[data-museum=morning]::before{content:'';position:absolute;z-index:1;inset:0;background:linear-gradient(90deg,rgb(30 34 52 / .74),rgb(30 34 52 / .5) 28%,transparent 56%)}
+[data-museum=morning] .words{z-index:2}
+:global(.museum-night){position:fixed;z-index:1000;inset:0;background:#0B0C0E}
+@media (hover:none){
+  .museum-door{animation:museum-lamp 19s ease-in-out infinite alternate}
+}
+@keyframes museum-lamp{0%{--museum-x:34%;--museum-y:80%}40%{--museum-x:58%;--museum-y:62%}70%{--museum-x:78%;--museum-y:74%}100%{--museum-x:46%;--museum-y:84%}}
+@media (min-width:701px) and (max-width:1100px){
+  .museum-door{--museum-x:64%;--museum-y:68%}
+}
+@media (max-width:700px){
+  .museum-door{align-items:flex-start;min-height:min(118vw,470px)}
+  picture img{object-position:50% 100%}
+  .lit{-webkit-mask-image:radial-gradient(circle 40vw at var(--museum-x) var(--museum-y),#000 8%,rgb(0 0 0 / .55) 45%,transparent),linear-gradient(transparent 44%,#000 56%);mask-image:radial-gradient(circle 40vw at var(--museum-x) var(--museum-y),#000 8%,rgb(0 0 0 / .55) 45%,transparent),linear-gradient(transparent 44%,#000 56%)}
+  .words{padding:22px 20px}
+  [data-museum=morning]::before{background:linear-gradient(rgb(30 34 52 / .74),rgb(30 34 52 / .5) 38%,transparent 62%)}
+}
+@media (prefers-reduced-motion:reduce){
+  .museum-door{animation:none;transition:none}
+}
+</style>

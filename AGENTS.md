@@ -8,6 +8,7 @@ This is the Astro + TypeScript website for tanzyyy-dev. Keep this always-read fi
 - **Astro development** — implementation, refactoring, tests, builds, or technical verification: read `.agents/skills/astro-development/SKILL.md`.
 - **Publish or update a synced work** — read `.agents/skills/portfolio-publish/SKILL.md` and `manual/portfolio-sync.md`.
 - **Project data management** — add, review, and update Games/Tools/Contents records and images: read `.agents/skills/project-data-management/SKILL.md`.
+- **Mimei museum** — anything under `/mimei/`, `src/mimei/`, `public/mimei/`, its light baker, or its entrance on the home pages: read `.agents/skills/mimei-museum/SKILL.md`.
 - **GitHub operations** — commits, pushes, pull requests, merges, or Pages deployment: read `.agents/skills/repository-operations/SKILL.md`.
 
 Read the relevant skill(s) **before** doing that work; a task may require more than one. For documentation-only edits, read the affected documents and the GitHub operations skill if committing/pushing. Do not load unrelated skills.

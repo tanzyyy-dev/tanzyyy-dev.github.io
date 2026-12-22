@@ -1,0 +1,5 @@
+---
+import { clauses } from './text';
+interface Props { text: string }
+---
+{clauses(Astro.props.text).map((c) => <span class="clause">{c}</span>)}
