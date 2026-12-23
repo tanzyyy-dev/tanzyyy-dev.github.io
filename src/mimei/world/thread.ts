@@ -58,7 +58,16 @@ export function thread(strand: Strand) {
       void main() {
         vec4 wa = modelMatrix * vec4(fit(aA), 1.0), wb = modelMatrix * vec4(fit(aB), 1.0);
         vec4 a = viewMatrix * wa, b = viewMatrix * wb;
-        a.z = min(a.z, -0.1); b.z = min(b.z, -0.1);
+        /* What lies behind the eye is cut off; pushed in front of it, a far segment would fill the picture. */
+        float cut = -0.1, from = 0.0, to = 1.0;
+        if (max(a.z, b.z) > cut) {
+          float at = (cut - a.z) / (b.z - a.z + (b.z < a.z ? -1e-6 : 1e-6));
+          if (a.z > cut) from = b.z > cut ? 2.0 : at;
+          else to = at;
+        }
+        float t = mix(from, to, position.x);
+        vec4 a0 = a;
+        a = mix(a0, b, from); b = mix(a0, b, to);
         vec2 d = b.xy / -b.z - a.xy / -a.z;
         float l = length(d);
         d = l > 1e-6 ? d / l : vec2(1.0, 0.0);
@@ -69,9 +78,9 @@ export function thread(strand: Strand) {
         float run = l * -p.z / w;
         p.xy += (d * (position.x * 2.0 - 1.0) + vec2(-d.y, d.x) * position.y) * w;
         vQ = vec3(position.x > 0.5 ? run + 1.0 : -1.0, position.y, run);
-        vWorld = mix(wa, wb, position.x).xyz;
-        vWhen = mix(aA.w, aB.w, position.x);
-        gl_Position = projectionMatrix * p;
+        vWorld = mix(wa, wb, t).xyz;
+        vWhen = mix(aA.w, aB.w, t);
+        gl_Position = from > 1.0 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * p;
       }`,
     fragmentShader: /* glsl */ `
       ${GLSL}
