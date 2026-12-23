@@ -29,6 +29,32 @@ export const blank = (): Save => ({
   started: new Date().toISOString(),
 });
 
+/**
+ * With `#dawn` behind the address the museum opens on the last minutes of the
+ * night, so that the finale can be seen again, or on another device. Whatever
+ * is remembered of a real visit is neither changed nor forgotten.
+ */
+export const again = typeof location !== 'undefined' && location.hash === '#dawn';
+export function evening(s: Save | null): Save {
+  const e = s?.awake.length === 6 && s.path.length ? s : { ...blank(), awake: [1, 2, 3, 4, 5, 6], when: [60, 200, 330, 480, 640, 800], poem: [0, 1, 2, 3, 4], ...stroll() };
+  return { ...e, done: false, at: [0, 10.5, Math.PI, 1.2] };
+}
+/** A walk from the shore through all six works. */
+function stroll() {
+  const path: number[] = [];
+  const legs = [[0, 103], [0, 30]];
+  for (let k = 1; k < 7; k++) for (const r of [24, 60, 64, 24]) legs.push([Math.sin((k * Math.PI * 2) / 7) * r, Math.cos((k * Math.PI * 2) / 7) * r]);
+  let [x, z, t, metres] = [0, 103, 0, 0];
+  for (const [gx, gz] of legs) {
+    const far = Math.hypot(gx - x, gz - z);
+    const n = Math.max(1, Math.ceil(far / 1.2));
+    for (let i = 1; i <= n; i++) path.push(x + ((gx - x) * i) / n + Math.sin((t += 0.6) * 0.7) * 0.35, z + ((gz - z) * i) / n + Math.cos(t * 0.5) * 0.35, t);
+    metres += far;
+    [x, z] = [gx, gz];
+  }
+  return { path, seconds: t, metres, steps: Math.round(metres * 1.4) };
+}
+
 export function load(): Save | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
@@ -44,6 +70,7 @@ export function load(): Save | null {
 }
 
 export function store(s: Save) {
+  if (again) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
@@ -52,6 +79,7 @@ export function store(s: Save) {
 }
 
 export function forget() {
+  if (again) return;
   try {
     localStorage.removeItem(KEY);
   } catch {

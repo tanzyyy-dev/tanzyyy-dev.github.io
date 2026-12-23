@@ -24,6 +24,11 @@ const DOWN = 1.32;
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Upright screens need a wider lens to keep the same width of world: by this factor. */
+export const widening = (aspect: number) => (aspect < 1 ? Math.min(1.55, 1 / aspect ** 0.62) : 1);
+/** The angle of view whose picture is k times as large. */
+export const lens = (fov: number, k: number) => 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * k) * (180 / Math.PI);
+
 export class Rig {
   yaw = 0;
   pitch = 0.12;
@@ -181,9 +186,7 @@ export class Rig {
     this.at.copy(a);
     this.camera.position.copy(e);
     this.camera.lookAt(a);
-    // Portrait screens need a wider lens to keep the same width of world.
-    const aspect = this.camera.aspect;
-    const wide = aspect < 1 ? 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.55, 1 / aspect ** 0.62)) * (180 / Math.PI) : fov;
+    const wide = lens(fov, widening(this.camera.aspect));
     if (Math.abs(this.camera.fov - wide) > 0.01) {
       this.camera.fov = wide;
       this.camera.updateProjectionMatrix();

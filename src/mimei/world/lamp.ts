@@ -19,6 +19,8 @@ export class Lamp {
   /** 0..1, how strongly it is pressing on something. */
   press = 0;
   power = 1;
+  /** Seen from close by it would be a second sun. */
+  size = 1;
   color = new Color(1, 1, 1);
   own = uniforms({ uSize: { value: 1 } });
   private at = new Vector3();
@@ -76,7 +78,7 @@ export class Lamp {
     shared.uLamp.value.copy(this.pos);
     shared.uLampColor.value.copy(this.color);
     shared.uLampPower.value = this.power * (1 + this.press * 0.8);
-    this.own.uSize.value = 1 + this.press * 0.35;
+    this.own.uSize.value = this.size * (1 + this.press * 0.35);
   }
 }
 

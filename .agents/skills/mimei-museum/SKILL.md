@@ -15,9 +15,9 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
-- `public/mimei/`: `light/` baked light, `audio/`, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
+- `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
 
 ## Rules that are easy to break
 
@@ -48,7 +48,19 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - `beast/` is loaded only when it is needed. `Sound.play()` stays silent for a file that has not arrived: preload what has to be on time in `start()` or `welcome()`, or use `cue()`, which waits.
 - The coat of the small dog draws its skin many times over, from two degrees of fineness. Measure triangles and frame time after changing it.
 
+## The face
+
+- The visitor has no face until the morning. In the finale, from second 60 on, `face/portrait.ts` takes the place of the figure's hood and shoulders for 14.4 seconds; `moment()` is its whole score. Afterwards, and for whoever comes back in the morning, `face/small.ts` is worn under the walking hood.
+- Both are loaded only when they are needed, and the museum has to work without them: if the portrait has not arrived in time the flight goes on without it, if the light face does not arrive the hood stays dark.
+- Everything the portrait borrows from the graphics card is registered in `lent` and given back in `leave()`. New passes and targets in `face/` belong there as well.
+- The hood of the portrait and the hood that walks are two different ones. When a colour or the sun on the cloth changes in `world/figure.ts` or `face/hood.ts`, look at both.
+- Below the hem of the portrait's hood the figure is cut open. Any change of its camera has to be looked at on an upright phone, at its start and its end.
+- The files in `public/mimei/face/` are finished data. The two faces share one head: never replace the files of only one of them.
+- She is an invented person. Keep her expression quiet: small smiles, slow turns, eyes that rest on the viewer.
+
 ## Verification
+
+- `/mimei/#dawn` opens the museum on the last minutes of the night, with the finale waiting at the table. A remembered visit is neither changed nor forgotten by it.
 
 - Run `npm test`, `npx tsc --noEmit` and `npm run build`; compare the built portfolio pages with the previous build to show they are unchanged.
 - Changes to pictures, movement or sound need a real browser with a GPU: play the changed work to its awakening at desktop size and as a phone in portrait. Report sound as measured, not as heard, when nobody listened.
