@@ -123,7 +123,9 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     src: url('/mimei/type/mincho.woff2') format('woff2');
     font-display: swap;
   }
-  :root { --ink: #ecebe6; --dim: rgb(236 235 230 / 0.66); --shade: rgb(8 9 11 / 0.72); --seal: #c2452d; }
+  :root { --ink: #ecebe6; --dim: rgb(236 235 230 / 0.66); --shade: rgb(8 9 11 / 0.72); --seal: #c2452d; --vh: 1vh; }
+  /* Of the part that the bars of the browser leave free. */
+  @supports (height: 1dvh) { :root { --vh: 1dvh; } }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #0b0c0e; }
   body {
@@ -158,7 +160,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   body[data-quiet='1'] .hud, body[data-quiet='1'] #label, body[data-quiet='1'] #hint { opacity: 0; }
 
   #label {
-    position: fixed; z-index: 2; left: calc(env(safe-area-inset-left) + 24px); bottom: calc(env(safe-area-inset-bottom) + 28px);
+    position: fixed; z-index: 2; left: calc(env(safe-area-inset-left) + 24px); bottom: calc(env(safe-area-inset-bottom) + var(--foot));
     width: min(30em, 42vw); pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity 1.2s, transform 1.2s;
     text-shadow: 0 0 16px var(--shade), 0 0 4px var(--shade);
   }
@@ -175,15 +177,16 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   #say, #hint, #skip { position: fixed; z-index: 2; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1.1s; text-shadow: 0 0 18px var(--shade), 0 0 5px var(--shade); padding: 0 24px; }
   /* These lines are laid over whatever the picture happens to show, white stone included. */
   #say, #hint, #skip { text-shadow: 0 0 30px var(--shade), 0 0 14px var(--shade), 0 0 7px var(--shade), 0 0 3px var(--shade), 0 0 2px var(--shade); }
-  #say { bottom: 21%; font-size: clamp(18px, 14px + 1.6vw, 30px); line-height: 1.7; text-wrap: balance; }
-  #hint { bottom: calc(env(safe-area-inset-bottom) + 34px); max-width: 34em; margin-inline: auto; text-wrap: balance; transition: opacity 1.1s, left 0s 1.1s; }
+  /* How far above the lower edge the title, the hint and the line stand. A line is said above the hint, if there is one: --over is as tall as that. */
+  body { --foot: 28px; --hint: calc(env(safe-area-inset-bottom) + 34px); --line: 21%; }
+  #say { bottom: max(var(--line), calc(var(--hint) + var(--over, 0px) + 8px)); font-size: clamp(18px, 14px + 1.6vw, 30px); line-height: 1.7; text-wrap: balance; transition: opacity 1.1s, bottom 0.8s; }
+  #hint { bottom: var(--hint); max-width: 34em; margin-inline: auto; text-wrap: balance; }
   @media (min-width: 641px) and (max-width: 1240px) and (min-height: 481px) {
-    /* The title of a work reaches into the middle here: buttons lift it, hints go beside it, and lines are said above it. */
-    #say { bottom: max(21%, calc(env(safe-area-inset-bottom) + 186px)); transition: opacity 1.1s, bottom 0.8s; }
-    body[data-asked='1'] #label { bottom: calc(env(safe-area-inset-bottom) + 96px); }
-    body[data-asked='1'] #label[data-on='1'] ~ #say { bottom: max(21%, calc(env(safe-area-inset-bottom) + 254px)); }
-    #label[data-on='1'] ~ #hint[data-on='1'] { left: calc(env(safe-area-inset-left) + min(30em, 42vw) + 24px); transition: opacity 1.1s; }
-    body[data-touch] #label[data-on='1'] ~ #hint[data-on='1'] { padding-right: 112px; }
+    /* The title of a work reaches into the middle here: buttons lift it, hints go beside it, and lines are said above it (--title is its height). */
+    body[data-asked='1'] { --foot: 96px; }
+    #say { --line: max(21%, calc(env(safe-area-inset-bottom) + var(--foot) + var(--title, 0px) + 12px)); }
+    #hint[data-beside='1'] { left: calc(env(safe-area-inset-left) + min(30em, 42vw) + 24px); }
+    body[data-touch] #hint[data-beside='1'] { padding-right: 112px; }
   }
   #skip { bottom: calc(env(safe-area-inset-bottom) + 26px); font-size: 13px; color: var(--dim); }
   #say[data-on='1'], #hint[data-on='1'], #skip[data-on='1'] { opacity: 1; }
@@ -198,17 +201,20 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
 
   /* The word that sets the beast off is called from the right, where a Japanese page begins. */
   #cry {
-    position: fixed; z-index: 2; right: calc(env(safe-area-inset-right) + clamp(20px, 6vw, 96px)); top: calc(env(safe-area-inset-top) + clamp(64px, 13vh, 130px));
+    --top: calc(env(safe-area-inset-top) + clamp(64px, 13 * var(--vh), 130px)); --below: 14px;
+    position: fixed; z-index: 2; right: calc(env(safe-area-inset-right) + clamp(20px, 6vw, 96px)); top: var(--top);
     pointer-events: none; opacity: 0; transition: opacity 0.7s;
     text-shadow: 0 0 30px var(--shade), 0 0 14px var(--shade), 0 0 7px var(--shade), 0 0 3px var(--shade), 0 0 2px var(--shade);
   }
   #cry[data-on='1'] { opacity: 1; transition-duration: 0.09s; }
-  #cry b { display: block; font-weight: 400; font-size: clamp(38px, 9vh, 82px); line-height: 1.12; }
-  #cry span { font-size: 16px; line-height: 1.8; }
-  [data-lang='ja'] #cry { writing-mode: vertical-rl; }
+  #cry b { display: block; font-weight: 400; line-height: 1.12; white-space: nowrap; }
+  #cry span { font-size: clamp(14px, 4.4vw, 16px); line-height: 1.8; }
+  [data-lang='ja'] #cry { --room: calc(100 * var(--vh) - var(--top) - var(--below)); writing-mode: vertical-rl; max-height: var(--room); }
+  /* The longest of these words has five letters. */
+  [data-lang='ja'] #cry b { font-size: min(clamp(38px, 9 * var(--vh), 82px), var(--room) / 5); }
   [data-lang='ja'] #cry > span { display: block; margin: 0.4em 0.8em 0 0; }
   [data-lang='en'] #cry { text-align: right; }
-  [data-lang='en'] #cry b { font-size: clamp(32px, 6.4vh, 60px); }
+  [data-lang='en'] #cry b { font-size: clamp(32px, 6.4 * var(--vh), 60px); }
 
   #stick { position: fixed; z-index: 2; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
   #stick::before { content: ''; position: absolute; width: 112px; height: 112px; margin: -56px; border: 1px solid var(--dim); border-radius: 50%; }
@@ -235,13 +241,15 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   body[data-light='day'] #veil { background: linear-gradient(rgb(9 10 12 / 0.5), rgb(9 10 12 / 0.34) 45%, rgb(9 10 12 / 0.66)); }
   #veil[data-state='gone'] { opacity: 0; visibility: hidden; pointer-events: none; }
   .opening { display: flex; align-items: center; justify-content: center; gap: clamp(28px, 6vw, 96px); min-height: 0; }
-  .opening h1 { font-size: clamp(76px, min(17vh, 17vw), 168px); line-height: 1.06; letter-spacing: 0.02em; }
-  .opening p { font-size: clamp(16px, 2.5vh, 21px); line-height: 2.25; text-shadow: 0 0 16px var(--shade); }
+  .opening h1 { font-size: clamp(76px, min(17 * var(--vh), 17vw), 168px); line-height: 1.06; letter-spacing: 0.02em; }
+  .opening p { --size: clamp(16px, 2.5 * var(--vh), 21px); line-height: 2.25; text-shadow: 0 0 16px var(--shade); }
   .opening span { display: block; white-space: nowrap; }
   [data-lang='ja'] .opening { flex-direction: row-reverse; }
   [data-lang='ja'] .opening h1, [data-lang='ja'] .opening p { writing-mode: vertical-rl; }
-  [data-lang='en'] .opening { flex-direction: column; text-align: center; gap: clamp(14px, 3vh, 34px); }
-  [data-lang='en'] .opening p { line-height: 1.9; }
+  [data-lang='en'] .opening { flex-direction: column; text-align: center; gap: clamp(14px, 3 * var(--vh), 34px); }
+  /* Lines that do not break: seventeen letters below each other, or nineteen times the size of a letter beside each other. --rest is what else stands in that column. */
+  [data-lang='ja'] .opening p { font-size: min(var(--size), (100 * var(--vh) - var(--rest, 248px)) / 17.5); }
+  [data-lang='en'] .opening p { font-size: min(var(--size), 4.5vw); line-height: 1.9; }
   .entry { min-height: 128px; display: grid; place-items: start center; text-align: center; }
   .entry > * { grid-area: 1 / 1; }
   .wait { font-size: 14px; color: var(--dim); }
@@ -251,7 +259,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   .doors button { min-height: 52px; padding: 0 26px; margin: 0 8px; font-size: 19px; border-bottom: 1px solid var(--dim); transition: border-color 0.3s; }
   .doors button:hover { border-color: var(--ink); }
   .doors #afresh { font-size: 15px; color: var(--dim); border-color: transparent; }
-  .doors small { display: block; margin-top: 16px; font-size: 13px; color: var(--dim); }
+  .doors small { display: block; margin-top: 16px; font-size: 13px; color: var(--dim); text-wrap: balance; }
   #veil[data-state='ready'] .wait, #veil[data-state='failed'] .wait, #veil[data-state='gone'] .wait { visibility: hidden; }
   #veil[data-state='ready'] .doors, #veil[data-state='failed'] .fail { visibility: visible; opacity: 1; }
 
@@ -296,18 +304,39 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   @media (max-width: 640px), (max-height: 480px) {
     #label { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); width: auto; right: 24px; font-size: 14px; }
     #label b { font-size: 20px; }
-    #hint { bottom: 24%; }
     .hud { padding-left: 14px; padding-right: 14px; }
   }
-  @media (max-width: 640px) and (min-height: 481px) {
-    /* Below the title of the work, which is at the top here. */
-    #cry { top: calc(env(safe-area-inset-top) + 164px); }
+  @media (max-width: 640px) and (orientation: portrait) {
+    /* Held upright: the title is at the top, the words that are called come down below it to the button for jumping, and everything else is written above that button. */
+    body { --hint: max(21%, calc(env(safe-area-inset-bottom) + 176px)); --line: 0px; }
+    #hint[data-beside='1'] { text-align: left; font-size: clamp(12px, 3.7vw, 14px); }
+    #cry { --top: calc(env(safe-area-inset-top) + 62px + max(100px, var(--title, 0px) + 14px)); --below: calc(env(safe-area-inset-bottom) + 178px); right: calc(env(safe-area-inset-right) + 20px); }
+    [data-lang='ja'] #cry { max-height: none; }
+    [data-lang='ja'] #cry b { font-size: min(9 * var(--vh), 76px, var(--room) / 5); line-height: 76px; }
+    [data-lang='ja'] #cry > span { margin-right: 8px; }
+    [data-lang='ja'] #hint[data-beside='1'] { padding-right: 139px; }
   }
-  @media (max-height: 480px) {
+  @media (max-width: 640px) and (orientation: landscape), (max-height: 480px) and (orientation: landscape) {
+    /* Held sideways: the title and the hint that belongs to it are on the left, the called words stay on this side of the button for jumping. */
+    body { --hint: calc(env(safe-area-inset-bottom) + 26px); --line: max(21%, calc(env(safe-area-inset-bottom) + 56px)); }
+    body[data-asked='1'] { --line: max(21%, calc(env(safe-area-inset-bottom) + 92px)); }
+    body[data-touch] #say, body[data-touch] #hint { inset-inline: calc(max(env(safe-area-inset-left), env(safe-area-inset-right)) + 84px); }
     #jump { bottom: calc(env(safe-area-inset-bottom) + 24px); }
     #label { width: 46vw; right: auto; }
-    #veil { padding-top: 40px; padding-bottom: 12px; }
-    .entry { min-height: 96px; }
+    body #hint[data-beside='1'] { inset: calc(env(safe-area-inset-top) + 68px + var(--title, 0px)) auto auto calc(env(safe-area-inset-left) + 24px); width: 46vw; margin: 0; padding: 0; text-align: left; font-size: 14px; }
+    [data-lang='ja'] #cry { right: calc(env(safe-area-inset-right) + 108px); }
+    #say { font-size: clamp(17px, 6 * var(--vh), 22px); }
+    /* The door: the name and its lines have the whole height to themselves, the button is beside them. */
+    #veil { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); padding: 14px calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 24px); }
+    .opening { --rest: 40px; grid-area: 1 / 2; }
+    .entry { grid-area: 1 / 1; min-height: 0; place-items: end center; }
+  }
+  @media (max-height: 300px) and (orientation: landscape) {
+    /* Hardly more than a strip: a small telephone held sideways, or a window that shares the screen. */
+    #label i { display: none; }
+    body #label[data-on='1'] ~ #say { left: calc(env(safe-area-inset-left) + 46vw + 12px); }
+    body #hint[data-beside='1'] { font-size: 12px; line-height: 1.5; }
+    .doors small { margin-top: 6px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before { transition-duration: 0.01s !important; animation: none !important; }

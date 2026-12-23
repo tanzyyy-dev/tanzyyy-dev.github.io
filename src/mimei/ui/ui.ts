@@ -6,6 +6,8 @@ const $ = <T extends Element>(q: string, root: ParentNode = document) => root.qu
 /** Write a line that only turns between its clauses. */
 const write = (el: Element, line: string) =>
   el.replaceChildren(...clauses(line).map((c) => Object.assign(document.createElement('span'), { className: 'clause', textContent: c })));
+/** How much room a text takes while it is shown. */
+const tall = (el: HTMLElement) => (el.dataset.on === '1' ? el.offsetHeight : 0);
 
 export interface UiActions {
   start(fresh: boolean): void;
@@ -48,6 +50,7 @@ export class Ui {
   position: [number, number] = [0, 103];
 
   constructor(private text: Text, private act: UiActions, settings: Settings) {
+    addEventListener('resize', () => this.settle());
     $('#start').addEventListener('click', () => act.start(false));
     $('#afresh').addEventListener('click', () => act.start(true));
     $('#open-menu').addEventListener('click', () => this.openMenu());
@@ -129,7 +132,7 @@ export class Ui {
     clearTimeout(this.labelTimer);
     if (!w) {
       this.current = null;
-      this.labelBox.dataset.on = '0';
+      this.unlabel();
       return;
     }
     if (w === this.current && this.labelBox.dataset.on === '1') return;
@@ -139,16 +142,27 @@ export class Ui {
     $('i', this.labelBox).textContent = w.media;
     write($('p', this.labelBox), w.how);
     this.labelBox.dataset.on = '1';
+    this.settle();
     this.live.textContent = `${w.title} ${w.how}`;
-    this.labelTimer = window.setTimeout(() => (this.labelBox.dataset.on = '0'), 14000);
+    this.labelTimer = window.setTimeout(() => this.unlabel(), 14000);
+  }
+  private unlabel() {
+    this.labelBox.dataset.on = '0';
+    this.settle();
   }
   /** Change only the instruction, for works that count. */
   how(line: string) {
     if (!this.current || !line) return;
     write($('p', this.labelBox), line);
     this.labelBox.dataset.on = '1';
+    this.settle();
     clearTimeout(this.labelTimer);
-    this.labelTimer = window.setTimeout(() => (this.labelBox.dataset.on = '0'), 6000);
+    this.labelTimer = window.setTimeout(() => this.unlabel(), 6000);
+  }
+  /** What is said keeps clear of the title and of the hint. */
+  private settle() {
+    this.sayBox.style.setProperty('--title', `${tall(this.labelBox)}px`);
+    this.sayBox.style.setProperty('--over', `${tall(this.hintBox)}px`);
   }
 
   say(line: string, seconds = 4) {
@@ -163,8 +177,15 @@ export class Ui {
     this.live.textContent = line;
   }
   hint(line: string | null) {
-    if (line) write(this.hintBox, line);
-    this.hintBox.dataset.on = line ? '1' : '0';
+    const box = this.hintBox;
+    if (line) {
+      write(box, line);
+      // Next to a title it has a place of its own, and keeps it while it fades.
+      box.dataset.beside = this.labelBox.dataset.on;
+      box.style.setProperty('--title', `${tall(this.labelBox)}px`);
+    }
+    box.dataset.on = line ? '1' : '0';
+    this.settle();
   }
   /** Mention once that scenes can be skipped, then leave the picture alone. */
   skippable(on: boolean) {
@@ -320,6 +341,7 @@ export class Ui {
     }
     $('b', this.cryBox).textContent = word;
     write($('span', this.cryBox), tip);
+    this.cryBox.style.setProperty('--title', `${tall(this.labelBox)}px`);
     this.cryBox.dataset.on = '1';
     this.live.textContent = `${word} ${tip}`;
     this.cryTimer = window.setTimeout(() => (this.cryBox.dataset.on = '0'), tip ? 3000 : 1500);
