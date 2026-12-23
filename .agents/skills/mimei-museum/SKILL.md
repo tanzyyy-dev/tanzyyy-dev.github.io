@@ -37,6 +37,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - Starting over reloads the page. Do not try to reset the running world.
 - `entrance/` and `og*.jpg` are photographs of the running museum. Take new ones when its look changes.
 - Colour is absent until work 2 has woken. New shaders must end in `develop()` so that they follow this; only the fire of the beast is added after it.
+- Light along the edge of something folded follows the shape underneath, as `vBody` does for the cloak in `world/figure.ts`, never the folds: the side of a fold is thinner than a pixel, breaks into dots when it is lit and looks like holes. Judge the visitor from behind while walking, in an enlarged picture at a pixel ratio of 1.
 
 ## The encounter
 

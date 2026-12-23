@@ -162,6 +162,7 @@ export class Figure {
           ${shape}
           out vec3 vWorld;
           out vec3 vN;
+          out vec3 vBody;
           out vec3 vForm;
           out float vFold;
           void main() {
@@ -172,6 +173,9 @@ export class Figure {
             vec3 n = normalize(cross(pa, ph) + vec3(0.0, 1e-5, 0.0));
             vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
             vN = mat3(modelMatrix) * n;
+            /* Where the body underneath faces, as if the cloth had no folds. */
+            vec2 girth = normalize(vec2(sin(a) / 1.08, cos(a) / 0.84)) * sqrt(max(0.0, 1.0 - n.y * n.y));
+            vBody = mat3(modelMatrix) * vec3(girth.x, n.y, girth.y);
             vForm = vec3(a, h, part);
             vFold = folds(a, h);
             gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
@@ -183,6 +187,7 @@ export class Figure {
           uniform vec4 uGait;
           in vec3 vWorld;
           in vec3 vN;
+          in vec3 vBody;
           in vec3 vForm;
           in float vFold;
           out vec4 outColor;
@@ -198,8 +203,12 @@ export class Figure {
               opening = smoothstep(1.35, 1.0, oval);
             }
             vec3 N = normalize(vN);
+            vec3 B = normalize(vBody);
             bool lining = !gl_FrontFacing;
-            if (lining) N = -N;
+            if (lining) {
+              N = -N;
+              B = -B;
+            }
             vec3 weave = texture(uNoise, vec2(vForm.x * 1.9, vForm.y * 2.6)).rgb;
             N = normalize(N + vec3(weave.r - 0.5, weave.g - 0.5, 0.0) * 0.22);
 
@@ -209,22 +218,27 @@ export class Figure {
             float damp = uGait.w * (1.0 - smoothstep(0.02, 0.30, vForm.y)) * step(vForm.z, 0.5);
             albedo *= 1.0 - 0.6 * damp;
 
-            /* Sky as three broad patches; the horizon does most of the work. */
+            /* Sky as three broad patches; the horizon does most of the work. From the side of a fold half of it is hidden by the next. */
             vec3 E = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * N.y) * 1.2;
-            vec3 flatN = normalize(vec3(N.x, 0.04, N.z) + 1e-4);
+            vec3 open = normalize(N + B + 1e-4);
+            vec3 flatN = normalize(vec3(open.x, 0.04, open.z) + 1e-4);
             E += atmosphere(flatN) * 1.35 * (1.0 - 0.4 * abs(N.y));
             float f = vForm.z > 0.5 ? 0.0 : vFold;
-            E *= mix(0.35, 1.0, smoothstep(0.0, 0.55, vForm.z > 0.5 ? 1.0 : vForm.y));
+            /* The lower the cloth hangs, the less it sees of the sky. */
+            float aloft = mix(0.35, 1.0, smoothstep(0.0, 0.55, vForm.z > 0.5 ? 1.0 : vForm.y));
+            E *= aloft;
             E *= 1.0 + 1.1 * f * (1.0 - 0.6 * vForm.y);
             E *= uAmbient;
-            float sun = sat(dot(N, uSunDir)) * smoothstep(0.35, 1.0, uDawn) * uAmbient;
+            /* The body stands in its own shade: on the far side no fold catches the sun, however it lies. */
+            float sun = sat(dot(N, uSunDir)) * smoothstep(-0.05, 0.35, dot(B, uSunDir)) * smoothstep(0.35, 1.0, uDawn) * uAmbient;
             E += sun * vec3(2.6, 1.35, 0.72);
             E += lampLight(vWorld, N) * 0.9;
             if (lining) E *= 0.45;
             vec3 c = albedo * E;
-            /* Nap of the wool: light grazes along the edges. */
-            float rim = pow(1.0 - sat(dot(N, V)), 3.0);
-            c += rim * (atmosphere(normalize(reflect(-V, N) * vec3(1.0, 0.5, 1.0) + vec3(0.0, 0.02, 0.0))) * uAmbient * 0.16 + lampLight(vWorld, N) * 0.05) * (vForm.z > 1.5 ? 0.0 : 1.0);
+            /* Nap of the wool: light grazes along the outline of the body. The side of a fold looks at the next fold,
+               not at the sky; lit as well, it would be a line thinner than a pixel and break into dots. */
+            float rim = pow(1.0 - sat(abs(dot(B, V))), 3.0) * aloft;
+            c += rim * (atmosphere(normalize(reflect(-V, B) * vec3(1.0, 0.5, 1.0) + vec3(0.0, 0.02, 0.0))) * uAmbient * 0.16 + lampLight(vWorld, B) * 0.05) * (vForm.z > 1.5 ? 0.0 : 1.0);
             c *= 1.0 - 0.5 * opening;
             c = applyFog(c, vWorld, cameraPosition);
             outColor = vec4(develop(c, vWorld), 1.0);
