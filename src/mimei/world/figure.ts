@@ -218,9 +218,10 @@ export class Figure {
             float damp = uGait.w * (1.0 - smoothstep(0.02, 0.30, vForm.y)) * step(vForm.z, 0.5);
             albedo *= 1.0 - 0.6 * damp;
 
-            /* Sky as three broad patches; the horizon does most of the work. */
+            /* Sky as three broad patches; the horizon does most of the work. From the side of a fold half of it is hidden by the next. */
             vec3 E = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * N.y) * 1.2;
-            vec3 flatN = normalize(vec3(N.x, 0.04, N.z) + 1e-4);
+            vec3 open = normalize(N + B + 1e-4);
+            vec3 flatN = normalize(vec3(open.x, 0.04, open.z) + 1e-4);
             E += atmosphere(flatN) * 1.35 * (1.0 - 0.4 * abs(N.y));
             float f = vForm.z > 0.5 ? 0.0 : vFold;
             /* The lower the cloth hangs, the less it sees of the sky. */
