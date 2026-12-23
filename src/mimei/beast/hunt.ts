@@ -6,7 +6,7 @@ import type { PlayOptions, Playing } from '../core/sound';
 import type { Stage } from '../stage';
 import type { Islet } from '../world/islet';
 import { ISLET } from '../world/plan';
-import { bow, chase, dash, dizzy, face, howl, pant, paw, reel, rest, shudder, sit, skid, speak } from './acts';
+import { face, follow, howl, pant, reel, rest, sit } from './acts';
 import { Body } from './body';
 import { Effects } from './effects';
 import { ARENA, FLAMES, Fight, KNOTS, pulled, type Happening, type Trick } from './fight';
@@ -486,60 +486,14 @@ export class Hunt {
     howl(body, time, 0, ramp(t, 15.95, 16.3) * (1 - ramp(t, 18, 18.4)));
   }
 
-  /** From the rules of the fight to a pose. */
+  /** Put the body where the rules of the fight have it. */
   private act(f: Fight, dt: number) {
     const b = this.body!;
-    const { s } = this;
-    const { player } = s;
-    const { time } = s;
+    const { player, time } = this.s;
     [b.x, b.z, b.heading, b.vx, b.vz, b.turning] = [f.x, f.z, f.heading, f.vx, f.vz, f.turning];
     if (!dt) return;
-    const { t } = f;
-    if (f.open > 0) {
-      this.tired += dt;
-      if (f.act === 'spin') dizzy(b, time, t - Fight.spins, 3.4);
-      else {
-        pant(b, time, this.tired);
-        face(b, player.x, 1.4, player.z, 0.4);
-      }
-      return;
-    }
-    this.tired = 0;
-    switch (f.act) {
-      case 'ready':
-        rest(b, time);
-        face(b, player.x, 1.4, player.z);
-        break;
-      case 'paw':
-      case 'paws':
-        paw(b, time, f.lifted, f.side, 0.42, f.down - (f.beats[0] ?? 0), f.reach[0], f.reach[1]);
-        break;
-      case 'fetch':
-        if (f.lane && !f.lane.done) bow(b, time, t);
-        else if (f.lane) dash(b, time);
-        else skid(b, time, max(0, t));
-        break;
-      case 'speak':
-        speak(b, time, t, f.beats);
-        face(b, player.x, 1.4, player.z, 0.6);
-        break;
-      case 'shake':
-        shudder(b, time, t, Fight.shakes);
-        break;
-      case 'spin':
-        chase(b, time, t, Fight.spins, f.way);
-        break;
-      case 'howl': {
-        const sung = f.beats.reduce((a, at) => max(a, ramp(t, at - 0.3, at) * (1 - ramp(t, at + 0.85, at + 1.25))), 0);
-        howl(b, time, ramp(t, 0, 0.8), sung);
-        break;
-      }
-      case 'reel':
-        reel(b, time, t, this.knotSide);
-        break;
-      default:
-        break;
-    }
+    this.tired = f.open > 0 ? this.tired + dt : 0;
+    follow(b, f, time, this.tired, this.knotSide, player);
   }
   private tired = 0;
 

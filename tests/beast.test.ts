@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { follow } from '../src/mimei/beast/acts';
+import { REST, type Body } from '../src/mimei/beast/body';
 import { ARENA, FLAMES, Fight, KNOTS, pulled, type Mark, type Trick } from '../src/mimei/beast/fight';
 import { Ground } from '../src/mimei/core/ground';
 import { Player } from '../src/mimei/core/player';
@@ -155,4 +157,33 @@ test('beast: defeat makes it milder, and the same seed gives the same fight', ()
   assert.equal(strength[4], strength[3]);
   const [a, b] = [play(11, CASUAL), play(11, CASUAL)];
   assert.deepEqual([a.t, a.hurt], [b.t, b.hurt]);
+});
+
+test('beast: after a defeat at any knot its body is whole from the first moment of every trick', () => {
+  const seen = new Set<string>();
+  for (const letters of [3, 4]) for (const mercy of [0, 1, 3]) for (let stage = 0; stage < KNOTS; stage++) {
+    const f = new Fight(stage * 31 + mercy, letters, mercy, stage);
+    // As much of the body as a pose moves, and somebody who circles it far above everything that hurts.
+    const feet = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, w: 0 }));
+    const b = { x: 0, y: 0, z: 0, heading: 0, size: 1, quick: 9, pose: { ...REST }, feet };
+    const [dt, me] = [1 / 60, { x: 0, y: 9, z: 0, vx: 0, vz: 0 }];
+    for (let n = 0; f.act !== 'over' && n < 7200; n++) {
+      const [t, a] = [n * dt, n * dt * 0.7];
+      Object.assign(me, { x: ARENA.x + sin(a) * 12, z: ARENA.z + cos(a) * 12 });
+      // First every trick is seen to its end, then light comes at any moment of it.
+      if (t > 45 && n % 13 === 0) f.strike();
+      f.update(dt, me);
+      Object.assign(b, { x: f.x, z: f.z, heading: f.heading });
+      follow(b as unknown as Body, f, t, 0.5, 1, me);
+      const where = `${f.act} at ${f.t.toFixed(2)} s, knot ${f.stage + 1} after a defeat at knot ${stage + 1}`;
+      const numbers = [b.quick, ...Object.values(b.pose), ...feet.flatMap((o) => [o.x, o.y, o.z, o.w])];
+      assert.ok(numbers.every(Number.isFinite), `no pose for ${where}`);
+      if (f.t || f.step) continue;
+      seen.add(f.act);
+      const { lift, surge, sway, pitch, roll, squat } = b.pose;
+      assert.ok([lift, surge, sway, pitch, roll, squat, ...feet.map((o) => o.w)].every((k) => abs(k) < 0.06), `starts with a jerk: ${where}`);
+    }
+    assert.equal(f.act, 'over');
+  }
+  for (const trick of Object.keys(STAGE)) assert.ok(seen.has(trick), `${trick} was never seen`);
 });
