@@ -1,7 +1,7 @@
 import { ImageBitmapLoader, LinearFilter, NoColorSpace, Texture, Vector3 } from 'three';
 import { detectQuality } from './core/engine';
 import { shared } from './core/shared';
-import { forget, load, loadSettings, storeSettings } from './core/state';
+import { again, evening, forget, load, loadSettings, storeSettings } from './core/state';
 import { Stage } from './stage';
 import { createInscriptions } from './world/script';
 import { text, type Lang } from './ui/text';
@@ -41,7 +41,7 @@ async function lightmap(name: string, small: boolean) {
 const lang = (document.body.dataset.lang as Lang) ?? 'ja';
 const t = text[lang];
 const settings = loadSettings();
-const saved = load();
+const saved = again ? evening(load()) : load();
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 let stage: Stage | null = null;
 let broken = false;
@@ -104,6 +104,7 @@ async function startOver() {
     await Promise.race([stage.fade(0, 0.6), new Promise((r) => setTimeout(r, 1200))]);
   }
   forget();
+  if (again) history.replaceState(null, '', location.pathname);
   location.reload();
 }
 
@@ -150,7 +151,7 @@ async function boot() {
   s.engine.gl.setAnimationLoop((now: number) => {
     const ms = now - last;
     last = now;
-    if (settings.quality === 'auto' && s.engine.pace(ms)) resize();
+    if (s.portrait ? s.portrait.pace(ms) : settings.quality === 'auto' && s.engine.pace(ms)) resize();
     s.frame(Math.min(0.05, Math.max(0.001, ms / 1000)));
   });
   // Phones may take the graphics away from a page that was in the background.

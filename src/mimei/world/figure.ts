@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
 
 /**
- * The visitor: a hooded cloak, no face. The cloth is a parametric surface whose
- * folds, lag and step are computed in the vertex shader from a few springs.
+ * The visitor: a hooded cloak, and no face until the morning. The cloth is a
+ * parametric surface whose folds, lag and step are computed in the vertex
+ * shader from a few springs.
  */
 const ROWS = 36;
 const SEG = 120;
@@ -38,7 +39,15 @@ function cloth() {
   return g;
 }
 
-const shape = /* glsl */ `
+/** What is worn under the hood once the face has come back. */
+export interface Face {
+  group: Object3D;
+  /** Uniforms of the cloak: whoever wears the hood shares its movements. */
+  wear(hood: Record<string, IUniform>): void;
+  update(dt: number, time: number, p: Player, eye: Vector3): void;
+}
+
+export const shape = /* glsl */ `
 uniform vec4 uGait;   /* phase, speed, breath time, wetness */
 uniform vec2 uLag;    /* where the hem trails to, in body space */
 uniform vec3 uPose;   /* leaning forward, rising (-1) or falling (1), sinking into the knees */
@@ -123,13 +132,21 @@ vec3 collar(float a, float r) {
   vec3 rim = cloak(a, 0.985), axis = 0.5 * (cloak(0.0, 0.985) + cloak(PI, 0.985));
   return mix(vec3(axis.x, rim.y, axis.z), rim, r);
 }
-vec3 body(float a, float h, float part) {
-  vec3 p = part < 0.5 ? cloak(a, h) : part > 2.5 ? collar(a, h) : hood(a, h, part - 1.0);
-  /* Knees give way on landing; a runner leans into the way. */
+/* Knees give way on landing; a runner leans into the way. */
+vec3 leaning(vec3 p) {
   p.y *= 1.0 - 0.17 * uPose.z;
   float c = cos(uPose.x), s = sin(uPose.x);
   float bend = smoothstep(0.0, 1.0, p.y);
   return vec3(p.x, mix(p.y, p.y * c - p.z * s, bend), p.z + p.y * s * bend);
+}
+vec3 body(float a, float h, float part) {
+  return leaning(part < 0.5 ? cloak(a, h) : part > 2.5 ? collar(a, h) : hood(a, h, part - 1.0));
+}
+/* The head goes where the hood goes. */
+vec3 carried(vec3 p) {
+  p.y += 0.022 * abs(cos(uGait.x * PI)) * min(1.0, uGait.y * 0.5) + 0.006 * sin(uGait.z * 1.5);
+  p.xz += uLag * 0.05;
+  return leaning(p);
 }`;
 
 export class Figure {
@@ -147,7 +164,12 @@ export class Figure {
     uWind: { value: 0 },
     uAmbient: { value: 1 },
     uShow: { value: 1 },
+    /** 1: there is a face in the hood; 2: hood and shoulders are left to the portrait of the finale. */
+    uFace: { value: 0 },
+    /** The sun as seen from inside the hood. */
+    uSunIn: { value: new Vector3() },
   });
+  private face: Face | null = null;
   mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
   constructor() {
@@ -184,6 +206,7 @@ export class Figure {
           ${GLSL}
           uniform float uAmbient;
           uniform float uShow;
+          uniform float uFace;
           uniform vec4 uGait;
           in vec3 vWorld;
           in vec3 vN;
@@ -193,6 +216,8 @@ export class Figure {
           out vec4 outColor;
           void main() {
             if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
+            /* With a face the darkness inside the hood gives way to the lining. */
+            if (uFace > 1.5 && (vForm.z > 0.5 || vForm.y > 0.80) || uFace > 0.5 && abs(vForm.z - 2.0) < 0.5) discard;
             vec3 V = normalize(cameraPosition - vWorld);
             float a = mod(vForm.x + PI, 2.0 * PI) - PI;
             float opening = 0.0;
@@ -214,6 +239,9 @@ export class Figure {
 
             vec3 albedo = mix(vec3(0.085, 0.090, 0.118), vec3(0.120, 0.120, 0.145), weave.b);
             if (lining || vForm.y < 0.022 && vForm.z < 0.5) albedo = vec3(0.42, 0.085, 0.045);
+            /* Inside the hood: red silk that goes dark behind the head. */
+            float deep = lining && vForm.z > 0.5 ? smoothstep(0.85, 1.9, abs(a)) : 0.0;
+            if (lining && vForm.z > 0.5) albedo = mix(vec3(0.20, 0.018, 0.017), vec3(0.29, 0.034, 0.026), weave.b);
             if (vForm.z > 1.5) albedo = vec3(0.004);
             float damp = uGait.w * (1.0 - smoothstep(0.02, 0.30, vForm.y)) * step(vForm.z, 0.5);
             albedo *= 1.0 - 0.6 * damp;
@@ -231,9 +259,11 @@ export class Figure {
             E *= uAmbient;
             /* The body stands in its own shade: on the far side no fold catches the sun, however it lies. */
             float sun = sat(dot(N, uSunDir)) * smoothstep(-0.05, 0.35, dot(B, uSunDir)) * smoothstep(0.35, 1.0, uDawn) * uAmbient;
-            E += sun * vec3(2.6, 1.35, 0.72);
+            E += sun * (1.0 - 0.8 * deep) * vec3(1.55, 1.06, 0.74);
             E += lampLight(vWorld, N) * 0.9;
-            if (lining) E *= 0.45;
+            if (lining) E *= vForm.z > 0.5 ? mix(0.95, 0.10, deep) : 0.45;
+            /* The shoulders under the cape, seen past the chin. */
+            if (uFace > 0.5 && vForm.z < 0.5) E *= 1.0 - 0.92 * smoothstep(0.84, 0.91, vForm.y);
             vec3 c = albedo * E;
             /* Nap of the wool: light grazes along the outline of the body. The side of a fold looks at the next fold,
                not at the sky; lit as well, it would be a line thinner than a pixel and break into dots. */
@@ -249,7 +279,7 @@ export class Figure {
     this.group.add(this.mesh);
   }
 
-  update(dt: number, time: number, p: Player, wind: number, ambient: number) {
+  update(dt: number, time: number, p: Player, wind: number, ambient: number, eye: Vector3) {
     const s = Math.sin(p.heading);
     const c = Math.cos(p.heading);
     // The hem follows the body like something hung from a spring, and there is only so much cloth.
@@ -278,10 +308,28 @@ export class Figure {
     this.group.position.set(p.x, p.y, p.z);
     this.group.rotation.y = p.heading;
     shared.uFigure.value.set(p.x, p.y, p.z);
+    const sun = shared.uSunDir.value;
+    this.own.uSunIn.value.set(sun.x * c - sun.z * s, sun.y, sun.x * s + sun.z * c);
+    this.face?.update(dt, time, p, eye);
+  }
+
+  /** The face has come back and stays. */
+  wear(face: Face) {
+    if (this.face) return;
+    this.face = face;
+    face.wear(this.own);
+    this.group.add(face.group);
+    this.bare = this.own.uFace.value > 1.5;
+  }
+  /** Without hood and shoulders, for as long as the portrait stands in their place. */
+  set bare(on: boolean) {
+    this.own.uFace.value = on ? 2 : this.face ? 1 : 0;
+    if (this.face) this.face.group.visible = !on;
   }
 
   /** Dissolve the figure when the camera has to pass through it. */
   show(v: number) {
+    if (this.own.uFace.value > 1.5) v = 1;
     this.own.uShow.value = v;
     this.mesh.visible = v > 0.01;
   }

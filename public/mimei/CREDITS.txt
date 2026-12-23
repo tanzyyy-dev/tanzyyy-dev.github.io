@@ -29,6 +29,14 @@ Copyright (c) 2010-2026 three.js authors
 Zen Old Mincho (SIL Open Font License 1.1), reduced to the characters used.
 The licence is in type/OFL.txt.
 
+The face
+
+The woman of the finale is an invented person. The shape of her head was fitted
+with GNM Head by Google (Apache License 2.0, https://github.com/google/GNM) and
+then changed: finer mesh, eyelids, nose, lips, chin and neck. Skin, eyes,
+lashes, hair and clothes were made for this museum.
+Licence: LICENSE-GNM.txt beside this file (http://www.apache.org/licenses/LICENSE-2.0)
+
 Sound
 
 Raw material for some of the recordings was generated on a local computer with

@@ -46,7 +46,7 @@ npm run preview
 `/mimei/`（英語版は `/en/mimei/`）は、トップページの最下部から入れる、歩いて体験する WebGL 作品です。サイト本体とは独立したページで、作品紹介のデータ、共通レイアウト、広告、アクセス解析を使いません。
 
 - 世界と作品のコード: `src/mimei/`（描画は three.js）
-- 焼き込んだ光、音、書体、入口の画像: `public/mimei/`（出典とライセンスは `public/mimei/CREDITS.txt`）
+- 焼き込んだ光、音、書体、顔のデータ、入口の画像: `public/mimei/`（出典とライセンスは `public/mimei/CREDITS.txt`）
 - 入口: `src/components/MuseumEntrance.astro`
 - 動作には WebGL 2 が必要です。歩いた記録はブラウザの `localStorage` にだけ保存されます。
 

@@ -5,7 +5,8 @@ import zlib from 'node:zlib';
 import { Ground } from '../src/mimei/core/ground';
 import { Player } from '../src/mimei/core/player';
 import { LOOPS } from '../src/mimei/core/sound';
-import { load } from '../src/mimei/core/state';
+import { evening, load } from '../src/mimei/core/state';
+import { moment } from '../src/mimei/face/portrait';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
 
@@ -176,6 +177,40 @@ test('museum: every sound it asks for exists, and none is left over', () => {
   for (const name of asked) assert.ok(files.has(name) || words.includes(name), `${name}.m4a is missing`);
   for (const name of files) assert.ok(asked.has(name) || patterns.some((p) => p.test(name)), `${name}.m4a is never played`);
   for (let ring = 0; ring < 5; ring++) for (let i = 0; i < 7; i++) assert.ok(files.has(`v${ring}${i}`));
+});
+
+test('museum: the face asks for the files that exist, and none is left over', () => {
+  const code = ['parts', 'small'].map((f) => fs.readFileSync(`src/mimei/face/${f}.ts`, 'utf8')).join('\n');
+  const asked = new Set([...code.matchAll(/'(?:\/mimei\/face\/)?([a-z]+\.(?:bin|webp|json))'/g)].map(([, name]) => name));
+  assert.deepEqual([...asked].sort(), fs.readdirSync('public/mimei/face').sort());
+});
+
+test('museum: the face returns out of the dark, without a jump, and smiles in the end', () => {
+  for (const calm of [false, true]) {
+    const numbers = (v: unknown): number[] => (typeof v === 'number' ? [v] : Object.values(v as object).flatMap(numbers));
+    const { length } = Array.from({ length: 433 });
+    for (let i = 0; i < length; i++) {
+      const t = i / 30;
+      const m = moment(t, calm);
+      const next = moment(t + 1 / 30, calm);
+      assert.ok(numbers(m).every(Number.isFinite));
+      assert.ok(Math.abs(next.turn - m.turn) < 0.35 && Math.abs(next.camera.round - m.camera.round) < 0.35 && Math.abs(next.camera.far - m.camera.far) < 0.012);
+      if (calm) assert.deepEqual([m.turn, m.nod, m.camera], [next.turn, next.nod, next.camera]);
+    }
+    assert.equal(moment(0, calm).fade, 0);
+    assert.equal(moment(14.4, calm).fade, 0);
+    assert.equal(moment(5, calm).open, 0);
+    assert.ok(moment(8.5, calm).open > 0.85 && moment(8.5, calm).smile === 0);
+    assert.ok(moment(13, calm).smile > 0.9 && moment(13, calm).veil < -200);
+  }
+});
+
+test('museum: the last minutes of the night can be opened again without a visit', () => {
+  const fresh = evening(null);
+  assert.equal(fresh.awake.length, 6);
+  assert.ok(!fresh.done && fresh.path.length > 300 && fresh.path.every(Number.isFinite));
+  const real = { ...fresh, done: true, steps: 5, pup: 2 };
+  assert.deepEqual([evening(real).steps, evening(real).pup, evening(real).done, real.done], [5, 2, false, true]);
 });
 
 test('museum: both languages say the same things', () => {

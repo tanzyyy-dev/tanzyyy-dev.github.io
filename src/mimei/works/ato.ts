@@ -4,6 +4,7 @@ import {
 import type { View } from '../core/rig';
 import { clamp, ease, easeInOut, mix } from '../core/director';
 import { GLSL, uniforms } from '../core/shared';
+import type { Portrait } from '../face/portrait';
 import type { Stage } from '../stage';
 import type { Lang } from '../ui/text';
 import { drawSeal } from '../ui/seal';
@@ -21,6 +22,8 @@ const SEA = TABLE.y + 0.012;
 /** Longest the thread may rise above the table. */
 const REACH = 1.45;
 const MOST = 4200;
+/** Second of the finale at which the face comes back. */
+const FACE = 60;
 
 /**
  * The seventh work: whoever is walking here.
@@ -58,6 +61,9 @@ export class Ato extends Work {
   private held = false;
   private offered = false;
   private lastPoint = 0;
+  /** The face that returns in the finale, once it has arrived. */
+  private portrait: Portrait | null = null;
+  private asked = false;
   private view: View = { eye: new Vector3(), at: new Vector3(), fov: 42 };
   private bearing = NaN;
   private closing = false;
@@ -334,6 +340,11 @@ export class Ato extends Work {
       this.lastPoint = p.i;
     }
 
+    // While the visitor walks to the table, the face is already on its way.
+    if (!this.asked && !this.awake && s.save.awake.length === 6 && !s.director.playing) {
+      this.asked = true;
+      void import('../face/portrait').then((m) => m.Portrait.load(s)).then((p) => (this.awake ? p.leave() : (this.portrait = p))).catch((e) => console.warn(e));
+    }
     if (here && !this.awake && !this.closing && s.save.awake.length === 6 && r < 3.2 && s.walking && !s.director.playing) void this.finale();
   }
 
@@ -374,6 +385,8 @@ export class Ato extends Work {
       const view = { eye: eye.clone(), at: at.clone(), fov: 42 };
       const { ground, grown } = this;
       ground.mesh.visible = true;
+      // Whether there is a face is decided in the dark before it: a late one leaves the flight as it is.
+      let face: Portrait | null = null;
       const cue = new Set<number>();
       const once = (n: number, now: number, fn: () => void) => {
         if (now >= n && !cue.has(n)) {
@@ -384,7 +397,17 @@ export class Ato extends Work {
       const LENGTH = 86;
       await s.director.to(LENGTH, (q) => {
         const t = q * LENGTH;
-        s.engine.fade = flight(t, view);
+        if (t < FACE - 1.2) face = this.portrait;
+        s.dawn(clamp((t - 30) / 38));
+        const back = FACE + (face?.length ?? 0);
+        if (face && t >= FACE && t < back) s.engine.fade = face.play(t - FACE, view);
+        else {
+          s.engine.fade = flight(t, view) * (face ? ease(clamp(Math.max(FACE - 0.1 - t, t - back))) : 1);
+          if (t >= back && this.portrait) {
+            this.portrait.leave();
+            this.portrait = null;
+          }
+        }
         s.rig.view = view;
         s.rig.cut();
         this.moment = clamp(t / 6);
@@ -396,7 +419,6 @@ export class Ato extends Work {
         grown.uGrown.value = ease(ring);
         grown.uLight.value = mix(1.5, 0.55, ease(clamp((t - 40) / 16)));
         s.ringLight = ease(clamp((t - 24) / 6)) * (1 - 0.7 * clamp((t - 42) / 10));
-        s.dawn(clamp((t - 30) / 38));
         once(1.5, t, () => ui.say(text.finale, 5));
         once(20, t, () => {
           s.player.place(0, 8.2, 0, 1.2);
@@ -404,6 +426,8 @@ export class Ato extends Work {
         });
         once(29.5, t, () => s.sound.play('lock', { gain: 0.55, bus: 'music' }));
         once(47, t, () => ui.day(true));
+        // From up here nobody sees it being put on.
+        once(50, t, () => void s.unveil());
         // The music has just fallen silent.
         once(77.1, t, () => {
           void s.sound.cue('morning', { gain: 1, bus: 'voice', echo: 0.8 });

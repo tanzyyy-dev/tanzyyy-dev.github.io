@@ -10,6 +10,7 @@ import { Score } from './core/score';
 import { shared } from './core/shared';
 import { Sound } from './core/sound';
 import { Trace, blank, store, type Save, type Settings } from './core/state';
+import type { Portrait } from './face/portrait';
 import type { Ui } from './ui/ui';
 import type { Text } from './ui/text';
 import { createDust } from './world/dust';
@@ -107,6 +108,8 @@ export class Stage {
   arena: { home: [x: number, z: number, heading: number, y: number]; leave: () => void } | null = null;
   /** Someone small who goes along and can be spoken to. */
   companion: { touch(o: Vector3, d: Vector3): boolean; call(): void } | null = null;
+  /** The face of the finale, for as long as it is on the stage. */
+  portrait: Portrait | null = null;
   onStep: ((x: number, z: number, wet: boolean) => void)[] = [];
   onLand: ((impact: number, wet: boolean) => void)[] = [];
   onFrame: ((dt: number) => void)[] = [];
@@ -227,8 +230,19 @@ export class Stage {
       this.dawn(1);
       this.score.day();
       this.ui.day(true);
+      void this.unveil();
     }
     this.apply();
+  }
+
+  /** The visitor has a face again. If it does not arrive, the hood stays dark. */
+  async unveil() {
+    try {
+      const { Small } = await import('./face/small');
+      this.figure.wear(await Small.load());
+    } catch (e) {
+      console.warn(e);
+    }
   }
 
   private nearestSouth() {
@@ -454,7 +468,7 @@ export class Stage {
     this.spray.update();
     this.apply();
     this.lamp.update(dt, this.time, this.perch);
-    this.figure.update(dt, this.time, player, this.wind, this.ambient);
+    this.figure.update(dt, this.time, player, this.wind, this.ambient, rig.eye);
     this.ring.sway = this.given[3];
     this.ring.glow = (0.55 * clamp(this.given.reduce((a, b) => a + b, 0) / 6) + 0.25) * (1 - 0.6 * shared.uDawn.value) + this.ringLight * 2.2;
     this.score.update(dt, this.given);
