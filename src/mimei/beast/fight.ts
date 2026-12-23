@@ -80,8 +80,9 @@ const FLIGHT = 1.05;
 const SPEED = { run: 23, wave: 10.5, song: 11 };
 /** A jump lasts 1.14 s: waves follow each other slowly enough to land in between. */
 const BETWEEN = 1.55;
-/** Metres around a paw that comes down. */
+/** Metres around a paw that comes down, and seconds until the first one does. */
 const PAW = 2.25;
+const RAISED = 1.05;
 
 export class Fight {
   x = ARENA.x;
@@ -91,8 +92,9 @@ export class Fight {
   vz = 0;
   turning = 0;
   act: Act = 'ready';
-  /** Seconds into the act, in the beast's own time. */
+  /** Seconds into the act, in the beast's own time, and what is done of it: blows, runs, words, rings. */
   t = 0;
+  step = 0;
   time = 0;
   /** Knots undone so far, and what is left of the present one. */
   stage = 0;
@@ -106,7 +108,7 @@ export class Fight {
   waves: Wave[] = [];
   /** The way it is going to run: start, direction, length, how far it has got. */
   lane: { x: number; z: number; a: number; length: number; done: number; from: number } | null = null;
-  /** Moments of the present act that the picture needs. */
+  /** What the picture has to know about the present act. */
   side = 0;
   down = 0;
   way = 1;
@@ -115,7 +117,6 @@ export class Fight {
   private wait = 1.6;
   private bag: Trick[] = [];
   private last: Trick | null = null;
-  private step = 0;
   private aim = { x: 0, z: 0 };
   private rnd: () => number;
 
@@ -157,6 +158,10 @@ export class Fight {
     this.open = 0;
     this.lane = null;
     this.vx = this.vz = 0;
+    // The picture asks for these before the act has taken its first step.
+    const row = (count: number, first: number, gap: number) => Array.from({ length: count }, (_, i) => first + i * gap);
+    this.beats = act === 'speak' ? row(this.letters, 0.75, this.letters > 3 ? 0.46 : 0.58) : act === 'howl' ? row(3, 1.15, BETWEEN * 1.08) : [0];
+    this.down = RAISED;
     if (act !== 'ready' && act !== 'reel' && act !== 'over') this.news.push({ is: 'trick', trick: act });
   }
 
@@ -267,10 +272,9 @@ export class Fight {
       if (this.t > this.down + 0.3) this.tire(2.35);
       return;
     }
-    const up = n ? BETWEEN - 0.12 : 1.05;
-    const start = n ? this.beats[0] : 0;
+    const up = n ? BETWEEN - 0.12 : RAISED;
+    const start = this.beats[0];
     this.down = start + up;
-    if (this.beats[0] !== start || this.t < dt * 1.5) this.beats = [start];
     if (n === 0 && this.t < dt * 1.5) this.side = this.local(me.x, me.z)[0] < 0 ? 1 : 0;
     const free = this.down - (n ? 0.4 : 0.55 - 0.03 * this.stage) - 0.05 * min(3, this.mercy);
     if (this.t < free) {
@@ -307,7 +311,7 @@ export class Fight {
   }
   /** Seconds since this paw began to rise. */
   get lifted() {
-    return this.t - (this.beats[0] ?? 0);
+    return this.t - this.beats[0];
   }
 
   private fetch(dt: number, me: Visitor) {
@@ -344,9 +348,7 @@ export class Fight {
   }
 
   private speak(dt: number, me: Visitor) {
-    const gap = this.letters > 3 ? 0.46 : 0.58;
     const count = this.letters;
-    if (this.step === 0) this.beats = Array.from({ length: count }, (_, i) => 0.75 + i * gap);
     if (this.t < this.beats[count - 1]) this.turnTo(me.x, me.z, 1.7, dt);
     while (this.step < count && this.t >= this.beats[this.step]) {
       // Where the visitor is going to be, more or less.
@@ -415,8 +417,6 @@ export class Fight {
   pull = 0;
 
   private howl(dt: number, me: Visitor) {
-    const count = 3;
-    if (this.step === 0) this.beats = Array.from({ length: count }, (_, i) => 1.15 + i * BETWEEN * 1.08);
     if (this.t < 1) this.turnTo(me.x, me.z, 1.6, dt);
     const n = this.beats.filter((b) => b <= this.t).length;
     while (this.step < n) {
@@ -424,7 +424,7 @@ export class Fight {
       this.news.push({ is: 'song', n: this.step });
       this.step++;
     }
-    if (this.t > this.beats[count - 1] + 1.5) this.tire(2.5);
+    if (this.t > this.beats[2] + 1.5) this.tire(2.5);
   }
 
   private hurt(by: Trick, x: number, z: number) {

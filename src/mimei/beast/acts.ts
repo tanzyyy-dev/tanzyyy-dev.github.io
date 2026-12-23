@@ -1,12 +1,13 @@
 import { clamp, ease, mix } from '../core/director';
 import { REST, type Body, type Pose } from './body';
+import { Fight } from './fight';
 
 /**
  * How the beast moves its body for everything it does. Each function writes the
  * pose wanted at a moment of the act; the body itself sees to the steps and to
  * the weight. Feet are given in the beast's own space, in metres of the giant.
  */
-const { sin, cos, abs, exp } = Math;
+const { sin, cos, abs, exp, max } = Math;
 /** 0 before a, 1 after b, smooth between. */
 const ramp = (t: number, a: number, b: number) => ease(clamp((t - a) / (b - a)));
 
@@ -210,4 +211,55 @@ export function reel(b: Body, time: number, t: number, side: number) {
   p.jaw = 0.7 * k + 0.1;
   p.ears = -0.7 * k;
   b.quick = 16;
+}
+
+/**
+ * From the rules of the fight to a pose. `tired` counts the seconds since it ran
+ * out of breath, `side` is where the last knot burst.
+ */
+export function follow(b: Body, f: Fight, time: number, tired: number, side: number, me: { x: number; z: number }) {
+  const { t } = f;
+  if (f.open > 0) {
+    if (f.act === 'spin') dizzy(b, time, t - Fight.spins, 3.4);
+    else {
+      pant(b, time, tired);
+      face(b, me.x, 1.4, me.z, 0.4);
+    }
+    return;
+  }
+  switch (f.act) {
+    case 'ready':
+      rest(b, time);
+      face(b, me.x, 1.4, me.z);
+      break;
+    case 'paw':
+    case 'paws':
+      paw(b, time, f.lifted, f.side, 0.42, f.down - f.beats[0], f.reach[0], f.reach[1]);
+      break;
+    case 'fetch':
+      if (f.lane?.done) dash(b, time);
+      else if (f.lane || !f.step) bow(b, time, t);
+      else skid(b, time, max(0, t));
+      break;
+    case 'speak':
+      speak(b, time, t, f.beats);
+      face(b, me.x, 1.4, me.z, 0.6);
+      break;
+    case 'shake':
+      shudder(b, time, t, Fight.shakes);
+      break;
+    case 'spin':
+      chase(b, time, t, Fight.spins, f.way);
+      break;
+    case 'howl': {
+      const sung = f.beats.reduce((a, at) => max(a, ramp(t, at - 0.3, at) * (1 - ramp(t, at + 0.85, at + 1.25))), 0);
+      howl(b, time, ramp(t, 0, 0.8), sung);
+      break;
+    }
+    case 'reel':
+      reel(b, time, t, side);
+      break;
+    default:
+      break;
+  }
 }

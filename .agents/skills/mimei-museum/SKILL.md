@@ -44,6 +44,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - It is a secret for those who have brought the morning. Outside of it nothing explains it: open eyes, a growl and two dots on the plan have to do.
 - What can hurt has the colour of fire, what is white belongs to the visitor. Every trick is announced by a word, a sound and a mark on the water before it can hurt, and losing only makes the beast milder.
 - `beast/fight.ts` holds the rules and draws nothing. `tests/beast.test.ts` lets small machines play it, so change timings together with that test.
+- `follow()` in `beast/acts.ts` turns the rules into a pose, and does so already before an act has taken its first step: whatever it reads has to be set in `begin()`. A number that is not finite stays in the body for good and takes its stones out of the picture.
 - `beast/` is loaded only when it is needed. `Sound.play()` stays silent for a file that has not arrived: preload what has to be on time in `start()` or `welcome()`, or use `cue()`, which waits.
 - The coat of the small dog draws its skin many times over, from two degrees of fineness. Measure triangles and frame time after changing it.
 
@@ -54,4 +55,4 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - The title of a work, a spoken line, a hint or a button, a called word and the jump button can all be on the screen at once. After changing one of them, or the start screen, see that they stay apart in both languages at desktop widths, on tablets (641 to 1240 px) and on phones. A phone shows less than its screen: test what the bars of the browser leave, from 360 x 560 to 430 x 740 upright and from 640 x 310 to 950 x 390 sideways, there also with the `safe-area-inset` of a camera notch.
 - Heights in the overlay are written with `--vh`. Plain `vh` counts the bars of a phone's browser as free space, and no desktop emulation shows the difference.
 - After changes to starting, saving or the overlay, also check a first visit from the shore without reloading, leaving and coming back inside a work, coming back in the morning (the seal is offered at the table and the finale does not play again), the plan on its first opening, a connection that drops, and a lost WebGL context.
-- After changes to `beast/`, the player or the camera, play the encounter to its end with a mouse and with touch, lose once, seal the beast again, and come back later with the small dog.
+- After changes to `beast/`, the player or the camera, play the encounter to its end with a mouse and with touch, lose at a later knot and go on from there, seal the beast again, and come back later with the small dog.
