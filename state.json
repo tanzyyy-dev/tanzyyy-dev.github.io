@@ -624,6 +624,12 @@
   ],
   "articles": [
     {
+      "id": "a3b383d94e88714ab793",
+      "title": "おじさんとAIとの距離感 - 2026年12月",
+      "url": "https://qiita.com/tanzyto40/items/a3b383d94e88714ab793",
+      "date": "2026-12-23"
+    },
+    {
       "id": "1cc877797b2ba78f921c",
       "title": "【macOS】ImageThumbnailExtensionが数百GBのメモリを消費する原因を調べたら、Quarto付属の2,380バイトのSVGに辿り着いた",
       "url": "https://qiita.com/tanzyto40/items/1cc877797b2ba78f921c",
@@ -634,12 +640,6 @@
       "title": "MacBook Air M5（24GB）＋ローカル生成AIだけでアニメOP/ED風MVを作らせてみた（Gemini 4 Carbon / GPT-6.3 Astra / Opus 5.5 比較）",
       "url": "https://qiita.com/tanzyto40/items/3f5767d2a379941af8d2",
       "date": "2026-12-13"
-    },
-    {
-      "id": "a8c22cc77bc64e79243b",
-      "title": "おじさんとAIとの距離感 - 2026年11月",
-      "url": "https://qiita.com/tanzyto40/items/a8c22cc77bc64e79243b",
-      "date": "2026-11-18"
     }
   ]
 }
