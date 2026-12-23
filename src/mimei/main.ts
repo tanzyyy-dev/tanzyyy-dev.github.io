@@ -70,8 +70,12 @@ const ui = new Ui(t, {
       stage.input.release();
       stage.persist();
       ui.save = stage.save;
-      ui.position = [stage.player.x, stage.player.z];
+      ui.position = stage.arena ? [stage.arena.home[0], stage.arena.home[1]] : [stage.player.x, stage.player.z];
     }
+  },
+  jump(down) {
+    if (down) stage?.input.leap();
+    else if (stage) stage.input.rising = false;
   },
   leave(href) {
     stage?.persist();
@@ -183,11 +187,26 @@ async function begin(fresh: boolean) {
   s.rig.view = null;
   s.begin();
   const touch = matchMedia('(pointer: coarse)').matches;
+  if (touch) ui.touch();
   if (!s.save.path.length) ui.hint(touch ? t.moveTouch : t.moveMouse);
+  // First how to walk; a little later, and only once, how to run and jump.
   const from = s.player.distance;
+  let told = settings.moves ? 3 : 0;
+  let shown = 0;
   const check = setInterval(() => {
-    if (s.player.distance - from > 4) {
+    const far = s.player.distance - from;
+    if (s.input.run || s.player.air) told = Math.max(told, 2);
+    if (far > 4 && !shown) {
       ui.hint(null);
+      if (told > 2) clearInterval(check);
+      shown = 1;
+    } else if (shown === 1 && far > 15 && s.place.spot !== 'work' && !ui.asking) {
+      if (told < 2) ui.hint(touch || s.input.touch ? t.moreTouch : t.moreMouse);
+      shown = performance.now();
+    } else if (shown > 1 && (told > 1 || performance.now() - shown > 11000)) {
+      ui.hint(null);
+      settings.moves = true;
+      storeSettings(settings);
       clearInterval(check);
     }
   }, 400);

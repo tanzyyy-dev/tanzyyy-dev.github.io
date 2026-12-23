@@ -35,6 +35,8 @@ export abstract class Work {
   }
   /** A tap; true if the work has used it. */
   tap?(x: number, y: number): boolean;
+  /** Unit vector that leads away from the work at this place of the world, for works that hold the camera. */
+  outward?(x: number, z: number): [number, number];
   /** Holds the following camera inside this place. */
   confine?(eye: Vector3): void;
   /** Swap to simpler drawing for the reflection. */

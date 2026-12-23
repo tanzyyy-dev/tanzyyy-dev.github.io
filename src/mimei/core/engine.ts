@@ -81,7 +81,7 @@ void main() {
 }`;
 const rays = /* glsl */ `
 precision highp float;
-uniform sampler2D uMap; uniform vec2 uSun; uniform float uSeed;
+uniform sampler2D uMap; uniform vec2 uSun; uniform float uSeed; uniform float uReach; uniform float uAspect;
 in vec2 vUv; out vec4 o;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
 void main() {
@@ -92,7 +92,7 @@ void main() {
   for (int i = 0; i < 26; i++) {
     vec3 s = texture(uMap, p).rgb;
     float l = max(s.r, max(s.g, s.b));
-    c += min(s, vec3(6.0)) * smoothstep(1.9, 4.6, l) * w; t += w;
+    c += min(s, vec3(6.0)) * smoothstep(1.9, 4.6, l) * smoothstep(uReach, uReach * 0.6, length((p - uSun) * vec2(uAspect, 1.0))) * w; t += w;
     w *= 0.955; p += d;
   }
   o = vec4(c / t, 1.0);
@@ -113,7 +113,13 @@ void main() {
   vec2 q = vUv - 0.5;
   vec3 c = texture(uMap, vUv).rgb;
   c += texture(uBloom, vUv).rgb * uBloomPower;
-  if (uRayPower > 0.0) c += texture(uRays, vUv).rgb * uRayPower;
+  if (uRayPower > 0.0) {
+    /* The march is sown unevenly; its neighbours together make it smooth. */
+    vec2 e = 1.0 / vec2(textureSize(uRays, 0));
+    vec3 s = texture(uRays, vUv).rgb * 2.0;
+    for (int i = 0; i < 8; i++) s += texture(uRays, vUv + e * (i < 4 ? 1.1 : 2.3) * vec2(cos(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)), sin(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)))).rgb;
+    c += s * 0.1 * uRayPower;
+  }
   float aspect = uResolution.x / uResolution.y;
   float v = dot(q * vec2(min(aspect, 1.5), 1.0), q * vec2(min(aspect, 1.5), 1.0));
   c *= uExposure * (1.0 - 0.62 * smoothstep(0.10, 0.92, v));
@@ -147,6 +153,8 @@ export class Engine {
   fade = 0;
   fadeColor = new Vector3(0, 0, 0);
   bloom = 0.9;
+  /** How far from the sun, in heights of the picture, something bright may still throw shafts. */
+  shaft = 9;
   contrast = 0.42;
   grain = 0.032;
   scale = 1;
@@ -155,7 +163,7 @@ export class Engine {
   private raysTarget: WebGLRenderTarget;
   private downPass = new Pass(down, { uMap: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } });
   private upPass = new Pass(up, { uMap: { value: null }, uAdd: { value: null }, uTexel: { value: new Vector2() }, uMixing: { value: 1 } });
-  private raysPass = new Pass(rays, { uMap: { value: null }, uSun: { value: new Vector2() }, uSeed: { value: 0 } });
+  private raysPass = new Pass(rays, { uMap: { value: null }, uSun: { value: new Vector2() }, uSeed: { value: 0 }, uReach: { value: 9 }, uAspect: { value: 1 } });
   private outPass: Pass;
   private frames: number[] = [];
   private settled = 0;
@@ -291,6 +299,8 @@ export class Engine {
           u.uMap.value = this.levels[0].a.texture;
           u.uSun.value.copy(p);
           u.uSeed.value = shared.uTime.value % 7;
+          u.uReach.value = this.shaft;
+          u.uAspect.value = this.camera.aspect;
           this.raysPass.render(gl, this.raysTarget);
         }
       }

@@ -3,49 +3,59 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { Ground } from '../src/mimei/core/ground';
+import { Player } from '../src/mimei/core/player';
 import { LOOPS } from '../src/mimei/core/sound';
 import { load } from '../src/mimei/core/state';
 import { text } from '../src/mimei/ui/text';
-import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, onAxis } from '../src/mimei/world/plan';
+import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
 
 const world = buildWorld();
 
-test('museum: every work can be reached on foot, and every place can be left', () => {
+test('museum: every work can be reached on foot, and every place can be left, also by who jumps', () => {
   const ground = new Ground(world.kit.floors, world.kit.colliders);
   const S = 0.3;
-  const key = (i: number, j: number, y: number) => `${i},${j},${Math.round(y * 5)}`;
   type Cell = { i: number; j: number; y: number };
-  const from = { i: 0, j: Math.round(100 / S), y: ground.height(0, 100, 1, 3, 3)!.y };
-  const seen = new Map<string, Cell>([[key(from.i, from.j, from.y), from]]);
+  const key = (c: Cell) => `${c.i},${c.j},${Math.round(c.y * 5)}`;
+  const free = (c: Cell, y = c.y) => {
+    const [rx, rz] = ground.resolve(c.i * S, c.j * S, y, Player.radius);
+    return Math.hypot(rx - c.i * S, rz - c.j * S) <= 0.06;
+  };
+  const from: Cell = { i: 0, j: Math.round(100 / S), y: ground.height(0, 100, 1, 3, 3)!.y };
+  const seen = new Map([[key(from), from]]);
   const back = new Map<string, string[]>();
-  const queue: Cell[] = [from];
-  while (queue.length) {
-    const c = queue.pop()!;
-    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const [i, j] = [c.i + a, c.j + b];
-      const [x, z] = [i * S, j * S];
-      const floor = ground.height(x, z, c.y);
-      if (!floor) continue;
-      const [rx, rz] = ground.resolve(x, z, c.y, 0.34);
-      if (Math.hypot(rx - x, rz - z) > 0.06) continue;
-      const k = key(i, j, floor.y);
-      back.set(k, [...(back.get(k) ?? []), key(c.i, c.j, c.y)]);
-      if (seen.has(k)) continue;
-      const cell = { i, j, y: floor.y };
-      seen.set(k, cell);
-      queue.push(cell);
+  /** A step or a leap from a to b; true if nobody had been there. */
+  const go = (a: Cell, b: Cell) => {
+    const k = key(b);
+    back.set(k, [...(back.get(k) ?? []), key(a)]);
+    if (seen.has(k)) return false;
+    seen.set(k, b);
+    return true;
+  };
+  const walk = (queue: Cell[]) => {
+    while (queue.length) {
+      const c = queue.pop()!;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const floor = ground.height((c.i + a) * S, (c.j + b) * S, c.y);
+        if (!floor) continue;
+        const n = { i: c.i + a, j: c.j + b, y: floor.y };
+        if (free(n, c.y) && go(c, n)) queue.push(n);
+      }
     }
-  }
-  const home = new Set([key(from.i, from.j, from.y)]);
-  const walk = [...home];
-  while (walk.length) {
-    for (const k of back.get(walk.pop()!) ?? []) {
-      if (home.has(k)) continue;
-      home.add(k);
-      walk.push(k);
+  };
+  const check = () => {
+    const home = new Set([key(from)]);
+    const queue = [...home];
+    while (queue.length) {
+      for (const k of back.get(queue.pop()!) ?? []) {
+        if (home.has(k)) continue;
+        home.add(k);
+        queue.push(k);
+      }
     }
-  }
-  assert.equal(home.size, seen.size, 'somewhere a visitor gets stuck');
+    assert.equal(home.size, seen.size, 'somewhere a visitor gets stuck');
+  };
+  walk([from]);
+  check();
   const cells = [...seen.values()];
   const near = (x: number, z: number, d: number) => cells.some((c) => Math.hypot(c.i * S - x, c.j * S - z) < d);
   const places: Record<string, readonly number[]> = {
@@ -61,6 +71,83 @@ test('museum: every work can be reached on foot, and every place can be left', (
   for (const [name, [x, z]] of Object.entries(places)) assert.ok(near(x, z, 0.8), `${name} is out of reach`);
   assert.ok(near(ISLET.x, ISLET.z, 3), 'islet is out of reach');
   for (const g of gates()) assert.ok(near(g.x, g.z, 0.4), `gate ${g.ring}-${g.index} is blocked`);
+
+  // Now with leaps from the edges: whoever falls short comes back, whoever lands must find a way home.
+  const me = new Player(ground);
+  const stands = (p: { x: number; y: number; z: number }) => ground.height(p.x, p.z, p.y) !== null;
+  const leap = (c: Cell, a: number): Cell | null => {
+    const [wx, wz] = [Math.sin(a), Math.cos(a)];
+    me.place(c.i * S, c.j * S, a, c.y);
+    const firm = stands(me);
+    [me.vx, me.vz] = [wx * 9, wz * 9];
+    me.jump();
+    for (let t = 0; t < 2.4; t += 1 / 40) {
+      me.update(1 / 40, wx, wz, true);
+      // A page may be closed at any moment, and the next visit begins there.
+      if (firm && (me.sunk || Math.round(t * 40) === 24)) assert.ok(stands(me.footing), 'a visit could go on over open water');
+      if (me.sunk) return null;
+      if (t > 0.1 && !me.air) return { i: Math.round(me.x / S), j: Math.round(me.z / S), y: me.y };
+    }
+    return null;
+  };
+  const edge = (c: Cell) => [0, 1, 2, 3].some((q) => !ground.height(c.i * S + Math.round(Math.sin(q * 1.571)) * 0.7, c.j * S + Math.round(Math.cos(q * 1.571)) * 0.7, c.y));
+  let front = cells.filter((c) => c.i % 4 === 0 && c.j % 4 === 0);
+  while (front.length) {
+    const before = seen.size;
+    const landed: Cell[] = [];
+    for (const c of front) {
+      if (!edge(c)) continue;
+      for (let d = 0; d < 8; d++) {
+        const n = leap(c, (d / 8) * Math.PI * 2);
+        if (n && free(n) && go(c, n)) landed.push(n);
+      }
+    }
+    walk([...landed]);
+    front = [...seen.values()].slice(before);
+  }
+  check();
+});
+
+test('museum: nothing narrow holds up who walks straight on, and nobody walks round it for ever', () => {
+  const ground = new Ground(world.kit.floors, world.kit.colliders);
+  const me = new Player(ground);
+  const dt = 1 / 40;
+  for (let k = 0; k < 7; k++) {
+    const a = axisAngle(k);
+    const along = () => me.x * Math.sin(a) + me.z * Math.cos(a);
+    const beside = () => me.x * Math.cos(a) - me.z * Math.sin(a);
+    for (const [from, to] of k ? [[34.5, 50], [50, 34.5]] : [[34, 96], [96, 34]]) {
+      const way = Math.sign(to - from);
+      for (let x = -1.2; x < 1.3; x += 0.2) {
+        for (const lean of [-0.4, 0, 0.4]) {
+          const [px, pz] = onAxis(k, x, from);
+          if (!ground.height(px, pz, 1, 1, 1)) continue;
+          me.place(px, pz, a, 1);
+          let t = 0;
+          for (; t < 40 && (to - along()) * way > 0; t += dt) {
+            // Slanting towards one side, and straight on along its edge.
+            const edge = Math.abs(beside()) > 1.05 && beside() * lean * way > 0;
+            const h = a + (way < 0 ? Math.PI : 0) + (edge ? 0 : lean);
+            me.update(dt, Math.sin(h), Math.cos(h), x > 0);
+          }
+          assert.ok(t < 40, `stuck on axis ${k} at ${beside().toFixed(1)}, ${along().toFixed(1)}`);
+        }
+      }
+    }
+  }
+  for (const c of world.kit.colliders) {
+    if (c.kind !== 'cyl' || c.r > 1) continue;
+    const y = ground.height(c.x, c.z, c.y0 + 0.3, 1, 1)?.y;
+    if (y === undefined) continue;
+    for (let i = 0; i < 8; i++) {
+      const [x, z] = [c.x + Math.sin(i * 0.8) * 3, c.z + Math.cos(i * 0.8) * 3];
+      if (!ground.height(x, z, y)) continue;
+      me.place(x, z, 0, y);
+      me.goal = { x: c.x, z: c.z, since: 0 };
+      for (let t = 0; t < 12 && me.goal; t += dt) me.update(dt, 0, 0, false);
+      assert.equal(me.goal, null, `walks for ever round ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
+    }
+  }
 });
 
 test('museum: the light fits its atlas', () => {

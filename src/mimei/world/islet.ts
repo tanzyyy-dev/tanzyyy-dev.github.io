@@ -1,38 +1,15 @@
-import { BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, GLSL3 } from 'three';
-import { clamp } from '../core/director';
-import { GLSL, shared, uniforms } from '../core/shared';
+import { Group, Mesh, Vector3, type BufferGeometry, type ShaderMaterial } from 'three';
+import { GLOW, Glow } from '../beast/glow';
+import type { Hunt } from '../beast/hunt';
+import { clamp, ease, mix } from '../core/director';
+import { shared } from '../core/shared';
 import type { Stage } from '../stage';
+import { block, carve, egg, geometry, limb, open, smin, type P } from './carve';
 import { looseStone } from './loose';
-import { ISLET, START } from './plan';
+import { ISLET } from './plan';
+import { Quads, carved, paint, sheet } from './script';
 
-type P = [number, number, number];
-const { min, max, hypot, abs } = Math;
-
-/* ------------------------------------------------ a dog carved from distances */
-
-const smin = (a: number, b: number, k: number) => {
-  const h = max(k - abs(a - b), 0) / k;
-  return min(a, b) - h * h * k * 0.25;
-};
-/** Approximate distance to an ellipsoid turned by `tilt` about the x axis and `roll` about z. */
-function egg(p: P, c: P, r: P, tilt = 0, roll = 0) {
-  let [x, y, z] = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
-  if (roll) [x, y] = [x * Math.cos(roll) + y * Math.sin(roll), -x * Math.sin(roll) + y * Math.cos(roll)];
-  if (tilt) [y, z] = [y * Math.cos(tilt) + z * Math.sin(tilt), -y * Math.sin(tilt) + z * Math.cos(tilt)];
-  const k = hypot(x / r[0], y / r[1], z / r[2]);
-  const g = hypot(x / r[0] ** 2, y / r[1] ** 2, z / r[2] ** 2);
-  return g < 1e-6 ? -min(...r) : (k * (k - 1)) / g;
-}
-function limb(p: P, a: P, b: P, r: number) {
-  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const [vx, vy, vz] = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
-  const t = clamp((ux * vx + uy * vy + uz * vz) / (ux * ux + uy * uy + uz * uz));
-  return hypot(vx - ux * t, vy - uy * t, vz - uz * t) - r;
-}
-function block(p: P, c: P, h: P, r: number) {
-  const q = [abs(p[0] - c[0]) - h[0] + r, abs(p[1] - c[1]) - h[1] + r, abs(p[2] - c[2]) - h[2] + r];
-  return hypot(max(q[0], 0), max(q[1], 0), max(q[2], 0)) + min(max(q[0], q[1], q[2]), 0) - r;
-}
+const { max, hypot, abs } = Math;
 
 /** A miniature schnauzer asleep with its chin on its paws; +z is forwards. */
 function dog(x: number, y: number, z: number) {
@@ -71,189 +48,138 @@ function dog(x: number, y: number, z: number) {
   return smin(body, head, 0.03);
 }
 
-/** Naive surface nets: one vertex per crossed cell, one quad per crossed edge. */
-function carve(f: (x: number, y: number, z: number) => number, from: P, to: P, h: number) {
-  const n = from.map((a, i) => Math.ceil((to[i] - a) / h) + 1);
-  const [nx, ny, nz] = n;
-  const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
-  const v = new Float32Array(nx * ny * nz);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[at(i, j, k)] = f(from[0] + i * h, from[1] + j * h, from[2] + k * h);
-  const cell = new Int32Array(nx * ny * nz).fill(-1);
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    let [x, y, z, m] = [0, 0, 0, 0];
-    for (let e = 0; e < 12; e++) {
-      const axis = e >> 2;
-      const [b, c] = [e & 1, (e >> 1) & 1];
-      const o = axis === 0 ? [0, b, c] : axis === 1 ? [b, 0, c] : [b, c, 0];
-      const p = [...o];
-      p[axis] = 1;
-      const va = v[at(i + o[0], j + o[1], k + o[2])];
-      const vb = v[at(i + p[0], j + p[1], k + p[2])];
-      if (va < 0 === vb < 0) continue;
-      const t = va / (va - vb);
-      x += o[0] + (p[0] - o[0]) * t;
-      y += o[1] + (p[1] - o[1]) * t;
-      z += o[2] + (p[2] - o[2]) * t;
-      m++;
-    }
-    if (!m) continue;
-    cell[at(i, j, k)] = pos.length / 3;
-    pos.push(from[0] + (i + x / m) * h, from[1] + (j + y / m) * h, from[2] + (k + z / m) * h);
-  }
-  const quad = (a: number, b: number, c: number, d: number, flip: boolean) => {
-    if (min(a, b, c, d) < 0) return;
-    if (flip) idx.push(a, c, b, a, d, c);
-    else idx.push(a, b, c, a, c, d);
-  };
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-    const inside = v[at(i, j, k)] < 0;
-    if (inside !== v[at(i + 1, j, k)] < 0) quad(cell[at(i, j - 1, k - 1)], cell[at(i, j, k - 1)], cell[at(i, j, k)], cell[at(i, j - 1, k)], !inside);
-    if (inside !== v[at(i, j + 1, k)] < 0) quad(cell[at(i - 1, j, k - 1)], cell[at(i - 1, j, k)], cell[at(i, j, k)], cell[at(i, j, k - 1)], !inside);
-    if (inside !== v[at(i, j, k + 1)] < 0) quad(cell[at(i - 1, j - 1, k)], cell[at(i, j - 1, k)], cell[at(i, j, k)], cell[at(i - 1, j, k)], !inside);
-  }
-  return { pos, idx };
-}
-
 function statue() {
   const { pos, idx } = carve(dog, [-0.36, -0.03, -0.66], [0.36, 0.53, 0.86], 0.0155);
-  const count = pos.length / 3;
-  const nrm = new Float32Array(count * 3);
-  const uv = new Float32Array(count * 2);
-  const shade = new Float32Array(count * 2);
-  const e = 0.006;
-  for (let i = 0; i < count; i++) {
-    const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
-    let n = [dog(x + e, y, z) - dog(x - e, y, z), dog(x, y + e, z) - dog(x, y - e, z), dog(x, y, z + e) - dog(x, y, z - e)];
-    const l = hypot(...n) || 1;
-    n = n.map((q) => q / l);
-    nrm.set(n, i * 3);
-    uv.set([(x * 0.8 + z) * 2.2, (y + x * 0.6) * 2.2], i * 2);
+  return geometry(pos, idx, {
+    uv: { size: 2, of: (x, y, z) => [(x * 0.8 + z) * 2.2, (y + x * 0.6) * 2.2] },
     // Open space in front of the surface and height above the plinth.
-    let open = 0;
-    for (const d of [0.03, 0.08, 0.16]) open += clamp(dog(x + n[0] * d, y + n[1] * d, z + n[2] * d) / d) / 3;
-    shade.set([clamp(0.18 + 0.82 * open) * clamp(0.45 + y * 3.2), 9], i * 2);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new BufferAttribute(uv, 2));
-  g.setAttribute('aShade', new BufferAttribute(shade, 2));
-  g.setIndex(idx);
-  return g;
+    aShade: { size: 2, of: (x, y, z, n) => [clamp(0.18 + 0.82 * open(dog, x, y, z, n, [0.03, 0.08, 0.16])) * clamp(0.45 + y * 3.2), 9] },
+  }, dog, 0.006);
 }
 
-/* ------------------------------------------------------------- wet paw prints */
-
-function pawPrints(stage: Stage) {
-  // From the plinth over the stepping stones to the causeway and the shore.
-  const way: [number, number][] = [[ISLET.x + 0.7, ISLET.z - 0.4], [ISLET.x + ISLET.r - 0.2, ISLET.z - 0.5]];
-  for (let i = 14; i >= 0; i--) {
-    const t = (i + 0.6) / 15;
-    way.push([-2 + (ISLET.x + ISLET.r + 1.6) * t, 59.6 + (ISLET.z - 59.6) * t + Math.sin(i * 1.3) * 0.22]);
-  }
-  way.push([-0.5, 60.4], [0.35, 66], [0.1, 72], [-0.4, 84], [0.5, 96], [0.2, START[1] - 1], [0.9, START[1] + 3.6]);
-  const data: number[] = [];
-  let along = 0;
-  let foot = 0;
-  for (let i = 1; i < way.length; i++) {
-    const [ax, az] = way[i - 1];
-    const [bx, bz] = way[i];
-    const l = hypot(bx - ax, bz - az);
-    const [ux, uz] = [(bx - ax) / l, (bz - az) / l];
-    for (; along < l; along += 0.17) {
-      const side = foot % 2 ? 1 : -1;
-      const back = foot % 4 > 1 ? 0.045 : 0;
-      const [x, z] = [ax + ux * along + uz * side * (0.075 + back * 0.3), az + uz * along - ux * side * (0.075 + back * 0.3)];
-      const f = stage.ground.height(x, z, 0.6, 0.6, 0.6);
-      if (f) data.push(x, f.y + 0.012, z, Math.atan2(ux, uz));
-      foot++;
-    }
-    along -= l;
-  }
-  const g = new InstancedBufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
-  g.setIndex([0, 2, 1, 0, 3, 2]);
-  g.setAttribute('aPrint', new InstancedBufferAttribute(new Float32Array(data), 4));
-  g.instanceCount = data.length / 4;
-  const mesh = new Mesh(g, new ShaderMaterial({
-    glslVersion: GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: uniforms({}),
-    vertexShader: /* glsl */ `
-      in vec4 aPrint; out vec2 vQ; out vec3 vWorld;
-      void main() {
-        float c = cos(aPrint.w), s = sin(aPrint.w);
-        vec2 p = position.xz * 0.036;
-        vWorld = aPrint.xyz + vec3(p.x * c + p.y * s, 0.0, -p.x * s + p.y * c);
-        vQ = position.xz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      ${GLSL}
-      in vec2 vQ; in vec3 vWorld; out vec4 outColor;
-      void main() {
-        float d = length((vQ - vec2(0.0, -0.28)) / vec2(0.52, 0.42)) - 1.0;
-        vec2 q = vec2(abs(vQ.x), vQ.y);
-        d = min(d, length((q - vec2(0.22, 0.60)) / vec2(0.17, 0.25)) - 1.0);
-        d = min(d, length((q - vec2(0.60, 0.26)) / vec2(0.16, 0.24)) - 1.0);
-        float wet = smoothstep(0.12, -0.12, d) * smoothstep(0.0, 1.0, uDawn) * (0.45 + 0.4 * texture(uNoise, vWorld.xz * 0.8).b);
-        outColor = vec4(develop(atmosphere(vec3(0.0, 0.6, -0.8)) * 0.05, vWorld), wet * (1.0 - fogAmount(vWorld, cameraPosition)));
-      }`,
-  }));
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 4;
+/** The word cut into the plinth, on the side where the stepping stones arrive. */
+function inscription(word: string) {
+  const { c, t } = sheet(256, 128);
+  const one = [...word].length === 1;
+  paint(c, 0, 0, 256, 128, { lines: [word], vertical: false, size: one ? 0.8 : 0.36 });
+  t.needsUpdate = true;
+  const q = new Quads();
+  const high = 0.19;
+  q.add([ISLET.x + 0.529, ISLET.y + 0.25, ISLET.z + 0.9], [0, 0, -high * 2], [0, high, 0], [0, 0, 1, 1], 0);
+  const mesh = new Mesh(q.geometry(), carved(t, 1));
+  mesh.renderOrder = 5;
   return mesh;
 }
 
-/** The dog on the plinth out in the water. Nothing points to it. */
+/**
+ * The dog on the plinth out in the water. Nothing points to it, and at night it
+ * sleeps. When the morning has come its eyes are open.
+ */
 export class Islet {
   group = new Group();
   private stone = looseStone({ tone: 0.98 });
-  private statue: Mesh | null = null;
-  private prints: Mesh | null = null;
+  private statue: Mesh<BufferGeometry, ShaderMaterial> | null = null;
+  private sign: Mesh<BufferGeometry, ShaderMaterial> | null = null;
+  private eyes = new Glow(4);
   private stay = 0;
   private told = false;
+  /** How far the eyes are open, and how hard they stare. */
+  private open = 0;
+  private growl = 6;
+  private hunt: Hunt | null = null;
+  private asked = false;
+  private offered = false;
+  /** Set while the encounter shows or hides the statue itself. */
+  stare = 1;
+  crack = 0;
+  away = false;
 
   constructor(private s: Stage) {
     s.onFrame.push((dt) => this.update(dt));
+    this.group.add(this.eyes.points);
+    s.engine.notMirrored.push(this.eyes.points);
+  }
+
+  /** Middle of the statue's head. */
+  get head() {
+    return new Vector3(ISLET.x - 0.06, ISLET.y + 0.8, ISLET.z + 0.33);
   }
 
   private update(dt: number) {
     const { s } = this;
-    const away = hypot(s.player.x - ISLET.x, s.player.z - ISLET.z);
-    const gone = s.save.done;
-    if (!this.statue && away < 62 && !gone) {
+    const { player } = s;
+    const near = s.arena ? 99 : hypot(player.x - ISLET.x, player.z - ISLET.z);
+    const morning = s.save.done && s.walking && !s.director.playing;
+    if (!this.statue && (near < 62 || morning)) {
       this.statue = new Mesh(statue(), this.stone.material);
       this.statue.position.set(ISLET.x, ISLET.y + 0.5, ISLET.z + 0.86);
       this.statue.rotation.y = Math.PI - 0.16;
-      this.statue.scale.setScalar(0.9);
       this.group.add(this.statue);
+      this.sign = inscription(s.text.hunt.sign);
+      this.group.add(this.sign);
     }
-    if (gone && !this.prints) {
-      this.prints = pawPrints(s);
-      this.group.add(this.prints);
-      s.engine.notMirrored.push(this.prints);
-    }
-    if (this.statue) {
-      this.statue.visible = !gone && away < 160;
-      // Stay long enough and the stone turns out to be breathing.
-      const near = away < 3.4 && s.walking && s.player.speed < 0.4;
-      this.stay = near ? this.stay + dt : Math.max(0, this.stay - dt * 2);
-      const deep = clamp((this.stay - 5) / 5);
-      const b = Math.sin(s.time * 1.25) * deep;
-      this.statue.scale.set(0.9 * (1 + 0.008 * b), 0.9 * (1 + 0.022 * b), 0.9);
-      this.stone.uniforms.uState.value.set(0, 0, 0, 0);
-      if (this.stay > 8 && !this.told) {
-        this.told = true;
-        s.ui.say(s.text.dog, 4.5);
-        s.sound.play('sigh', { gain: 0.5, at: this.statue.position, reach: 5, echo: 0.3 });
-      }
-      if (away < 12) s.sound.preload('sigh');
-    }
-    if (gone && away < 3.4 && s.walking && !this.told && shared.uDawn.value > 0.9) {
+    if (!this.statue || !this.sign) return;
+    // Whoever has been let out does not lie here any more.
+    const here = !this.away && !(s.save.pup && !s.arena);
+    this.statue.visible = here && near < 160;
+    // It wakes a moment after the visitor has the morning to themselves, and that can be heard from afar.
+    if (morning && !this.open && !s.save.pup) void s.sound.cue('growl1', { gain: 0.6, rate: 0.8, at: this.head, reach: 45, echo: 0.9, when: s.sound.now + 2.2 });
+    if (morning || this.open) this.open = Math.min(1, this.open + dt / 5);
+
+    // Stay long enough and the stone turns out to be breathing.
+    const still = near < 3.4 && s.walking && player.speed < 0.4;
+    this.stay = still ? this.stay + dt : Math.max(0, this.stay - dt * 2);
+    const deep = Math.max(clamp((this.stay - 5) / 5), 1.5 * this.open);
+    const b = Math.sin(s.time * 1.25) * deep;
+    this.statue.scale.set(0.9 * (1 + 0.008 * b), 0.9 * (1 + 0.022 * b), 0.9);
+    this.stone.uniforms.uState.value.set(0, 0, 0, 0);
+    if (near < 12 && !s.save.done) s.sound.preload('sigh');
+    if (this.stay > 8 && !this.told && !s.save.done) {
       this.told = true;
-      s.ui.say(s.text.dogGone, 5);
+      s.ui.say(s.text.dog, 4.5);
+      s.sound.play('sigh', { gain: 0.5, at: this.statue.position, reach: 5, echo: 0.3 });
     }
-    if (away > 20) this.told = false;
+    if (near > 20) this.told = false;
+
+    this.eyes.begin();
+    if (here && this.open > 0.1) {
+      // Two embers, still to be seen from the middle of the museum; they flare up when they open.
+      const far = s.rig.eye.distanceTo(this.statue.position);
+      this.statue.updateMatrixWorld();
+      const k = ease(clamp((this.open - 0.1) / 0.5)) * this.stare * (0.9 + 0.1 * Math.sin(s.time * 2.3));
+      const wide = (0.15 + 0.0085 * far) * (1 + 0.6 * Math.sin(Math.PI * this.open));
+      for (const [i, x] of [0.061, -0.061].entries()) this.eyes.add(at.set(x, 0.318, 0.607).applyMatrix4(this.statue.matrixWorld), wide, k * mix(1.1, 2.2, clamp(far / 50)), GLOW.eye, i);
+    }
+    this.eyes.end();
+    const { uGlow } = this.sign.material.uniforms;
+    uGlow.value[0] = Math.max(this.crack, here ? this.open * (0.45 + 0.35 * Math.sin(s.time * 1.25)) : 0);
+
+    if (s.save.done && !s.arena) this.watch(dt, near);
+  }
+
+  /** Morning on the islet. */
+  private watch(dt: number, near: number) {
+    const { s } = this;
+    const { hunt: words } = s.text;
+    if (near < 60 && !s.save.pup && s.walking) s.sound.preload('growl1', 'growl2');
+    // Whoever has a dog is met by it wherever they are.
+    if ((near < 34 || s.save.pup) && !this.asked && s.walking && shared.uDawn.value > 0.9) {
+      this.asked = true;
+      import('../beast/hunt').then((m) => {
+        this.hunt = new m.Hunt(s, this);
+      }, () => setTimeout(() => (this.asked = false), 6000));
+    }
+    this.growl -= dt;
+    if (this.growl < 0 && !s.save.pup && !s.director.playing) {
+      this.growl = 11 + Math.random() * 9;
+      s.sound.play(`growl${1 + Math.floor(Math.random() * 2)}`, { gain: 0.34, rate: 1.5, at: this.head, reach: 9, echo: 0.6 });
+    }
+    if (near < 14) void this.hunt?.prepare();
+    const offer = near < 3.6 && s.walking && !s.director.playing && !!this.hunt;
+    if (offer === this.offered) return;
+    this.offered = offer;
+    s.ui.ask(offer ? [[s.save.pup ? words.again : words.open, () => void this.hunt?.start()]] : null);
+    if (offer && !s.save.pup) s.ui.say(words.eyes, 5);
   }
 }
+const at = new Vector3();

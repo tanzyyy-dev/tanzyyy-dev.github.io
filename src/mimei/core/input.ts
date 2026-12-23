@@ -1,7 +1,8 @@
 /**
- * Keyboard, mouse and touch, reduced to: walk, look, zoom, tap, and a press
- * that a work may claim. On touch screens the lower left corner is a floating
- * walking stick; every other finger looks around or handles the work.
+ * Keyboard, mouse and touch, reduced to: walk, run, jump, look, zoom, tap, and a
+ * press that a work may claim. On touch screens the lower left corner is a
+ * floating walking stick, which runs when it is pulled beyond its ring; every
+ * other finger looks around or handles the work.
  */
 export interface Press {
   x: number;
@@ -15,6 +16,11 @@ const MOVE_KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
+/** The keyboard's way of touching a work. */
+const HAND = new Set(['KeyE', 'Enter']);
+/** Pixels to a full walk, and to where running begins and ends. */
+const REACH = 52;
+const FAR = [84, 70];
 
 export class Input {
   /** Strafe and forward, each -1..1. */
@@ -27,22 +33,32 @@ export class Input {
   pointer = { x: 0, y: 0, active: false };
   held: Press | null = null;
   touch = false;
-  /** Space or Enter is held: the keyboard's way of touching a work. */
+  /** E or Enter is held: the keyboard's way of touching a work. */
   action = false;
+  /** Whatever asked for the jump is still held. */
+  rising = false;
   enabled = false;
   /** While a scene plays, every touch is a tap: nobody walks. */
   watching = false;
   lastInput = 0;
-  stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null;
+  stick: { id: number; x0: number; y0: number; x: number; y: number; far: boolean } | null = null;
   /**
    * Ask whether a press at (x, y) belongs to the work in front of the visitor.
    * `corner` says that the finger would otherwise start the walking stick.
    */
   claims: (x: number, y: number, corner: boolean) => boolean = () => false;
-  onTap: (x: number, y: number) => void = () => {};
+  /** A short touch; `twice` when it follows another one at the same place. */
+  onTap: (x: number, y: number, twice: boolean) => void = () => {};
+  onJump: () => void = () => {};
+  /** While set, every press outside the walking corner goes here at once. */
+  strike: ((x: number, y: number) => void) | null = null;
   onKey: (code: string) => void = () => {};
   onStick: (s: Input['stick']) => void = () => {};
+  /** A finger instead of a mouse. */
+  onTouch: () => void = () => {};
   private keys = new Set<string>();
+  private shift = false;
+  private lastTap = { x: 0, y: 0, t: -1e9 };
   private fingers = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; work: boolean; moved: boolean }>();
 
   constructor(private el: HTMLElement) {
@@ -54,17 +70,23 @@ export class Input {
         e.preventDefault();
         this.keys.add(e.code);
       }
-      if (e.key === 'Shift') this.run = true;
-      if (e.code === 'Space' || e.code === 'Enter') {
+      if (e.key === 'Shift') this.shift = true;
+      if (HAND.has(e.code)) {
         e.preventDefault();
-        this.action = true;
+        // A key that stays down does not touch anew what has come up in the meantime.
+        if (!e.repeat) this.action = true;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) this.leap();
       }
       if (!e.repeat) this.onKey(e.code);
     });
     addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
-      if (e.code === 'Space' || e.code === 'Enter') this.action = false;
-      if (e.key === 'Shift') this.run = false;
+      if (HAND.has(e.code)) this.action = false;
+      if (e.code === 'Space') this.rising = false;
+      if (e.key === 'Shift') this.shift = false;
     });
     addEventListener('blur', () => this.release());
     document.addEventListener('visibilitychange', () => this.release());
@@ -83,11 +105,24 @@ export class Input {
     el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   }
 
+  /** Jump, from the keyboard or from the button; `rising` stays on until it is let go. */
+  leap() {
+    if (!this.enabled) return;
+    this.lastInput = performance.now();
+    this.rising = true;
+    this.onJump();
+  }
+
+  /** A finger or the mouse button is down, other than for walking. */
+  get pressing() {
+    return this.fingers.size > 0;
+  }
+
   release() {
     this.keys.clear();
     this.fingers.clear();
-    this.run = false;
-    this.action = false;
+    this.run = this.shift = false;
+    this.action = this.rising = false;
     this.held = null;
     this.stick = null;
     this.onStick(null);
@@ -102,31 +137,33 @@ export class Input {
     if (!this.enabled) return;
     this.lastInput = performance.now();
     this.touch = e.pointerType !== 'mouse';
+    if (this.touch) this.onTouch();
     const [x, y] = this.ndc(e.clientX, e.clientY);
     const corner = this.touch && !this.stick && !this.watching && x < -0.1 && y < -0.12;
     // The lowest quarter always walks, whatever is drawn there.
     const free = !(corner && y < -0.5) && ![...this.fingers.values()].some((f) => f.work);
     const work = e.button === 0 && free && this.claims(x, y, corner);
     if (corner && !work) {
-      this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
+      this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0, far: false };
       this.onStick(this.stick);
       return;
     }
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), work, moved: false });
     this.pointer = { x, y, active: true };
     if (work) this.held = { x, y, dx: 0, dy: 0 };
+    if (e.button === 0 && !this.watching) this.strike?.(x, y);
   }
 
   private moved(e: PointerEvent) {
     if (!this.enabled) return;
     if (this.stick?.id === e.pointerId) {
-      const reach = 52;
       const dx = e.clientX - this.stick.x0;
       const dy = e.clientY - this.stick.y0;
       const l = Math.hypot(dx, dy);
-      const k = Math.min(1, l / reach) / (l || 1);
+      const k = Math.min(1, l / REACH) / (l || 1);
       this.stick.x = dx * k;
       this.stick.y = -dy * k;
+      this.stick.far = l > FAR[this.stick.far ? 1 : 0];
       this.lastInput = performance.now();
       this.onStick(this.stick);
       return;
@@ -171,7 +208,11 @@ export class Input {
     if (f.work) this.held = null;
     else if (!cancelled && this.enabled && !f.moved && performance.now() - f.t < 380) {
       const [x, y] = this.ndc(e.clientX, e.clientY);
-      this.onTap(x, y);
+      const l = this.lastTap;
+      const now = performance.now();
+      const twice = now - l.t < 420 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 44;
+      this.lastTap = { x: e.clientX, y: e.clientY, t: twice ? -1e9 : now };
+      this.onTap(x, y, twice);
     }
   }
 
@@ -194,6 +235,7 @@ export class Input {
     }
     this.move.x = x;
     this.move.y = y;
+    this.run = this.shift || !!this.stick?.far;
     if (x || y) this.lastInput = performance.now();
   }
 

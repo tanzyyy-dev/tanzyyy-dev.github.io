@@ -321,6 +321,15 @@ export class Nagare extends Work {
     this.group.add(this.floats);
     s.engine.notMirrored.push(this.floats);
     s.onStep.push((x, z, inWater) => inWater && this.step(x, z));
+    // Jumping in wakes far more of them than walking does.
+    s.onLand.push((impact, inWater) => {
+      const [x, z] = this.local(s.player.x, s.player.z);
+      if (!inWater || Math.hypot(x, z) > NAGARE.r) return;
+      this.drop(x, z, 0.75, Math.min(0.42, impact * 0.075));
+      this.drop(x, z, 0.34, 0.2);
+      s.spray.burst({ x: s.player.x, y: NAGARE.water, z: s.player.z }, { count: 130, out: 1.2, up: 1.6 + impact * 0.45, wide: 0.35, size: 0.018, life: 1.1 });
+      this.energy += 1.1;
+    });
   }
 
   /** World xz to the frame of the pool. */

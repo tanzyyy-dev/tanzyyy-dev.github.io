@@ -246,6 +246,11 @@ export class Ato extends Work {
     return !this.closing && this.height(x, y, false) !== null;
   }
 
+  outward(x: number, z: number): [number, number] {
+    const r = Math.hypot(x, z) || 1;
+    return [x / r, z / r];
+  }
+
   update(dt: number, here: boolean) {
     const { s } = this;
     const { player, input } = s;
@@ -428,6 +433,7 @@ export class Ato extends Work {
     const url = await drawSeal({
       lang: this.lang, title: s.text.title, poem, points: s.trace.points, date: new Date(),
       record: s.text.record(s.save.steps, Math.round(s.walked), Math.max(1, Math.round(s.save.seconds / 60))),
+      paw: !!s.save.pup,
     });
     if (url) s.ui.showSeal(url, 'mimei.png');
   }

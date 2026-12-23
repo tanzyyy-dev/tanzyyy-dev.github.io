@@ -19,7 +19,13 @@ interface Loop {
 export class Score {
   private loops = new Map<string, Loop>();
   private from = 0;
-  private mode: 'night' | 'finale' | 'day' = 'night';
+  private mode: 'night' | 'finale' | 'day' | 'hunt' = 'night';
+  /** The fight: 0 is silence, 1 the drums, 2 the dance they turn into. */
+  private heat = 0;
+  private dance: Playing | null = null;
+  private small: Playing | null = null;
+  /** The music of the day keeps quiet until then. */
+  private hold = 0;
   private last: Playing | null = null;
   private lastFrom = 0;
   private wait = 0;
@@ -54,11 +60,12 @@ export class Score {
     const many = given.reduce((a, b) => a + b, 0);
     PARTS.forEach((name, i) => this.keep(name, night ? given[i + 1] * (0.86 - 0.05 * many) : 0, night ? 6 : 3));
     if (night && many > 5.5) this.sound.preload('finale', 'morning');
-    this.keep('air', this.mode === 'finale' ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
+    const hunt = this.mode === 'hunt';
+    this.keep('air', this.mode === 'finale' || hunt ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
     this.keep('sea', given[4] * (this.mode === 'finale' ? 0.06 : 0.17), 5, 'sfx');
     const day = this.mode === 'day';
-    this.keep('dawn', day && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, 9);
-    this.keep('birds', day ? 0.2 : 0, 12, 'sfx');
+    this.keep('dawn', day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, hunt ? 0.6 : 9);
+    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : 12, 'sfx');
   }
 
   /** Begin the last piece. */
@@ -80,10 +87,38 @@ export class Score {
       this.sound.forget(...PARTS);
     }, 12000);
   }
-  /** Morning: let the piece end by itself, unless it was skipped. */
-  day() {
+  /** The morning has been eaten: silence first, then drums, and in the second half a dance. */
+  hunt(heat: number) {
+    this.mode = 'hunt';
+    this.wait = 0;
+    this.last?.stop(0.5);
+    this.small?.stop(0.5);
+    this.last = this.small = null;
+    this.hold = 0;
+    this.strike(heat);
+  }
+  private strike(heat: number) {
+    if (heat === this.heat) return;
+    this.heat = heat;
+    this.dance?.stop(heat ? 0.4 : 1.2);
+    this.dance = null;
+    if (!heat) return;
+    // Always from its first beat, which falls together with whatever happens on the water.
+    void this.sound.load(`battle${heat}`).then((b) => {
+      if (b && this.heat === heat && !this.dance) this.dance = this.sound.play(`battle${heat}`, { gain: 0.5, bus: 'music', echo: 0, loop: true, attack: 0.01 });
+    });
+  }
+  /** The little piece of the small dog, once. The day waits for its end. */
+  little() {
+    this.small = this.sound.play('small', { gain: 0.58, bus: 'music', echo: 0.15 });
+    this.hold = this.sound.now + 34;
+  }
+  /** Morning: let the piece end by itself, unless it was skipped. Its music may follow later than its birds. */
+  day(after?: number) {
     this.mode = 'day';
     this.wait = 0;
+    this.strike(0);
+    if (after !== undefined) this.hold = this.sound.now + after;
     if (this.last && this.sound.now - this.lastFrom < HUSH - 4) {
       this.last.stop(3);
       this.last = null;

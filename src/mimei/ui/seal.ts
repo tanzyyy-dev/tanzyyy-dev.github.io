@@ -15,6 +15,8 @@ export interface SealContent {
   points: number[];
   date: Date;
   record: string;
+  /** Somebody small has walked over the sheet before the ink was dry. */
+  paw?: boolean;
 }
 
 const layer = () => {
@@ -160,6 +162,29 @@ function column(g: CanvasRenderingContext2D, line: string, x: number, y: number,
   [...line].forEach((ch, i) => g.fillText(ch, x, y + (i + 0.5) * size * step));
 }
 
+/** One print of a small dog's paw. */
+function paw(g: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(size, size);
+  g.beginPath();
+  const blot = (cx: number, cy: number, rx: number, ry: number, tilt = 0) => {
+    g.moveTo(cx, cy);
+    g.ellipse(cx, cy, rx, ry, tilt, 0, 7);
+  };
+  // The pad: three lobes below, one above.
+  blot(0, 0.20, 0.36, 0.30);
+  blot(-0.27, 0.42, 0.22, 0.19, 0.5);
+  blot(0.27, 0.42, 0.22, 0.19, -0.5);
+  for (const side of [-1, 1]) {
+    blot(side * 0.24, -0.52, 0.16, 0.25, side * 0.10);
+    blot(side * 0.62, -0.16, 0.15, 0.23, side * 0.42);
+  }
+  g.fill();
+  g.restore();
+}
+
 /** Numerals the way they are written in columns: 二十二, 二〇二六. */
 const year = (n: number) => [...String(n)].map((d) => DIGITS[Number(d)]).join('');
 const small = (n: number) => `${n > 19 ? DIGITS[Math.floor(n / 10)] : ''}${n > 9 ? '十' : ''}${n % 10 ? DIGITS[n % 10] : ''}`;
@@ -215,6 +240,11 @@ export async function drawSeal(o: SealContent): Promise<string | null> {
   g.globalAlpha = 0.82;
   g.fillText(o.record, W / 2, H - 84);
   g.globalAlpha = 1;
+  if (o.paw) {
+    g.globalAlpha = 0.86;
+    paw(g, W - 176, H - 246, 72, 0.32);
+    g.globalAlpha = 1;
+  }
   wear(g, 9, 0.5);
 
   page.g.globalCompositeOperation = 'multiply';

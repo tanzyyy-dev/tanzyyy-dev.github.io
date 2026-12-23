@@ -9,12 +9,18 @@ export interface Step {
   pace: number;
 }
 
-/** The visitor's body: walks on floors, slides along walls and edges. */
+const DASH = 9.2;
+/** A jump rises 1.4 m and takes a little over a second: a cloak is not in a hurry to come down. */
+const GRAVITY = 8.6;
+const LEAP = 4.9;
+
+/** The visitor's body: walks on floors, slides along walls and edges, and leaves the ground only to jump. */
 export class Player {
   x = 0;
   y = 0;
   z = 0;
   vx = 0;
+  vy = 0;
   vz = 0;
   heading = Math.PI;
   turning = 0;
@@ -22,13 +28,30 @@ export class Player {
   /** Phase of the gait; one unit is one step. */
   stride = 0;
   wet = false;
+  air = false;
+  /** Knees, 1 at the moment of a hard landing. */
+  squash = 0;
+  /** Under water, and waiting to be brought back. */
+  sunk = false;
   /** Pace limit that places can impose; time itself is walked slowly. */
   limit = 9;
-  goal: { x: number; z: number; since: number } | null = null;
+  /** What is left of the pace in shallow water. */
+  wade = 0.62;
+  /** Where a click has sent the visitor; `near` is the least distance so far, `since` the time that has passed since then. */
+  goal: { x: number; z: number; since: number; near?: number; run?: boolean } | null = null;
+  /** The last place where one could stand with room on all sides. */
+  safe = { x: 0, y: 0, z: 0, heading: Math.PI };
   onStep: (s: Step) => void = () => {};
+  onJump: () => void = () => {};
+  onLand: (impact: number) => void = () => {};
+  onSink: () => void = () => {};
   distance = 0;
   steps = 0;
   private strolling = 0;
+  /** Height one jumped from: in the air the walls are as high as they are on foot. */
+  private base = 0;
+  private wish = 0;
+  private sure = 0;
   static readonly radius = 0.34;
 
   constructor(private ground: Ground) {}
@@ -37,23 +60,60 @@ export class Player {
     this.x = x;
     this.z = z;
     this.heading = heading;
-    this.vx = this.vz = this.speed = 0;
+    this.vx = this.vy = this.vz = this.speed = this.squash = 0;
+    this.air = this.sunk = false;
     this.goal = null;
     const f = this.ground.height(x, z, near, 3, 3);
-    this.y = f?.y ?? near;
+    this.y = this.base = f?.y ?? near;
     this.wet = f?.wet ?? false;
+    this.safe = { x, y: this.y, z, heading };
   }
 
-  /** (wx, wz) is the wanted direction in the world with length 0..1. */
-  update(dt: number, wx: number, wz: number, run: boolean) {
+  /** Where to look for the visitor next time: never in the air, and never under water. */
+  get footing(): { x: number; y: number; z: number; heading: number } {
+    return this.air || this.sunk ? this.safe : this;
+  }
+
+  /** Ask for a jump. It is remembered for a moment, so that one can ask shortly before landing. */
+  jump() {
+    this.wish = 0.14;
+  }
+  /** Something throws the visitor: metres per second, and how much of it upwards. */
+  throw(vx: number, vz: number, up: number) {
+    this.vx = vx;
+    this.vz = vz;
+    this.goal = null;
+    if (up > 0) {
+      this.vy = up;
+      if (!this.air) this.base = this.y;
+      this.air = true;
+    }
+  }
+
+  /** (wx, wz) is the wanted direction in the world with length 0..1; `held` keeps a jump rising. */
+  update(dt: number, wx: number, wz: number, run: boolean, held = true) {
+    if (this.sunk) {
+      this.vx *= Math.exp(-dt * 3);
+      this.vz *= Math.exp(-dt * 3);
+      this.vy += (-0.5 - this.vy) * (1 - Math.exp(-dt * 5));
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.z += this.vz * dt;
+      this.speed = 0;
+      return;
+    }
     let want = Math.min(1, Math.hypot(wx, wz));
     if (want > 0.05) this.goal = null;
     else if (this.goal) {
       const gx = this.goal.x - this.x;
       const gz = this.goal.z - this.z;
       const d = Math.hypot(gx, gz);
-      this.goal.since += dt;
-      if (d < 0.25 || (this.goal.since > 1.2 && this.speed < 0.25)) this.goal = null;
+      if (d < (this.goal.near ?? Infinity) - 0.04) {
+        this.goal.near = d;
+        this.goal.since = 0;
+      } else this.goal.since += dt;
+      run ||= !!this.goal.run && d > 2;
+      if (d < 0.25 || this.goal.since > 1.2) this.goal = null;
       else {
         want = Math.min(1, d / 0.9 + 0.2);
         wx = (gx / d) * want;
@@ -64,13 +124,23 @@ export class Player {
     // After a few seconds of steady walking the pace lengthens by itself.
     this.strolling = want > 0.7 ? this.strolling + dt : Math.max(0, this.strolling - dt * 4);
     const easy = Math.min(1, Math.max(0, (this.strolling - 1.6) / 2.4));
-    const top = Math.min(this.limit, run ? 6.4 : 3.2 + 2.1 * easy) * (this.wet ? 0.62 : 1);
+    const top = (run ? Math.min(DASH, this.limit * 1.9) : Math.min(this.limit, 3.2 + 2.1 * easy)) * (this.wet ? this.wade : 1);
     const l = Math.hypot(wx, wz) || 1;
     const tx = (wx / l) * want * top;
     const tz = (wz / l) * want * top;
-    const k = 1 - Math.exp(-dt * (want ? 7 : 9));
+    const k = 1 - Math.exp(-dt * (this.air ? (want ? 2.6 : 0.35) : want ? 7 : 9));
     this.vx += (tx - this.vx) * k;
     this.vz += (tz - this.vz) * k;
+
+    this.wish -= dt;
+    if (this.wish > 0 && !this.air) {
+      this.wish = 0;
+      this.vy = LEAP;
+      this.base = this.y;
+      this.air = true;
+      this.wet = false;
+      this.onJump();
+    }
 
     const x0 = this.x;
     const z0 = this.z;
@@ -88,19 +158,31 @@ export class Player {
     if (want > 0) {
       let d = Math.atan2(wx, wz) - this.heading;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      const turn = d * (1 - Math.exp(-dt * 9));
+      const turn = d * (1 - Math.exp(-dt * (this.air ? 5 : 9)));
       this.heading += turn;
       this.turning += (turn / Math.max(dt, 1e-3) - this.turning) * (1 - Math.exp(-dt * 8));
     } else this.turning *= Math.exp(-dt * 6);
+    this.squash *= Math.exp(-dt * 6.5);
 
+    if (this.air) {
+      this.fly(dt, held);
+      return;
+    }
     const f = this.ground.height(this.x, this.z, this.y, 0.7, 1.4);
     if (f) {
       this.y += (f.y - this.y) * (1 - Math.exp(-dt * 13));
       this.wet = f.wet;
     }
+    this.sure += dt;
+    if (this.sure > 0.2) {
+      this.sure = 0;
+      const { x, y, z, heading } = this;
+      if ([[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].every(([a, b]) => this.ground.height(x + a, z + b, y))) this.safe = { x, y, z, heading };
+    }
     if (made > 1e-5) {
       const before = Math.floor(this.stride);
-      this.stride += made / (0.66 + 0.09 * Math.min(6, this.speed));
+      // A runner's steps grow longer rather than quicker.
+      this.stride += made / (0.66 + 0.09 * Math.min(6, this.speed) + 0.26 * Math.max(0, this.speed - 5));
       if (Math.floor(this.stride) !== before) {
         this.steps++;
         this.onStep({ x: this.x, y: this.y, z: this.z, wet: this.wet, left: before % 2 === 0, pace: this.speed });
@@ -108,22 +190,98 @@ export class Player {
     }
   }
 
+  private fly(dt: number, held: boolean) {
+    // Letting go early makes a small hop of it.
+    if (!held && this.vy > 2.4) this.vy = 2.4;
+    const before = this.y;
+    this.vy -= GRAVITY * dt;
+    this.y += this.vy * dt;
+    if (this.vy > 0) return;
+    const under = this.ground.height(this.x, this.z, before, 0.25, 99);
+    if (under) {
+      if (this.y <= under.y) this.land(under);
+      return;
+    }
+    // Stone reaches a little farther than the floors do: whoever comes down on its edge finds a footing.
+    for (const r of [0.2, 0.4, 0.6]) {
+      for (let i = 0; i < 8; i++) {
+        const [x, z] = [this.x + Math.sin((i * Math.PI) / 4) * r, this.z + Math.cos((i * Math.PI) / 4) * r];
+        const f = this.ground.height(x, z, before, 0.25, before - this.y + 0.02);
+        if (!f) continue;
+        this.x = x;
+        this.z = z;
+        this.land(f);
+        return;
+      }
+    }
+    if (this.y < -0.2) {
+      this.sunk = true;
+      this.air = false;
+      this.onSink();
+    }
+  }
+  private land(f: { y: number; wet: boolean }) {
+    const impact = -this.vy;
+    this.y = this.base = f.y;
+    this.vy = 0;
+    this.air = false;
+    this.wet = f.wet;
+    this.squash = Math.min(1, impact / 5.2);
+    this.onLand(impact);
+  }
+
   private advance(dx: number, dz: number) {
-    const ok = (x: number, z: number) => this.ground.height(x, z, this.y) !== null;
     const reach = Math.hypot(dx, dz);
     if (reach < 1e-6) return;
+    const ok = (x: number, z: number) => {
+      if (!this.air) return this.ground.height(x, z, this.y) !== null;
+      // In the air anything goes, except into the side of a higher terrace.
+      const f = this.ground.height(x, z, this.y, 1.7, 99);
+      return !f || f.y < this.y + 0.3;
+    };
+    const put = ([x, z]: [number, number]) => {
+      this.x = x;
+      this.z = z;
+    };
     // Straight ahead, or along whichever edge leaves the most progress.
     for (const turn of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15, 1.45, -1.45]) {
       const c = Math.cos(turn);
       const s = Math.sin(turn);
       const nx = this.x + (dx * c - dz * s) * c;
       const nz = this.z + (dx * s + dz * c) * c;
-      const [rx, rz] = this.ground.resolve(nx, nz, this.y, Player.radius);
-      if (ok(rx, rz)) {
-        this.x = rx;
-        this.z = rz;
-        return;
+      const [rx, rz] = this.ground.resolve(nx, nz, this.air ? this.base : this.y, Player.radius);
+      if (!ok(rx, rz)) continue;
+      const gain = ((rx - this.x) * dx + (rz - this.z) * dz) / reach ** 2;
+      return put((gain < 0.3 && !this.air && this.aside(dx / reach, dz / reach, reach, ok)) || [rx, rz]);
+    }
+    const way = !this.air && this.aside(dx / reach, dz / reach, reach, ok);
+    if (way) put(way);
+  }
+
+  /** Something narrow is in the way, a post, a corner or a missing slab: a step to the side on which the way goes on. */
+  private aside(ux: number, uz: number, reach: number, ok: (x: number, z: number) => boolean): [number, number] | null {
+    const { x, z, y } = this;
+    const push = (px: number, pz: number) => this.ground.resolve(px, pz, y, Player.radius);
+    const brink = !ok(x + ux * 0.45, z + uz * 0.45);
+    for (const far of [0.2, 0.35, 0.5, 0.65, 0.8, 0.95]) {
+      for (const side of [1, -1]) {
+        const [sx, sz] = [side * uz, -side * ux];
+        // Whoever walks up to something wider means to stand before it, unless there is water ahead or on the other side.
+        if (far > 0.65 && !brink && ok(x - sx * far, z - sz * far)) continue;
+        // A wall would be in the way again a little farther on.
+        const open = [0.45, 0.95].every((on) => {
+          const [px, pz] = [x + sx * far + ux * on, z + sz * far + uz * on];
+          const [rx, rz] = push(px, pz);
+          return Math.hypot(rx - px, rz - pz) < 0.03 && ok(px, pz);
+        });
+        if (!open) continue;
+        const step = Math.min(reach * 0.6, far);
+        for (const [a, b] of [[0.9, 0.44], [1, 0], [0.9, -0.44]]) {
+          const to = push(x + (sx * a + ux * b) * step, z + (sz * a + uz * b) * step);
+          if (ok(...to) && (to[0] - x) * sx + (to[1] - z) * sz > step * 0.3) return to;
+        }
       }
     }
+    return null;
   }
 }

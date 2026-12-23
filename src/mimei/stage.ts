@@ -21,7 +21,9 @@ import { SUN } from './world/light';
 import { HIBIKI, ISLET, MOE, NAGARE, axisAngle, buildWorld, onAxis } from './world/plan';
 import { RingStones } from './world/ring';
 import { createSea, createSky } from './world/sky';
+import { Spray } from './world/spray';
 import { createStone } from './world/stone';
+import { WayOut } from './world/wayout';
 import type { Work } from './works/work';
 
 export interface Place {
@@ -71,6 +73,9 @@ export class Stage {
   dust: ReturnType<typeof createDust>;
   ground: Ground;
   flora: Flora;
+  islet: Islet;
+  spray: Spray;
+  wayOut: WayOut;
   player: Player;
   rig: Rig;
   input: Input;
@@ -95,7 +100,15 @@ export class Stage {
   private perch = new Vector3();
   private saved = 0;
   private halfway = new Vector2();
+  /** The visitor has turned away from the work and wants to see the way out. */
+  leaving = false;
+  private turned = 0;
+  /** Somewhere outside the museum: no works, no path, and a place to come back to. */
+  arena: { home: [x: number, z: number, heading: number, y: number]; leave: () => void } | null = null;
+  /** Someone small who goes along and can be spoken to. */
+  companion: { touch(o: Vector3, d: Vector3): boolean; call(): void } | null = null;
   onStep: ((x: number, z: number, wet: boolean) => void)[] = [];
+  onLand: ((impact: number, wet: boolean) => void)[] = [];
   onFrame: ((dt: number) => void)[] = [];
 
   constructor(
@@ -142,19 +155,35 @@ export class Stage {
       return p.spot === 'work' ? SHADE[p.k] : 1;
     }, quality.mobile ? 7 : 12);
     this.flora.from(...onAxis(6, 0, MOE.z));
-    this.engine.scene.add(this.flora.mesh, new Islet(this).group);
+    this.islet = new Islet(this);
+    this.engine.scene.add(this.flora.mesh, this.islet.group);
     this.engine.notMirrored.push(this.flora.mesh);
+    this.spray = new Spray(quality.mobile ? 500 : 1200);
+    this.wayOut = new WayOut(this.ground);
+    this.engine.scene.add(this.spray.points, this.wayOut.group);
+    this.engine.notMirrored.push(this.wayOut.group);
     this.player = new Player(this.ground);
     this.rig = new Rig(this.engine.camera, this.ground);
     this.input = new Input(canvas);
     this.save = save ?? blank();
     this.trace = new Trace(this.save.path);
     this.input.claims = (x, y, corner) => !this.director.playing && !!this.active && (this.active.firm || !corner) && this.active.claims(x, y);
-    this.input.onTap = (x, y) => this.tap(x, y);
+    this.input.onTap = (x, y, twice) => this.tap(x, y, twice);
+    this.input.onJump = () => {
+      if (this.walking && !this.director.playing) this.player.jump();
+    };
     this.input.onKey = (code) => {
-      if (this.director.playing && (code === 'Space' || code === 'Enter' || code === 'Escape')) this.director.skip();
+      if (this.director.playing && (code === 'Space' || code === 'Enter' || code === 'Escape')) {
+        // The key that skips a scene is not a touch.
+        this.input.action = false;
+        this.director.skip();
+      }
+      // The browser closes an open plan with this same key press, so it may only open afterwards.
+      else if (code === 'Escape' && this.walking && !this.director.playing && !document.querySelector('dialog[open]')) setTimeout(() => this.ui.openMenu());
+      else if ((code === 'KeyE' || code === 'Enter') && !this.director.playing && !this.ui.yes() && !this.active) this.companion?.call();
     };
     this.input.onStick = (s) => this.ui.stick(s);
+    this.input.onTouch = () => this.ui.touch();
     this.player.onStep = (s) => {
       this.save.steps++;
       this.sound.echo = this.given[1];
@@ -162,12 +191,28 @@ export class Stage {
       if (this.given[6] >= 1 && !s.wet) for (let i = 0; i < 2; i++) this.flora.step(s.x, s.z, s.y, this.time);
       for (const f of this.onStep) f(s.x, s.z, s.wet);
     };
+    this.player.onJump = () => {
+      const at = { x: this.player.x, y: this.player.y + 0.8, z: this.player.z };
+      this.sound.play(`cloth${1 + Math.floor(Math.random() * 4)}`, { gain: 0.3, rate: 0.82 + Math.random() * 0.1, at, echo: 0.3 });
+      this.sound.play(`stone${1 + Math.floor(Math.random() * 8)}`, { gain: 0.3, rate: 1.12, at, reach: 9, echo: 0.8 });
+    };
+    this.player.onLand = (impact) => {
+      const { x, y, z, wet } = this.player;
+      const hard = clamp(impact / 5.5, 0.3, 1.2);
+      this.sound.play(wet ? `water${1 + Math.floor(Math.random() * 5)}` : 'land', { gain: (wet ? 0.8 : 0.5) * hard, rate: 0.9 + Math.random() * 0.1, at: { x, y, z }, reach: 9, echo: 0.9 });
+      if (wet) this.damp = 14;
+      this.save.steps++;
+      for (const f of this.onLand) f(impact, wet);
+    };
+    this.player.onSink = () => void this.fetch();
     this.settle();
   }
 
   /** Put the world into the state the save describes. */
   settle() {
-    const [x, z, heading, y] = this.save.at;
+    const { at } = this.save;
+    // Where there is nothing to stand on, the visit goes on from the shore.
+    const [x, z, heading, y] = this.ground.height(at[0], at[1], at[3], 3, 3) ? at : blank().at;
     this.player.place(x, z, heading, y);
     this.rig.snap(this.player, heading + Math.PI);
     for (let k = 1; k < 7; k++) this.given[k] = this.save.awake.includes(k) ? 1 : 0;
@@ -199,7 +244,8 @@ export class Stage {
   addWorks(works: Work[]) {
     this.works = works;
     for (const w of works) {
-      w.awake = this.save.awake.includes(w.k);
+      // The one in the middle is not in the list: it wakes together with the morning.
+      w.awake = w.k ? this.save.awake.includes(w.k) : this.save.done;
       this.engine.scene.add(w.group);
     }
   }
@@ -222,20 +268,27 @@ export class Stage {
     return t > 0 && t < 400 ? o.addScaledVector(d, t) : null;
   }
 
-  private tap(x: number, y: number) {
+  private tap(x: number, y: number, twice: boolean) {
     if (this.director.playing) {
       this.director.skip();
       return;
     }
-    if (!this.walking) return;
+    if (!this.walking || this.arena) return;
+    if (twice && this.player.goal) {
+      this.player.goal.run = true;
+      return;
+    }
     if (this.active?.tap?.(x, y)) return;
     const { o, d } = this.ray(x, y);
+    if (this.companion?.touch(o, d)) return;
     const p = new Vector3();
     for (let t = 1; t < 70; t += 0.2) {
       p.copy(o).addScaledVector(d, t);
       const f = this.ground.height(p.x, p.z, p.y + 0.05, 0.12, 0.25);
       if (f) {
-        this.player.goal = { x: p.x, z: p.z, since: 0 };
+        // Beside whatever stands there, not inside it.
+        const [gx, gz] = this.ground.resolve(p.x, p.z, f.y, Player.radius);
+        this.player.goal = { x: gx, z: gz, since: 0 };
         this.goalAt.set(p.x, f.y + 0.45, p.z);
         return;
       }
@@ -245,6 +298,36 @@ export class Stage {
 
   private damp = 0;
   private goalAt = new Vector3();
+
+  /** Nobody drowns here: whoever falls into the sea is brought back to where they last stood. */
+  private async fetch() {
+    const { player } = this;
+    const [x, z] = [player.x, player.z];
+    this.sea.ring(x, z, 1);
+    this.sea.ring(x, z, 0.45);
+    this.spray.burst({ x, y: 0.02, z }, { count: 240, out: 1.3, up: 4.8, wide: 0.45, size: 0.022, life: 1.5 });
+    this.sound.play('splash', { gain: 0.8, at: { x, y: 0, z }, reach: 12, echo: 0.9 });
+    await this.director.scene(async () => {
+      this.input.release();
+      await this.director.wait(0.45);
+      await this.fade(0, 0.75);
+      const { safe } = player;
+      this.stand(safe.x, safe.z, safe.heading, safe.y);
+      this.damp = 14;
+      await this.director.wait(0.35);
+      await this.fade(1, 0.8);
+    });
+  }
+
+  /** Put the visitor somewhere, with their light and with the eyes behind them. */
+  stand(x: number, z: number, heading: number, y: number) {
+    this.player.place(x, z, heading, y);
+    this.rig.view = null;
+    this.rig.snap(this.player, heading + Math.PI);
+    this.figure.perch(this.player, this.perch);
+    this.lamp.jump(this.perch);
+  }
+
   private footstep(wet: boolean, left: boolean, pace: number) {
     const v = 1 + Math.floor(Math.random() * (wet ? 5 : 8));
     const at = { x: this.player.x, y: this.player.y, z: this.player.z };
@@ -314,9 +397,9 @@ export class Stage {
     shared.uFlowTime.value += dt * this.given[3];
     this.director.update(dt);
     input.sample();
-    input.watching = this.director.playing;
+    if (input.watching !== this.director.playing) this.ui.scene((input.watching = this.director.playing));
 
-    const p = (this.place = locate(player.x, player.z));
+    const p = (this.place = this.arena ? { k: 0, lx: player.x, lz: player.z, spot: 'causeway' } : locate(player.x, player.z));
     const here = (p.spot === 'work' ? this.work(p.k) : p.spot === 'centre' ? this.work(0) : null) ?? null;
     if (here !== this.active) {
       this.active?.leave?.();
@@ -339,8 +422,8 @@ export class Stage {
       wz = fz * input.move.y + fx * input.move.x;
     } else player.goal = null;
     player.limit = here?.pace ?? 9;
-    player.update(dt, wx, wz, input.run);
-    if (this.walking) {
+    player.update(dt, wx, wz, input.run, input.rising);
+    if (this.walking && !this.arena) {
       this.save.seconds += dt;
       this.trace.add(player.x, player.z, this.save.seconds);
     }
@@ -361,12 +444,14 @@ export class Stage {
     const shade = p.spot === 'work' ? SHADE[p.k] : 1;
     this.ambient += (shade - this.ambient) * (1 - Math.exp(-dt * 1.4));
     this.lamp.power += ((here?.glow ?? mix(1.1, 1.8, 1 - this.ambient)) * (1 - 0.6 * shared.uDawn.value) - this.lamp.power) * (1 - Math.exp(-dt * 2));
-    rig.framing = here?.framing ?? FRAMES[p.spot];
+    rig.framing = (!this.leaving && here?.framing) || FRAMES[p.spot];
     rig.confine = here?.confine ? (eye) => here.confine!(eye) : null;
     if (!this.director.playing && this.walking) rig.view = null;
     this.figure.perch(player, this.perch);
     for (const w of this.works) w.update(dt, w === here);
+    this.turnAway(dt, here);
     for (const f of this.onFrame) f(dt);
+    this.spray.update();
     this.apply();
     this.lamp.update(dt, this.time, this.perch);
     this.figure.update(dt, this.time, player, this.wind, this.ambient);
@@ -393,10 +478,43 @@ export class Stage {
     if (this.walking && this.saved > 5) this.persist();
   }
 
+  /**
+   * A work holds the camera for as long as someone deals with it. Whoever walks
+   * away from it gets their own eyes back, and is shown the way out.
+   */
+  private turnAway(dt: number, here: Work | null) {
+    const { player, rig } = this;
+    const { lx, lz } = this.place;
+    if (!here || !this.walking || this.director.playing) {
+      if (!here) this.leaving = false;
+      this.wayOut.update(dt, 0, lx, lz, player.y);
+      return;
+    }
+    const speed = Math.hypot(player.vx, player.vz);
+    if (here.outward && speed > 0.7) {
+      const [ox, oz] = here.outward(player.x, player.z);
+      const out = (player.vx * ox + player.vz * oz) / speed;
+      // The way out may first lead round the work, and that is not coming back to it.
+      const [fx, fz] = this.wayOut.first;
+      const along = this.leaving && (player.vx * fx + player.vz * fz) / speed > 0.35;
+      this.turned = out > 0.45 ? Math.max(0, this.turned) + dt : out < -0.3 && !along ? Math.min(0, this.turned) - dt : this.turned * Math.exp(-dt * 3);
+      if (!this.leaving && this.turned > 0.42) {
+        this.leaving = true;
+        if (rig.view) rig.behind(player);
+      }
+      if (this.leaving && this.turned < (here.awake ? -1 : -0.35)) this.leaving = false;
+    }
+    if (this.input.held || this.input.action) this.leaving = false;
+    if (this.leaving) rig.view = null;
+    rig.blendTime = this.leaving ? 1.25 : 2.2;
+    this.wayOut.update(dt, this.leaving ? here.k : 0, lx, lz, player.y);
+  }
+
   persist() {
     this.saved = 0;
     const s = this.save;
-    s.at = [this.player.x, this.player.z, this.player.heading, this.player.y];
+    const { x, z, heading, y } = this.player.footing;
+    s.at = this.arena?.home ?? [x, z, heading, y];
     s.path = this.trace.points;
     s.metres = this.walked;
     for (const w of this.works) w.remember?.(s);
@@ -412,12 +530,9 @@ export class Stage {
   async travel(k: number) {
     await this.director.scene(async () => {
       await this.fade(0, 0.5);
+      this.arena?.leave();
       const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : this.entrance(k);
-      this.player.place(x, z, heading, 1.2);
-      this.rig.view = null;
-      this.rig.snap(this.player, heading + Math.PI);
-      this.figure.perch(this.player, this.perch);
-      this.lamp.jump(this.perch);
+      this.stand(x, z, heading, 1.2);
       await this.fade(1, 0.8);
     });
   }
@@ -444,6 +559,8 @@ export class Stage {
     this.persist();
     const f = this.ring.at(k);
     if (k === 6) this.flora.sow(this.trace.points);
+    // Whoever is in the middle of a jump comes down first.
+    while (this.player.air) await this.director.wait(0.05);
     await this.director.scene(async () => {
       this.ui.label(null);
       this.ui.skippable(true);
@@ -481,8 +598,14 @@ export class Stage {
       await back;
       await this.director.wait(1.1);
       await this.fade(0, 0.4);
+      // Back inside, the visitor already faces the way out.
+      const { player } = this;
+      const [gx, gz] = WayOut.goal(k);
+      player.heading = Math.atan2(gx - player.x, gz - player.z);
       this.rig.view = null;
+      this.rig.snap(player, player.heading + Math.PI);
       this.rig.cut();
+      this.leaving = true;
       await this.fade(1, 0.7);
       this.ui.skippable(false);
       await give;

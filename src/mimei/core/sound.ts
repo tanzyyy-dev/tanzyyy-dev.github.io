@@ -50,6 +50,7 @@ export const LOOPS: Record<string, number> = {
   air: 38, sea: 46, birds: 38,
   part1: 48, part2: 56, part3: 60, part4: 64, part5: 52, part6: 44,
   dawn: 19196 / 300,
+  battle1: 46.449, battle2: 56.471, pant: 3.916,
 };
 const LAP = 0.25;
 
