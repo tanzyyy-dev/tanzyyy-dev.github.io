@@ -674,7 +674,8 @@ export class Hunt {
     const k = HOLDS[knot];
     // Colour waits for the sun.
     if (k === 2) return;
-    s.ui.say(s.text.works[k].returned, 3.4);
+    // Gone again before the next word is called.
+    s.ui.say(s.text.works[k].returned, 2.6);
     void s.director.to(2.6, (t) => {
       if (s.arena) s.given[k] = max(s.given[k], ease(t));
     });
