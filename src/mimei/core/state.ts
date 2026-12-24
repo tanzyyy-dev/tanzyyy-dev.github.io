@@ -25,6 +25,8 @@ export interface Save {
   sea?: number;
   /** The race of the small dog: the quickest time in seconds, how often it was run, and the way of the quickest run. */
   race?: { best: number; runs: number; way: number[] };
+  /** The ring of eight stones: which of them have been heard, one bit each, and the piece wished for in the morning. */
+  songs?: { heard: number; tune?: string };
 }
 
 const KEY = 'mimei';
@@ -72,6 +74,7 @@ export function load(): Save | null {
     if (!s.at.every(Number.isFinite) || s.path.some((v) => !Number.isFinite(v))) return null;
     const r = s.race;
     if (r && !(r.best > 0 && r.runs > 0 && Array.isArray(r.way) && r.way.length > 5 && r.way.length % 3 === 0 && r.way.every(Number.isFinite))) delete s.race;
+    if (s.songs && !Number.isInteger(s.songs.heard)) delete s.songs;
     return s;
   } catch {
     return null;

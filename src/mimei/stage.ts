@@ -277,6 +277,7 @@ export class Stage {
     this.player.distance = 0;
     if (this.save.done) {
       this.dawn(1);
+      this.score.choose(this.save.songs?.tune);
       this.score.day();
       this.ui.day(true);
       void this.unveil();

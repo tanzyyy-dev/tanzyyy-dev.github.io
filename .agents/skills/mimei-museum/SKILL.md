@@ -15,7 +15,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
 - `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
 
@@ -65,6 +65,9 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - Its entrance lies in `world/` (as `depths.ts`), is small, and imports the realm when the visitor comes near. A realm's floors, walls and paths are kept in a file without pictures (as `deep/place.ts`) and walked through in the tests.
 - The lanterns on the plaza are the entrances to the further modes: add an entry to `ways` in `world/lanterns.ts` (gate number, text, lazy load). They burn only for a visitor who has the dog; nobody else may load any of it. The plan reaches lantern `k` with travel code `10 + k`.
 - A realm under the open sky sets `outside`, and keeps sky, sea and spray. A realm in which something other than the visitor is led sets `chase` (view, ear, lamp, leap); the dog is moved through `companion.driven`, which has to be null again afterwards.
+- `song/songs.ts` lists the music of the museum. A new piece that belongs to it gets an entry there, with a gain that brings it to the loudness of the others, and a name in both languages. The visitor may take a piece along as the music of the morning (`Score.choose`).
+- Music is forgotten when it is not needed any more, because decoded pieces are large: load a piece before playing it (`sound.load(...).then`), and never rely on an earlier preload.
+- Stone that is not baked, under the open sky, comes from `world/masonry.ts`.
 - Rules of a game run in fixed steps in a file without pictures (`race/course.ts`), with a `pilot` that plays them in the tests. The game waits while the plan is open.
 - `shared.uDeep` turns `atmosphere()`, fog and sky into water for every shader. Whatever is shown in both worlds must take its surroundings from these functions.
 

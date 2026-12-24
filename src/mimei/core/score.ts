@@ -1,3 +1,4 @@
+import { SONGS, song } from '../song/songs';
 import { LOOPS, type Playing, type Sound } from './sound';
 
 /** Second of the last piece at which it falls almost silent, and at which it lets the morning in. */
@@ -19,7 +20,7 @@ interface Loop {
 export class Score {
   private loops = new Map<string, Loop>();
   private from = 0;
-  private mode: 'night' | 'finale' | 'day' | 'hunt' | 'deep' | 'race' = 'night';
+  private mode: 'night' | 'finale' | 'day' | 'hunt' | 'deep' | 'race' | 'song' = 'night';
   /** The fight: 0 is silence, 1 the drums, 2 the dance they turn into. */
   private heat = 0;
   private dance: Playing | null = null;
@@ -30,6 +31,9 @@ export class Score {
   private last: Playing | null = null;
   private lastFrom = 0;
   private wait = 0;
+
+  /** The piece of the morning; whoever has been in the ring of eight stones may have wished for another. */
+  private tune = song();
 
   constructor(private sound: Sound) {}
 
@@ -42,7 +46,7 @@ export class Score {
       void this.sound.load(name).then((b) => {
         l.asked = !!b;
         if (!b) return;
-        l.playing = this.sound.play(name, { loop: true, gain: 0, bus, echo: 0, offset: Math.max(0, this.sound.now - this.from) % LOOPS[name] });
+        l.playing = this.sound.play(name, { loop: true, gain: 0, bus, echo: 0, offset: Math.max(0, this.sound.now - this.from) % (LOOPS[name] ?? b.duration) });
         l.gain = -1;
       });
     }
@@ -58,19 +62,21 @@ export class Score {
     this.wait = 0.25;
     if (!this.from) this.from = this.sound.now;
     const night = this.mode === 'night';
-    const many = given.reduce((a, b) => a + b, 0);
-    PARTS.forEach((name, i) => this.keep(name, night ? given[i + 1] * (0.86 - 0.05 * many) : 0, night ? 6 : 3));
-    if (night && many > 5.5) this.sound.preload('finale', 'morning');
+    const day = this.mode === 'day';
     const hunt = this.mode === 'hunt';
     const deep = this.mode === 'deep';
-    const race = this.mode === 'race';
+    const away = deep || this.mode === 'race' || this.mode === 'song';
+    const open = day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA);
+    const tuned = (name: string) => (open && this.tune.files.includes(name) ? this.tune.gain * 0.95 : 0);
+    const many = given.reduce((a, b) => a + b, 0);
+    PARTS.forEach((name, i) => this.keep(name, night ? given[i + 1] * (0.86 - 0.05 * many) : tuned(name), night ? 6 : away ? 1.2 : 3));
+    if (night && many > 5.5) this.sound.preload('finale', 'morning');
     this.keep('air', deep ? 0 : this.mode === 'finale' || hunt ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
     this.keep('sea', deep ? 0 : given[4] * (this.mode === 'finale' ? 0.06 : 0.17), 5, 'sfx');
-    const day = this.mode === 'day';
-    this.keep('dawn', day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, hunt ? 0.6 : deep || race ? 1.2 : 9);
-    this.keep('deep', deep ? 0.6 : 0, deep ? 8 : 1.5);
+    for (const { files } of SONGS) if (files.length === 1 && files[0] !== 'deep') this.keep(files[0], tuned(files[0]), hunt ? 0.6 : away ? 1.2 : 9);
+    this.keep('deep', deep ? 0.6 : tuned('deep'), deep || day ? 8 : 1.5);
     this.keep('under', deep ? 0.5 : 0, deep ? 1.5 : 0.8, 'sfx');
-    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : deep || race ? 0.6 : 12, 'sfx');
+    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : away ? 0.6 : 12, 'sfx');
   }
 
   /** Begin the last piece. */
@@ -120,7 +126,35 @@ export class Score {
     this.small = this.last = null;
     this.hold = 0;
     this.chase?.stop(0.8);
-    this.chase = running ? this.sound.play('race', { loop: true, gain: 0.62, bus: 'music', echo: 0, attack: 0.02 }) : null;
+    this.chase = null;
+    if (!running) return;
+    void this.sound.load('race').then((b) => {
+      if (b && this.mode === 'race' && !this.chase) this.chase = this.sound.play('race', { loop: true, gain: 0.62, bus: 'music', echo: 0, attack: 0.02 });
+    });
+  }
+  /** Only the sea: whoever is here chooses what else there is to hear. */
+  songs() {
+    this.race(false);
+    this.mode = 'song';
+  }
+  /** What the morning shall sound like from now on. */
+  choose(id?: string) {
+    const next = song(id);
+    if (next === this.tune) return;
+    this.release(this.tune.files);
+    this.tune = next;
+    this.wait = 0;
+  }
+  /** Whether the morning needs these recordings again. */
+  needs(name: string) {
+    return this.tune.files.includes(name);
+  }
+  private release(files: string[]) {
+    for (const f of files) {
+      this.loops.get(f)?.playing?.stop(1.2);
+      this.loops.delete(f);
+    }
+    this.sound.forget(...files);
   }
   private strike(heat: number) {
     if (heat === this.heat) return;

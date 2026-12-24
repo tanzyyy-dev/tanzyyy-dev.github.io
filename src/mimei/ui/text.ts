@@ -19,6 +19,26 @@ export interface RaceText {
   best: (seconds: number) => string;
 }
 
+/** The ring of eight stones in which the music lies. */
+export interface SongText {
+  call: string;
+  touch: string;
+  work: WorkText;
+  /** In the order of the stones. */
+  songs: WorkText[];
+  play: string;
+  stop: string;
+  take: string;
+  usual: string;
+  taken: string;
+  given: string;
+  rest: string;
+  move: string;
+  back: string;
+  place: string;
+  heard: (n: number) => string;
+}
+
 export interface WorkText {
   title: string;
   /** Materials, as on a museum label. */
@@ -106,6 +126,7 @@ export interface Text {
   hunt: HuntText;
   deep: DeepText;
   race: RaceText;
+  song: SongText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -262,6 +283,32 @@ const ja: Text = {
     place: '夜明けまでの一周',
     best: (s) => `最速 ${s.toFixed(1)}秒`,
   },
+  song: {
+    call: '響きの灯籠が、聴いた音を覚えている。',
+    touch: '灯に触れる',
+    work: { title: '曲の眠る環', media: '八つの石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
+    songs: [
+      { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
+      { title: '夜の明けるまで', media: '環が閉じて、朝が来るまで', how: '', returned: '' },
+      { title: '朝', media: 'だれもいない広場', how: '', returned: '' },
+      { title: '小さな足音', media: '犬がついて来た日', how: '', returned: '' },
+      { title: '石の太鼓', media: '目を覚ました、大きなもの', how: '', returned: '' },
+      { title: '石の踊り', media: 'お腹を空かせた、大きなもの', how: '', returned: '' },
+      { title: '夜の沈むところ', media: '池の底、海月と鯨', how: '', returned: '' },
+      { title: '夜明けまでの一周', media: '十二の門、走る犬', how: '', returned: '' },
+    ],
+    play: '耳を寄せる',
+    stop: '眠らせる',
+    take: '美術館の朝にも流す',
+    usual: 'いつもの朝に戻す',
+    taken: '美術館の朝に、この曲が流れる。',
+    given: '美術館は、いつもの朝に戻る。',
+    rest: '海を眺めて聴く',
+    move: '動くと、ここへ戻る。曲は次々に替わっていく。',
+    back: '美術館へ戻る',
+    place: '曲の眠る環',
+    heard: (n) => `聴いた曲 ${n}／8`,
+  },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
   stopped: '読み込みが途中で止まりました。',
@@ -405,6 +452,32 @@ const en: Text = {
     behind: (t) => `${t} seconds behind your quickest morning.`,
     place: 'Once Round Until Daybreak',
     best: (s) => `best ${s.toFixed(1)} s`,
+  },
+  song: {
+    call: 'The lantern of sound remembers what you have heard.',
+    touch: 'Touch the light',
+    work: { title: 'Where the Music Sleeps', media: 'Eight stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
+    songs: [
+      { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
+      { title: 'Until Daybreak', media: 'From the closing of the ring to the morning', how: '', returned: '' },
+      { title: 'Morning', media: 'A plaza with nobody there', how: '', returned: '' },
+      { title: 'Small Footsteps', media: 'The day the dog came along', how: '', returned: '' },
+      { title: 'Drums of Stone', media: 'Something large, awake', how: '', returned: '' },
+      { title: 'Dance of Stone', media: 'Something large, and hungry', how: '', returned: '' },
+      { title: 'Where the Night Goes Down', media: 'The bottom of the pool, jellyfish and a whale', how: '', returned: '' },
+      { title: 'Once Round Until Daybreak', media: 'Twelve gates, a dog running', how: '', returned: '' },
+    ],
+    play: 'Listen',
+    stop: 'Let it sleep',
+    take: 'Play it in the museum too',
+    usual: 'Back to the usual morning',
+    taken: 'This piece will sound in the morning of the museum.',
+    given: 'The museum has its usual morning again.',
+    rest: 'Watch the sea and listen',
+    move: 'Move to come back. One piece follows another.',
+    back: 'Back to the museum',
+    place: 'Where the Music Sleeps',
+    heard: (n) => `heard ${n} of 8`,
   },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',
