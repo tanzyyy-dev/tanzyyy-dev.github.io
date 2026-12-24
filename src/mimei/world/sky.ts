@@ -145,6 +145,8 @@ export function createSea() {
     /** x, z, moment of the fall, size */
     uRings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, -1e3, 0)) },
     uRingsTill: { value: -1 },
+    /** Something shines at the bottom of the pool in the middle. */
+    uBelow: { value: 0 },
   });
   let next = 0;
   const g = new BufferGeometry();
@@ -185,7 +187,7 @@ export function createSea() {
         out vec4 outColor;
         uniform sampler2D uMirror;
         uniform mat4 uMirrorMatrix;
-        uniform vec4 uRings[${RINGS}]; uniform float uRingsTill;
+        uniform vec4 uRings[${RINGS}]; uniform float uRingsTill; uniform float uBelow;
 
         /* Slope of the rings: a few crests that run outwards, grow long and die. */
         vec2 rings(vec2 p) {
@@ -235,6 +237,19 @@ export function createSea() {
           vec3 deep = mix(vec3(0.010, 0.016, 0.026), vec3(0.028, 0.050, 0.066), smoothstep(0.0, 1.0, uDawn));
           deep += lampLight(vWorld, vec3(0.0, 1.0, 0.0)) * vec3(0.020, 0.024, 0.026);
           vec3 c = mix(deep, refl, f);
+          float mid = length(vWorld.xz);
+          if (uBelow > 0.0 && mid < 13.5) {
+            /* Lights that wander far below, seen through the moving surface. */
+            vec2 p = vWorld.xz - v.xz / max(v.y, 0.22) * 1.3 + n.xz * 1.6;
+            float g = 0.0;
+            for (int i = 0; i < 7; i++) {
+              float k = float(i), a = uTime * (0.05 + 0.017 * k) * (mod(k, 2.0) < 1.0 ? 1.0 : -1.0) + k * 2.4;
+              vec2 q = p - vec2(cos(a), sin(a)) * (6.6 + 2.6 * sin(k * 1.9 + uTime * 0.11));
+              float d2 = dot(q, q);
+              g += (exp(-d2 * 0.9) * 0.5 + exp(-d2 * 14.0) * 1.3) * (0.65 + 0.35 * sin(uTime * 0.9 + k * 2.0));
+            }
+            c += vec3(0.22, 0.78, 0.95) * g * uBelow * (1.0 - 0.75 * f) * smoothstep(13.4, 12.0, mid);
+          }
 
           /* Glitter path: ripples smear the sun upright, never sideways. */
           vec3 r = reflect(-v, n);

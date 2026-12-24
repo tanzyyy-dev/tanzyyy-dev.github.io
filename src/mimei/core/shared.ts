@@ -18,6 +18,8 @@ export const shared = {
   uEclipse: u(new Vector4(0, 0, 0, 0)),
   /** Weights of the three baked sun positions. */
   uSunMix: u(new Vector3(0, 0, 0)),
+  /** 1 on the floor of the sea: water instead of air, everywhere at once. */
+  uDeep: u(0),
   uFlow: u(0),
   uLife: u(0),
   uWord: u(0),
@@ -58,6 +60,7 @@ uniform float uDawn;
 uniform vec3 uSunDir;
 uniform vec3 uSunMix;
 uniform vec4 uEclipse;
+uniform float uDeep;
 uniform float uFlow;
 uniform float uLife;
 uniform float uStars;
@@ -94,10 +97,17 @@ vec3 develop(vec3 c, vec3 p) {
   return tint(c, k * (1.0 + 0.7 * edge));
 }
 
+/* Water, looked into in direction d: the last of the light is above, and below it is always night. */
+vec3 abyss(vec3 d) {
+  vec3 c = mix(vec3(0.0035, 0.0140, 0.0300), vec3(0.0130, 0.0620, 0.0980), smoothstep(-0.35, 0.75, d.y));
+  return c + vec3(0.030, 0.130, 0.165) * pow(sat(d.y), 3.0);
+}
+
 /* Sky radiance without stars. One function, so fog and sea always meet it.
    Before dawn a cold band lies in the north, ahead of whoever arrives; the sun
    comes up in the south, along the causeway. */
 vec3 atmosphere(vec3 d) {
+  if (uDeep > 0.5) return abyss(d);
   float y = max(d.y, 0.0);
   vec2 flatDir = normalize(d.xz + 1e-5);
   float toSun = dot(flatDir, normalize(uSunDir.xz));
@@ -132,12 +142,13 @@ vec3 atmosphere(vec3 d) {
 }
 
 /* The sky as an even light, for whatever lies open to all of it. */
-vec3 skyTint() { return mix(mix(vec3(0.235, 0.275, 0.360), vec3(0.50, 0.52, 0.66), smoothstep(0.0, 1.0, uDawn)), vec3(0.115, 0.125, 0.175), uEclipse.x); }
+vec3 skyTint() { return uDeep > 0.5 ? vec3(0.030, 0.115, 0.160) : mix(mix(vec3(0.235, 0.275, 0.360), vec3(0.50, 0.52, 0.66), smoothstep(0.0, 1.0, uDawn)), vec3(0.115, 0.125, 0.175), uEclipse.x); }
 
 /* Sea fog: thin nearby, and thickest close to the water. */
 float fogAmount(vec3 p, vec3 eye) {
   vec3 v = p - eye;
   float dist = length(v);
+  if (uDeep > 0.5) return 1.0 - exp(-dist * 0.034);
   float falloff = 0.055;
   float dy = v.y;
   float a = exp(-max(eye.y, 0.0) * falloff);
@@ -147,6 +158,7 @@ float fogAmount(vec3 p, vec3 eye) {
 }
 vec3 fogColor(vec3 v) {
   vec3 d = normalize(v);
+  if (uDeep > 0.5) return abyss(d);
   d.y = abs(d.y) * 0.5 + 0.015;
   return atmosphere(normalize(d));
 }

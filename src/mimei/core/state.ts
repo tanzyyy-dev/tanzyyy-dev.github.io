@@ -21,6 +21,8 @@ export interface Save {
   started: string;
   /** How often what was sealed has been set free. */
   pup?: number;
+  /** What has been met on the floor of the sea, one bit each; missing for whoever has never been there. */
+  sea?: number;
 }
 
 const KEY = 'mimei';
@@ -32,11 +34,14 @@ export const blank = (): Save => ({
 /**
  * With `#dawn` behind the address the museum opens on the last minutes of the
  * night, so that the finale can be seen again, or on another device. Whatever
- * is remembered of a real visit is neither changed nor forgotten.
+ * is remembered of a real visit is neither changed nor forgotten. `#morning`
+ * does the same for the time after that, with the small dog already there.
  */
-export const again = typeof location !== 'undefined' && location.hash === '#dawn';
-export function evening(s: Save | null): Save {
+const wish = typeof location === 'undefined' ? '' : location.hash;
+export const again = wish === '#dawn' || wish === '#morning';
+export function evening(s: Save | null, morning = wish === '#morning'): Save {
   const e = s?.awake.length === 6 && s.path.length ? s : { ...blank(), awake: [1, 2, 3, 4, 5, 6], when: [60, 200, 330, 480, 640, 800], poem: [0, 1, 2, 3, 4], ...stroll() };
+  if (morning) return { ...e, done: true, pup: e.pup || 1, at: [2, 21, Math.PI, 1.2] };
   return { ...e, done: false, at: [0, 10.5, Math.PI, 1.2] };
 }
 /** A walk from the shore through all six works. */

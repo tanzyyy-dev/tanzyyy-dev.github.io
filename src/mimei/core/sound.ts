@@ -49,7 +49,7 @@ export const LOOPS: Record<string, number> = {
   sand: 6, turn: 5, stream: 8, grow: 9, leaves: 12,
   air: 38, sea: 46, birds: 38,
   part1: 48, part2: 56, part3: 60, part4: 64, part5: 52, part6: 44,
-  dawn: 19196 / 300,
+  dawn: 19196 / 300, deep: 72, under: 24,
   battle1: 46.449, battle2: 56.471, pant: 3.916,
 };
 const LAP = 0.25;

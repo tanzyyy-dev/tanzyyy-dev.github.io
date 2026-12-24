@@ -6,6 +6,7 @@ import { Ground } from '../src/mimei/core/ground';
 import { Player } from '../src/mimei/core/player';
 import { LOOPS } from '../src/mimei/core/sound';
 import { evening, load } from '../src/mimei/core/state';
+import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
 import { moment } from '../src/mimei/face/portrait';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
@@ -151,6 +152,59 @@ test('museum: nothing narrow holds up who walks straight on, and nobody walks ro
   }
 });
 
+test('undersea: from the middle one walks to every hall, and up into the light again', () => {
+  const ground = new Ground(floors(), walls(stands()));
+  const player = new Player(ground);
+  player.afloat = true;
+  const dt = 1 / 30;
+  const walk = (x: number, z: number, near: number) => {
+    for (let t = 0; t < 40; t += dt) {
+      const [dx, dz] = [x - player.x, z - player.z];
+      const d = Math.hypot(dx, dz);
+      if (d < near) return true;
+      player.limit = 3.3;
+      player.update(dt, dx / d, dz / d, false, false);
+      assert.ok(player.y >= bed(player.x, player.z) - 0.6, `under the sand at ${player.x}, ${player.z}`);
+    }
+    return false;
+  };
+  for (const [i, h] of HALLS.entries()) {
+    const [x, z] = [Math.sin(h.a) * 9, Math.cos(h.a) * 9];
+    player.place(x, z, h.a, bed(x, z));
+    assert.ok(walk(h.x, h.z, 1.5), `hall ${i} is barred`);
+    assert.ok(walk(x, z, 1.5), `no way back from hall ${i}`);
+  }
+  player.jump();
+  let t = 0;
+  for (; player.y < TOP - 5 && t < 30; t += dt) player.update(dt, 0, 0, false, true);
+  assert.ok(t > 5 && t < 20, `${t} seconds to swim up`);
+  for (t = 0; player.air && t < 40; t += dt) player.update(dt, 0, 0, false, false);
+  assert.ok(t > 5 && t < 25, `${t} seconds to sink`);
+});
+
+test('undersea: there is ground everywhere, and the whale touches nothing', () => {
+  const ground = new Ground(floors(), walls(stands()));
+  for (let x = -EDGE; x <= EDGE; x += 1) for (let z = -EDGE; z <= EDGE; z += 1) {
+    if (Math.hypot(x, z) > EDGE) continue;
+    assert.ok(ground.height(x, z, TOP, 1, 99), `no ground at ${x}, ${z}`);
+    assert.ok(bed(x, z) < 12, 'the ground reaches the whale');
+  }
+  let low = 99;
+  for (let t = 0; t < 80; t += 0.5) {
+    const c = course(t);
+    low = Math.min(low, c.y);
+    for (let q = -13; q <= 13; q += 1) {
+      const [x, z] = [c.x + Math.sin(c.heading) * q, c.z + Math.cos(c.heading) * q];
+      const r = Math.hypot(x, z);
+      assert.ok(r > PILLAR + 7.5 && r < EDGE, 'the whale is in the pillar or outside');
+      // Its belly, 2.8 m below the middle.
+      assert.ok(!ground.solid(x, c.y - 2.8, z, 0.3), `the whale hits a stone at ${x}, ${z}`);
+    }
+    assert.ok(c.y + 3 < TOP, 'the whale leaves the water');
+  }
+  assert.ok(low < 11, 'the whale never comes down to where one swims');
+});
+
 test('museum: the light fits its atlas', () => {
   for (const c of world.kit.charts) assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 2048 && c.y + c.h <= 2048);
   for (const name of ['a', 'b']) {
@@ -211,6 +265,9 @@ test('museum: the last minutes of the night can be opened again without a visit'
   assert.ok(!fresh.done && fresh.path.length > 300 && fresh.path.every(Number.isFinite));
   const real = { ...fresh, done: true, steps: 5, pup: 2 };
   assert.deepEqual([evening(real).steps, evening(real).pup, evening(real).done, real.done], [5, 2, false, true]);
+  const morning = evening(null, true);
+  assert.ok(morning.done && morning.pup && morning.awake.length === 6);
+  assert.equal(evening({ ...morning, sea: 5 }, true).sea, 5);
 });
 
 test('museum: both languages say the same things', () => {
@@ -285,4 +342,7 @@ test('museum: a damaged memory of a visit is ignored', () => {
   }
   stored = JSON.stringify({ v: 1, awake: [2, 2, 9, 4], path: [0, 100, 0] });
   assert.deepEqual(load()!.awake, [2, 4]);
+  assert.equal(load()!.sea, undefined);
+  stored = JSON.stringify({ v: 1, awake: [], path: [], sea: 5 });
+  assert.equal(load()!.sea, 5);
 });

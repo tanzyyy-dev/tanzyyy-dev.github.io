@@ -1,7 +1,7 @@
-import { Matrix4, Vector2, Vector3, Vector4, type Texture } from 'three';
+import { Matrix4, Vector2, Vector3, Vector4, type Object3D, type Scene, type Texture } from 'three';
 import { Director, clamp, ease, easeInOut, mix } from './core/director';
 import { Engine, type Quality } from './core/engine';
-import { Ground } from './core/ground';
+import { Ground, type Under } from './core/ground';
 import { Input } from './core/input';
 import { noiseTexture } from './core/noise';
 import { Player } from './core/player';
@@ -13,11 +13,13 @@ import { Trace, blank, store, type Save, type Settings } from './core/state';
 import type { Portrait } from './face/portrait';
 import type { Ui } from './ui/ui';
 import type { Text } from './ui/text';
+import { Depths } from './world/depths';
 import { createDust } from './world/dust';
 import { Figure } from './world/figure';
 import { Flora } from './world/flora';
 import { Islet } from './world/islet';
 import { Lamp, createFlames } from './world/lamp';
+import type { Collider } from './world/kit';
 import { SUN } from './world/light';
 import { HIBIKI, ISLET, MOE, NAGARE, axisAngle, buildWorld, onAxis } from './world/plan';
 import { RingStones } from './world/ring';
@@ -62,6 +64,25 @@ const FRAMES: Record<Place['spot'], Framing> = {
 /** Sky light that reaches the visitor inside each work. */
 const SHADE = [1, 0.22, 0.05, 0.7, 1, 1, 0.8];
 
+/** Another world that can be entered from the museum: a scene, floors and walls of its own. */
+export interface Realm {
+  scene: Scene;
+  floors: Under[];
+  colliders: Collider[];
+  framing: Framing;
+  /** Walking speed limit. */
+  pace: number;
+  /** Every frame, after the visitor has moved and before the eyes follow. */
+  frame(dt: number): void;
+  /** Steps, jumps and landings sound different here. */
+  tread(what: 'step' | 'jump' | 'land', hard: number): void;
+  tap?(x: number, y: number): boolean;
+  /** E or Enter, where nothing else has asked for it. */
+  hand?(): boolean;
+  /** Everything it has changed goes back at once. */
+  left(): void;
+}
+
 export class Stage {
   engine: Engine;
   world = buildWorld();
@@ -77,6 +98,7 @@ export class Stage {
   islet: Islet;
   spray: Spray;
   wayOut: WayOut;
+  depths: Depths;
   player: Player;
   rig: Rig;
   input: Input;
@@ -107,7 +129,9 @@ export class Stage {
   /** Somewhere outside the museum: no works, no path, and a place to come back to. */
   arena: { home: [x: number, z: number, heading: number, y: number]; leave: () => void } | null = null;
   /** Someone small who goes along and can be spoken to. */
-  companion: { touch(o: Vector3, d: Vector3): boolean; call(): void } | null = null;
+  companion: { group: Object3D; held: { x: number; y: number; z: number; heading: number } | null; touch(o: Vector3, d: Vector3): boolean; call(): void; crown(out: Vector3): Vector3; come(): void } | null = null;
+  /** The other world the visitor is in; the museum waits meanwhile. */
+  realm: Realm | null = null;
   /** The face of the finale, for as long as it is on the stage. */
   portrait: Portrait | null = null;
   onStep: ((x: number, z: number, wet: boolean) => void)[] = [];
@@ -163,6 +187,7 @@ export class Stage {
     this.engine.notMirrored.push(this.flora.mesh);
     this.spray = new Spray(quality.mobile ? 500 : 1200);
     this.wayOut = new WayOut(this.ground);
+    this.depths = new Depths(this);
     this.engine.scene.add(this.spray.points, this.wayOut.group);
     this.engine.notMirrored.push(this.wayOut.group);
     this.player = new Player(this.ground);
@@ -183,31 +208,45 @@ export class Stage {
       }
       // The browser closes an open plan with this same key press, so it may only open afterwards.
       else if (code === 'Escape' && this.walking && !this.director.playing && !document.querySelector('dialog[open]')) setTimeout(() => this.ui.openMenu());
-      else if ((code === 'KeyE' || code === 'Enter') && !this.director.playing && !this.ui.yes() && !this.active) this.companion?.call();
+      else if ((code === 'KeyE' || code === 'Enter') && !this.director.playing && !this.ui.yes() && !this.active && !this.realm?.hand?.()) this.companion?.call();
     };
     this.input.onStick = (s) => this.ui.stick(s);
     this.input.onTouch = () => this.ui.touch();
     this.player.onStep = (s) => {
       this.save.steps++;
       this.sound.echo = this.given[1];
+      if (this.realm) {
+        this.realm.tread('step', clamp(s.pace / 4.5));
+        return;
+      }
       this.footstep(s.wet, s.left, s.pace);
       if (this.given[6] >= 1 && !s.wet) for (let i = 0; i < 2; i++) this.flora.step(s.x, s.z, s.y, this.time);
       for (const f of this.onStep) f(s.x, s.z, s.wet);
     };
     this.player.onJump = () => {
+      if (this.realm) {
+        this.realm.tread('jump', 1);
+        return;
+      }
       const at = { x: this.player.x, y: this.player.y + 0.8, z: this.player.z };
       this.sound.play(`cloth${1 + Math.floor(Math.random() * 4)}`, { gain: 0.3, rate: 0.82 + Math.random() * 0.1, at, echo: 0.3 });
       this.sound.play(`stone${1 + Math.floor(Math.random() * 8)}`, { gain: 0.3, rate: 1.12, at, reach: 9, echo: 0.8 });
     };
     this.player.onLand = (impact) => {
       const { x, y, z, wet } = this.player;
+      if (this.realm) {
+        this.realm.tread('land', clamp(impact / 2));
+        return;
+      }
       const hard = clamp(impact / 5.5, 0.3, 1.2);
       this.sound.play(wet ? `water${1 + Math.floor(Math.random() * 5)}` : 'land', { gain: (wet ? 0.8 : 0.5) * hard, rate: 0.9 + Math.random() * 0.1, at: { x, y, z }, reach: 9, echo: 0.9 });
       if (wet) this.damp = 14;
       this.save.steps++;
       for (const f of this.onLand) f(impact, wet);
     };
-    this.player.onSink = () => void this.fetch();
+    this.player.onSink = () => {
+      if (!this.depths.take()) void this.fetch();
+    };
     this.settle();
   }
 
@@ -287,14 +326,14 @@ export class Stage {
       this.director.skip();
       return;
     }
-    if (!this.walking || this.arena) return;
+    if (!this.walking || (this.arena && !this.realm)) return;
     if (twice && this.player.goal) {
       this.player.goal.run = true;
       return;
     }
     if (this.active?.tap?.(x, y)) return;
     const { o, d } = this.ray(x, y);
-    if (this.companion?.touch(o, d)) return;
+    if (this.companion?.touch(o, d) || this.realm?.tap?.(x, y)) return;
     const p = new Vector3();
     for (let t = 1; t < 70; t += 0.2) {
       p.copy(o).addScaledVector(d, t);
@@ -313,14 +352,44 @@ export class Stage {
   private damp = 0;
   private goalAt = new Vector3();
 
-  /** Nobody drowns here: whoever falls into the sea is brought back to where they last stood. */
-  private async fetch() {
-    const { player } = this;
-    const [x, z] = [player.x, player.z];
+  /** The visitor, their light and whoever goes with them change over to another world. */
+  cross(r: Realm) {
+    const { x, z, heading, y } = this.player.footing;
+    const { engine } = this;
+    const { scene } = engine;
+    const goods = [this.figure.group, this.lamp.points, this.dust.points, ...(this.companion ? [this.companion.group] : [])];
+    const back = this.ground.swap(r.floors, r.colliders);
+    r.scene.add(...goods);
+    engine.scene = r.scene;
+    engine.mirrorOn = false;
+    this.realm = r;
+    this.arena = {
+      home: [x, z, heading, y],
+      leave: () => {
+        back();
+        scene.add(...goods);
+        engine.scene = scene;
+        engine.mirrorOn = true;
+        this.realm = this.arena = null;
+        r.left();
+      },
+    };
+    this.persist();
+  }
+
+  /** The visitor goes under: rings, drops, and the sound of it. */
+  splash() {
+    const { x, z } = this.player;
     this.sea.ring(x, z, 1);
     this.sea.ring(x, z, 0.45);
     this.spray.burst({ x, y: 0.02, z }, { count: 240, out: 1.3, up: 4.8, wide: 0.45, size: 0.022, life: 1.5 });
     this.sound.play('splash', { gain: 0.8, at: { x, y: 0, z }, reach: 12, echo: 0.9 });
+  }
+
+  /** Nobody drowns here: whoever falls into the sea is brought back to where they last stood. */
+  private async fetch() {
+    const { player } = this;
+    this.splash();
     await this.director.scene(async () => {
       this.input.release();
       await this.director.wait(0.45);
@@ -435,12 +504,14 @@ export class Stage {
       wx = fx * input.move.y - fz * input.move.x;
       wz = fz * input.move.y + fx * input.move.x;
     } else player.goal = null;
-    player.limit = here?.pace ?? 9;
+    player.limit = this.realm?.pace ?? here?.pace ?? 9;
     player.update(dt, wx, wz, input.run, input.rising);
     if (this.walking && !this.arena) {
       this.save.seconds += dt;
       this.trace.add(player.x, player.z, this.save.seconds);
     }
+
+    this.realm?.frame(dt);
 
     // Causeway lanterns catch light one pair after another.
     if (this.walking) {
@@ -458,11 +529,11 @@ export class Stage {
     const shade = p.spot === 'work' ? SHADE[p.k] : 1;
     this.ambient += (shade - this.ambient) * (1 - Math.exp(-dt * 1.4));
     this.lamp.power += ((here?.glow ?? mix(1.1, 1.8, 1 - this.ambient)) * (1 - 0.6 * shared.uDawn.value) - this.lamp.power) * (1 - Math.exp(-dt * 2));
-    rig.framing = (!this.leaving && here?.framing) || FRAMES[p.spot];
+    rig.framing = this.realm?.framing ?? ((!this.leaving && here?.framing) || FRAMES[p.spot]);
     rig.confine = here?.confine ? (eye) => here.confine!(eye) : null;
     if (!this.director.playing && this.walking) rig.view = null;
     this.figure.perch(player, this.perch);
-    for (const w of this.works) w.update(dt, w === here);
+    if (!this.realm) for (const w of this.works) w.update(dt, w === here);
     this.turnAway(dt, here);
     for (const f of this.onFrame) f(dt);
     this.spray.update();
@@ -480,7 +551,7 @@ export class Stage {
     const du = this.dust.uniforms;
     du.uAmbient.value = this.ambient;
     const [hx, hz] = onAxis(1, 0, HIBIKI.z);
-    du.uBeam.value.set(hx, hz, HIBIKI.oculus * 1.02, Math.hypot(player.x - hx, player.z - hz) < 14 ? shared.uShaft.value : 0);
+    du.uBeam.value.set(hx, hz, HIBIKI.oculus * 1.02, !this.realm && Math.hypot(player.x - hx, player.z - hz) < 14 ? shared.uShaft.value : 0);
     shared.uPlane.value = this.active?.k === 4 ? NAGARE.water : 0;
 
     const yaw = Math.atan2(rig.at.x - rig.eye.x, rig.at.z - rig.eye.z) + Math.PI;
@@ -545,8 +616,10 @@ export class Stage {
     await this.director.scene(async () => {
       await this.fade(0, 0.5);
       this.arena?.leave();
-      const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : this.entrance(k);
+      // Seven is the edge of the pool, for whoever wants to go down again.
+      const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : k === 7 ? [-11.2, 11.2, Math.PI * 0.75] : this.entrance(k);
       this.stand(x, z, heading, 1.2);
+      this.companion?.come();
       await this.fade(1, 0.8);
     });
   }

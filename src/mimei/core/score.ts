@@ -19,7 +19,7 @@ interface Loop {
 export class Score {
   private loops = new Map<string, Loop>();
   private from = 0;
-  private mode: 'night' | 'finale' | 'day' | 'hunt' = 'night';
+  private mode: 'night' | 'finale' | 'day' | 'hunt' | 'deep' = 'night';
   /** The fight: 0 is silence, 1 the drums, 2 the dance they turn into. */
   private heat = 0;
   private dance: Playing | null = null;
@@ -61,11 +61,14 @@ export class Score {
     PARTS.forEach((name, i) => this.keep(name, night ? given[i + 1] * (0.86 - 0.05 * many) : 0, night ? 6 : 3));
     if (night && many > 5.5) this.sound.preload('finale', 'morning');
     const hunt = this.mode === 'hunt';
-    this.keep('air', this.mode === 'finale' || hunt ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
-    this.keep('sea', given[4] * (this.mode === 'finale' ? 0.06 : 0.17), 5, 'sfx');
+    const deep = this.mode === 'deep';
+    this.keep('air', deep ? 0 : this.mode === 'finale' || hunt ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
+    this.keep('sea', deep ? 0 : given[4] * (this.mode === 'finale' ? 0.06 : 0.17), 5, 'sfx');
     const day = this.mode === 'day';
-    this.keep('dawn', day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, hunt ? 0.6 : 9);
-    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : 12, 'sfx');
+    this.keep('dawn', day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, hunt ? 0.6 : deep ? 1.2 : 9);
+    this.keep('deep', deep ? 0.6 : 0, deep ? 8 : 1.5);
+    this.keep('under', deep ? 0.5 : 0, deep ? 1.5 : 0.8, 'sfx');
+    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : deep ? 0.6 : 12, 'sfx');
   }
 
   /** Begin the last piece. */
@@ -96,6 +99,15 @@ export class Score {
     this.last = this.small = null;
     this.hold = 0;
     this.strike(heat);
+  }
+  /** Under water nothing of the day can be heard. */
+  dive() {
+    this.mode = 'deep';
+    this.wait = 0;
+    this.small?.stop(1);
+    this.last?.stop(1);
+    this.small = this.last = null;
+    this.hold = 0;
   }
   private strike(heat: number) {
     if (heat === this.heat) return;

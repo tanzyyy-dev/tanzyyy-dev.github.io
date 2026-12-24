@@ -94,6 +94,8 @@ export class Pup {
   /** Wet through, until it shakes itself. */
   soaked = 0;
   shown = false;
+  /** Carried along by something: it sits where it is put. */
+  held: { x: number; y: number; z: number; heading: number } | null = null;
   private speed = 0;
   private prints = new Prints();
   private trick: { name: Trick; t: number; long: number } | null = null;
@@ -164,6 +166,11 @@ export class Pup {
     s.ui.cry(s.text.hunt.tricks[name][0]);
   }
 
+  /** The middle of its head. */
+  crown(out: Vector3) {
+    return this.body.on('skull', 0, 0.15, 0.75, out);
+  }
+
   /** Shakes itself from nose to tail. */
   shake() {
     this.trick = { name: 'shake', t: 0, long: 1.3 };
@@ -196,7 +203,17 @@ export class Pup {
     this.remember();
     const away = hypot(player.x - this.x, player.z - this.z);
 
-    if (this.trick) this.perform(dt, time);
+    if (this.held) {
+      Object.assign(this, this.held);
+      this.speed = 0;
+      this.sitting = 1;
+      this.trick = this.hop = null;
+      const p = sit(body, time, 1);
+      p.wag = 0.5 * sin(s.time * 9);
+      p.ears = -0.3;
+      this.crumbs = [];
+    } else if (player.afloat && this.sink(dt, time)) this.trick = this.hop = null;
+    else if (this.trick) this.perform(dt, time);
     else if (this.hop) this.fly(dt);
     else {
       this.travel(dt, away);
@@ -226,6 +243,26 @@ export class Pup {
     this.sync(dt);
   }
 
+  /** Under water it paddles down to the ground, at the visitor's side. */
+  private sink(dt: number, time: number) {
+    const { player, ground } = this.s;
+    const g = ground.height(this.x, this.z, this.y, 1, 99);
+    if (!g || this.y < g.y + 0.12) return false;
+    this.y = max(g.y, this.y - dt * 1.5);
+    this.sitting = 0;
+    this.crumbs = [];
+    const k = 1 - Math.exp(-dt * 0.8);
+    this.x += (player.x + sin(player.heading + 2) * 1.5 - this.x) * k;
+    this.z += (player.z + cos(player.heading + 2) * 1.5 - this.z) * k;
+    this.heading += wrap(player.heading - this.heading) * k;
+    this.speed = 1.1;
+    const p = rest(this.body, time, 0.5);
+    p.neck = 0.9;
+    p.ears = -0.5;
+    p.wag = 0.4 * sin(time * 3);
+    return true;
+  }
+
   private sync(dt: number) {
     const b = this.body;
     [b.x, b.y, b.z, b.heading] = [this.x, this.y, this.z, this.heading];
@@ -244,15 +281,15 @@ export class Pup {
     const { player } = this.s;
     const jump = hypot(player.x - this.seen.x, player.z - this.seen.z);
     if (Number.isNaN(this.seen.x) || jump > 0.6) {
-      if (jump > 7 && !this.lead) this.fetch();
+      if (jump > 7 && !this.lead) this.come();
       this.seen.set(player.x, player.y, player.z);
       const floor = !player.air && !player.sunk && !!this.s.ground.height(player.x, player.z, player.y);
       this.crumbs.push({ x: player.x, y: player.y, z: player.z, floor });
       if (this.crumbs.length > 160) this.crumbs.shift();
     }
   }
-  /** The visitor was carried off by the plan: it is there already. */
-  private fetch() {
+  /** The visitor was carried off by the plan, or has gone to another world: it is there already. */
+  come() {
     const { player, ground } = this.s;
     for (const a of [2.4, -2.4, 2.9, -1.6, 1.6, 0.4, 0]) {
       const [x, z] = [player.x + sin(player.heading + a) * 1.3, player.z + cos(player.heading + a) * 1.3];
@@ -261,7 +298,8 @@ export class Pup {
       this.place(x, z, player.heading, f.y);
       return;
     }
-    this.place(player.x, player.z, player.heading, player.y);
+    const side = player.afloat ? 1.3 : 0;
+    this.place(player.x + sin(player.heading + 2) * side, player.z + cos(player.heading + 2) * side, player.heading, player.y);
   }
 
   private travel(dt: number, away: number) {
@@ -328,7 +366,7 @@ export class Pup {
     if (c && !this.lead) {
       const d = hypot(c.x - this.x, c.z - this.z);
       if (d < 6) this.hop = { t: 0, long: 0.28 + d * 0.11, from: new Vector3(this.x, this.y, this.z), to: new Vector3(c.x, c.y, c.z) };
-      else if (away > 14) this.fetch();
+      else if (away > 14) this.come();
     }
   }
   /** Whether one could walk straight to this place. */
