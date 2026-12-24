@@ -1,10 +1,10 @@
 import { BufferAttribute, BufferGeometry, Color, GLSL3, Mesh, ShaderMaterial, type IUniform } from 'three';
 import { clamp } from '../core/director';
 import { GLSL, uniforms } from '../core/shared';
-import { block, egg, facing, limb, open, smin, type Field, type P } from '../world/carve';
+import { block, egg, facing, limb, open, smin, surface, type Field, type P } from '../world/carve';
 import { OPEN_AIR } from '../world/loose';
 import type { Looks } from './looks';
-import { bones, melt, surface, type Joint } from './young';
+import { bones, melt, type Joint } from './young';
 
 /**
  * Clothes for the small dog. They are cut around the body in the pose in which

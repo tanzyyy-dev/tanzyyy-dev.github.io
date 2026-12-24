@@ -16,6 +16,8 @@ import type { Text } from './ui/text';
 import type { Driven } from './beast/pup';
 import { Depths } from './world/depths';
 import { createDust } from './world/dust';
+import { FIRST, alike } from './wear/me';
+import type { Outfit } from './wear/outfit';
 import { Figure } from './world/figure';
 import { Flora } from './world/flora';
 import { Islet } from './world/islet';
@@ -84,7 +86,7 @@ export interface Realm {
   /** It lies under the open sky and on the open sea: both come along. */
   outside?: boolean;
   /** While this is set the visitor stands still, and what the hands do is done by somebody else. */
-  chase?: { view: View; ear: Vector3; lamp: Vector3; leap(): void } | null;
+  chase?: { view: View; ear: Vector3; lamp: Vector3; near?: boolean; leap(): void } | null;
   /** The eyes stay where this says, while the visitor walks about in it. */
   eyes?: View | null;
   /** The visitor has fallen into the sea; true if the realm itself brings them back. */
@@ -286,7 +288,7 @@ export class Stage {
       this.score.choose(this.save.songs?.tune);
       this.score.day();
       this.ui.day(true);
-      void this.unveil();
+      void this.unveil().then(() => this.redress());
     }
     this.apply();
   }
@@ -300,6 +302,26 @@ export class Stage {
       console.warn(e);
     }
   }
+
+  /** What the visitor put on in the morning. The finale never comes here: there everybody wears the cloak. */
+  private async redress() {
+    const { me } = this.save;
+    if (!me || alike(me, FIRST)) return;
+    try {
+      await (await this.wardrobe()).dress(me);
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+  /** Other clothes and hairstyles are fetched once somebody asks for them. */
+  wardrobe() {
+    return (this.outfit ??= import('./wear/outfit').then(async ({ Outfit }) => {
+      const outfit = await Outfit.load(this.figure, this.quality.mobile);
+      this.figure.hang(outfit);
+      return outfit;
+    }));
+  }
+  private outfit: Promise<Outfit> | null = null;
 
   private nearestSouth() {
     let z = 103;
@@ -567,7 +589,7 @@ export class Stage {
 
     rig.breathe = this.settings.calm ? 0 : 1;
     rig.update(dt, this.time, player, input);
-    this.figure.show(clamp((rig.eye.distanceTo(new Vector3(player.x, player.y + 1.2, player.z)) - 0.75) / 0.6));
+    this.figure.show(chase?.near ? 1 : clamp((rig.eye.distanceTo(new Vector3(player.x, player.y + 1.2, player.z)) - 0.75) / 0.6));
     const du = this.dust.uniforms;
     du.uAmbient.value = this.ambient;
     const [hx, hz] = onAxis(1, 0, HIBIKI.z);

@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
+import type { Outfit } from '../wear/outfit';
 
 /**
  * The visitor: a hooded cloak, and no face until the morning. The cloth is a
@@ -166,10 +167,15 @@ export class Figure {
     uShow: { value: 1 },
     /** 1: there is a face in the hood; 2: hood and shoulders are left to the portrait of the finale. */
     uFace: { value: 0 },
+    /** Colours of wool and lining, as multiples of what they were in the night. */
+    uWool: { value: new Vector3(1, 1, 1) },
+    uLining: { value: new Vector3(1, 1, 1) },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
   });
   private face: Face | null = null;
+  private outfit: Outfit | null = null;
+  private worn: 'hood' | 'cloak' | 'none' = 'hood';
   mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
   constructor() {
@@ -207,6 +213,7 @@ export class Figure {
           uniform float uAmbient;
           uniform float uShow;
           uniform float uFace;
+          uniform vec3 uWool, uLining;
           uniform vec4 uGait;
           in vec3 vWorld;
           in vec3 vN;
@@ -217,7 +224,8 @@ export class Figure {
           void main() {
             if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
             /* With a face the darkness inside the hood gives way to the lining. */
-            if (uFace > 1.5 && (vForm.z > 0.5 || vForm.y > 0.80) || uFace > 0.5 && abs(vForm.z - 2.0) < 0.5) discard;
+            if (uFace > 2.5 && (vForm.z > 0.5 || vForm.y > 0.86)) discard;
+            if (uFace > 1.5 && uFace < 2.5 && (vForm.z > 0.5 || vForm.y > 0.80) || uFace > 0.5 && abs(vForm.z - 2.0) < 0.5) discard;
             vec3 V = normalize(cameraPosition - vWorld);
             float a = mod(vForm.x + PI, 2.0 * PI) - PI;
             float opening = 0.0;
@@ -237,11 +245,11 @@ export class Figure {
             vec3 weave = texture(uNoise, vec2(vForm.x * 1.9, vForm.y * 2.6)).rgb;
             N = normalize(N + vec3(weave.r - 0.5, weave.g - 0.5, 0.0) * 0.22);
 
-            vec3 albedo = mix(vec3(0.085, 0.090, 0.118), vec3(0.120, 0.120, 0.145), weave.b);
-            if (lining || vForm.y < 0.022 && vForm.z < 0.5) albedo = vec3(0.42, 0.085, 0.045);
+            vec3 albedo = mix(vec3(0.085, 0.090, 0.118), vec3(0.120, 0.120, 0.145), weave.b) * uWool;
+            if (lining || vForm.y < 0.022 && vForm.z < 0.5) albedo = vec3(0.42, 0.085, 0.045) * uLining;
             /* Inside the hood: red silk that goes dark behind the head. */
             float deep = lining && vForm.z > 0.5 ? smoothstep(0.85, 1.9, abs(a)) : 0.0;
-            if (lining && vForm.z > 0.5) albedo = mix(vec3(0.20, 0.018, 0.017), vec3(0.29, 0.034, 0.026), weave.b);
+            if (lining && vForm.z > 0.5) albedo = mix(vec3(0.20, 0.018, 0.017), vec3(0.29, 0.034, 0.026), weave.b) * uLining;
             if (vForm.z > 1.5) albedo = vec3(0.004);
             float damp = uGait.w * (1.0 - smoothstep(0.02, 0.30, vForm.y)) * step(vForm.z, 0.5);
             albedo *= 1.0 - 0.6 * damp;
@@ -263,7 +271,7 @@ export class Figure {
             E += lampLight(vWorld, N) * 0.9;
             if (lining) E *= vForm.z > 0.5 ? mix(0.95, 0.10, deep) : 0.45;
             /* The shoulders under the cape, seen past the chin. */
-            if (uFace > 0.5 && vForm.z < 0.5) E *= 1.0 - 0.92 * smoothstep(0.84, 0.91, vForm.y);
+            if (uFace > 0.5 && uFace < 2.5 && vForm.z < 0.5) E *= 1.0 - 0.92 * smoothstep(0.84, 0.91, vForm.y);
             vec3 c = albedo * E;
             /* Nap of the wool: light grazes along the outline of the body. The side of a fold looks at the next fold,
                not at the sky; lit as well, it would be a line thinner than a pixel and break into dots. */
@@ -310,7 +318,8 @@ export class Figure {
     shared.uFigure.value.set(p.x, p.y, p.z);
     const sun = shared.uSunDir.value;
     this.own.uSunIn.value.set(sun.x * c - sun.z * s, sun.y, sun.x * s + sun.z * c);
-    this.face?.update(dt, time, p, eye);
+    if (this.worn === 'hood') this.face?.update(dt, time, p, eye);
+    this.outfit?.update(dt, time, p, eye);
   }
 
   /** The face has come back and stays. */
@@ -319,19 +328,38 @@ export class Figure {
     this.face = face;
     face.wear(this.own);
     this.group.add(face.group);
-    this.bare = this.own.uFace.value > 1.5;
+    this.bare = this.own.uFace.value === 2;
+  }
+  /** How the body moves, for whatever else is worn on it. */
+  get moves(): Record<string, IUniform> {
+    return this.own;
+  }
+  /** Other clothes than the cloak hang here. */
+  hang(outfit: Outfit) {
+    if (this.outfit) return;
+    this.outfit = outfit;
+    this.group.add(outfit.group);
+  }
+  /** How much of the cloak is worn, and in what colours. */
+  don(worn: 'hood' | 'cloak' | 'none', wool: readonly number[], lining: readonly number[]) {
+    this.worn = worn;
+    const [uWool, uLining] = [this.own.uWool.value, this.own.uLining.value];
+    uWool.set(wool[0] / 0.102, wool[1] / 0.105, wool[2] / 0.131);
+    uLining.set(lining[0] / 0.42, lining[1] / 0.085, lining[2] / 0.045);
+    this.bare = false;
+    this.mesh.visible = worn !== 'none';
   }
   /** Without hood and shoulders, for as long as the portrait stands in their place. */
   set bare(on: boolean) {
-    this.own.uFace.value = on ? 2 : this.face ? 1 : 0;
-    if (this.face) this.face.group.visible = !on;
+    this.own.uFace.value = on ? 2 : this.worn !== 'hood' ? 3 : this.face ? 1 : 0;
+    if (this.face) this.face.group.visible = !on && this.worn === 'hood';
   }
 
   /** Dissolve the figure when the camera has to pass through it. */
   show(v: number) {
-    if (this.own.uFace.value > 1.5) v = 1;
+    if (this.own.uFace.value === 2) v = 1;
     this.own.uShow.value = v;
-    this.mesh.visible = v > 0.01;
+    this.mesh.visible = v > 0.01 && this.worn !== 'none';
   }
 
   /** Where the companion light likes to hover: over the right shoulder. */

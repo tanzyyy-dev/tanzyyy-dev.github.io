@@ -1,3 +1,4 @@
+import { FIRST, alike } from '../wear/me';
 import type { Save, Settings } from '../core/state';
 import { SONGS } from '../song/songs';
 import { AXES, ISLET, axisAngle, onAxis } from '../world/plan';
@@ -30,6 +31,10 @@ export interface Wardrobe {
   now(): Record<string, string>;
   /** A row that has no effect at the moment. */
   idle(key: string): boolean;
+  /** What is looked at reaches the upper edge of the picture: hints stand below it. */
+  tall?: boolean;
+  /** A row has been turned to. */
+  open?(key: string): void;
   pick(key: string, id: string): void;
   acts: [name: string, fn: () => void][];
   done: [name: string, fn: () => void];
@@ -300,7 +305,7 @@ export class Ui {
     if (s?.done && s.sea !== undefined) this.door(list, 7, this.text.deep.place, this.text.deep.met([1, 2, 4, 8].filter((q) => s.sea! & q).length));
     if (s?.done && s.dream) this.door(list, 8, this.text.dream.place, this.text.dream.best(s.dream.best, s.dream.blows));
     if (s?.done && s.songs) this.door(list, 11, this.text.song.place, this.text.song.heard(SONGS.filter((_, i) => s.songs!.heard & (1 << i)).length));
-    if (s?.done && s.dog) this.door(list, 12, this.text.dress.place, this.text.dress.now(s.dog));
+    if (s?.done && s.dog) this.door(list, 12, this.text.dress.place, s.me && !alike(s.me, FIRST) ? this.text.dress.both(s.me, s.dog) : this.text.dress.now(s.dog));
     if (s?.done && s.race) this.door(list, 13, this.text.race.place, this.text.race.best(s.race.best));
     if (s?.done && s.parade) this.door(list, 14, this.text.parade.place, this.text.parade.seen(s.parade));
     if (s?.done && s.words) this.door(list, 15, this.text.words.place, this.text.words.most(s.words.best));
@@ -403,7 +408,7 @@ export class Ui {
    */
   wardrobe(w: Wardrobe | null) {
     const box = this.dressBox;
-    document.body.dataset.dressing = w ? '1' : '0';
+    document.body.dataset.dressing = w ? (w.tall ? 'tall' : '1') : '0';
     box.hidden = !w;
     if (!w) {
       const inside = box.contains(document.activeElement);
@@ -435,6 +440,7 @@ export class Ui {
     };
     const turn = (to: Wardrobe['rows'][number]) => {
       row = to;
+      w.open?.(row.key);
       options.setAttribute('aria-label', row.name);
       options.replaceChildren(...row.options.map((o) => {
         const b = button(o.name, () => {
@@ -448,6 +454,7 @@ export class Ui {
         return b;
       }));
       paint();
+      document.body.style.setProperty('--panel', `${this.covered}px`);
       options.scrollLeft = 0;
       options.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     };

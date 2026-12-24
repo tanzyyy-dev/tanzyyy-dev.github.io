@@ -19,6 +19,8 @@ export const HOME = at(PI - 0.36, 5.3);
 /** Where the visitor arrives, with a gap between the cloths behind them for the eyes, and where they stand while the dog is looked at. */
 export const START = { ...at(PI + 0.36, 3.5), heading: FACING + 0.25 };
 export const ASIDE = at(-2.35, 1.95);
+/** Where the dog sits while the visitor is looked at. */
+export const BESIDE = at(1.22, 1.5);
 
 /** Half the width of a cloth's frame. */
 export const FRAME = 0.86;
