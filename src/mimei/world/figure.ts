@@ -46,6 +46,8 @@ export interface Face {
   /** Uniforms of the cloak: whoever wears the hood shares its movements. */
   wear(hood: Record<string, IUniform>): void;
   update(dt: number, time: number, p: Player, eye: Vector3): void;
+  /** Close the eyes for some seconds. */
+  rest(seconds: number): void;
 }
 
 export const shape = /* glsl */ `
@@ -170,6 +172,8 @@ export class Figure {
     /** Colours of wool and lining, as multiples of what they were in the night. */
     uWool: { value: new Vector3(1, 1, 1) },
     uLining: { value: new Vector3(1, 1, 1) },
+    /** What is painted on the face, whichever head is worn. */
+    uPaint: { value: new Vector4(0, 0, 0, 0) },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
   });
@@ -333,6 +337,14 @@ export class Figure {
   /** How the body moves, for whatever else is worn on it. */
   get moves(): Record<string, IUniform> {
     return this.own;
+  }
+  /** Make-up, as places in the lists of `wear/me.ts`. */
+  paint(at: readonly number[]) {
+    this.own.uPaint.value.fromArray(at as number[]);
+  }
+  rest(seconds: number) {
+    if (this.worn === 'hood') this.face?.rest(seconds);
+    else this.outfit?.rest(seconds);
   }
   /** Other clothes than the cloak hang here. */
   hang(outfit: Outfit) {

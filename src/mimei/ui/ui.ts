@@ -1,4 +1,4 @@
-import { FIRST, alike } from '../wear/me';
+import { FIRST, WORN, alike } from '../wear/me';
 import type { Save, Settings } from '../core/state';
 import { SONGS } from '../song/songs';
 import { AXES, ISLET, axisAngle, onAxis } from '../world/plan';
@@ -27,9 +27,9 @@ export interface UiActions {
 /** What can be worn, in rows of one kind each. */
 export interface Wardrobe {
   name: string;
-  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[] }[];
+  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void }[];
   now(): Record<string, string>;
-  /** A row that has no effect at the moment. */
+  /** A row that has no effect at the moment. One with `go` leads to another panel instead. */
   idle(key: string): boolean;
   /** What is looked at reaches the upper edge of the picture: hints stand below it. */
   tall?: boolean;
@@ -305,7 +305,7 @@ export class Ui {
     if (s?.done && s.sea !== undefined) this.door(list, 7, this.text.deep.place, this.text.deep.met([1, 2, 4, 8].filter((q) => s.sea! & q).length));
     if (s?.done && s.dream) this.door(list, 8, this.text.dream.place, this.text.dream.best(s.dream.best, s.dream.blows));
     if (s?.done && s.songs) this.door(list, 11, this.text.song.place, this.text.song.heard(SONGS.filter((_, i) => s.songs!.heard & (1 << i)).length));
-    if (s?.done && s.dog) this.door(list, 12, this.text.dress.place, s.me && !alike(s.me, FIRST) ? this.text.dress.both(s.me, s.dog) : this.text.dress.now(s.dog));
+    if (s?.done && s.dog) this.door(list, 12, this.text.dress.place, s.me && !alike(s.me, FIRST, WORN) ? this.text.dress.worn(s.me) : this.text.dress.now(s.dog));
     if (s?.done && s.race) this.door(list, 13, this.text.race.place, this.text.race.best(s.race.best));
     if (s?.done && s.parade) this.door(list, 14, this.text.parade.place, this.text.parade.seen(s.parade));
     if (s?.done && s.words) this.door(list, 15, this.text.words.place, this.text.words.most(s.words.best));
@@ -433,7 +433,7 @@ export class Ui {
     const paint = () => {
       const now = w.now();
       [...tabs.children].forEach((b, i) => {
-        b.setAttribute('aria-pressed', String(w.rows[i] === row));
+        if (!w.rows[i].go) b.setAttribute('aria-pressed', String(w.rows[i] === row));
         (b as HTMLButtonElement).disabled = w.idle(w.rows[i].key);
       });
       [...options.children].forEach((b, i) => b.setAttribute('aria-pressed', String(row.options[i].id === now[row.key])));
@@ -458,14 +458,17 @@ export class Ui {
       options.scrollLeft = 0;
       options.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     };
-    tabs.append(...w.rows.map((r) => button(r.name, () => turn(r))));
+    tabs.append(...w.rows.map((r) => button(r.name, r.go ?? (() => turn(r)), r.go ? 'door' : '')));
     acts.append(...w.acts.map(([name, fn]) => button(name, () => {
       fn();
       if (w.idle(row.key)) turn(w.rows[0]);
       paint();
     })), button(w.done[0], w.done[1], 'done'));
+    // One panel may lead to another: the keys stay in it.
+    const inside = box.contains(document.activeElement);
     box.replaceChildren(tabs, options, acts);
     turn(row);
+    if (inside) tabs.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
   /** Pixels of the lower edge of the picture that are covered by it. */
   get covered() {

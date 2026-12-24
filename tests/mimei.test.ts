@@ -15,6 +15,7 @@ import { partOf } from '../src/mimei/beast/young';
 import * as room from '../src/mimei/dress/place';
 import { PATTERNS, SOLID } from '../src/mimei/wear/cut';
 import * as me from '../src/mimei/wear/me';
+import { Figure } from '../src/mimei/world/figure';
 import { comb, skull, type Tresses } from '../src/mimei/wear/tresses';
 import { GATE, RING, SONGS, USUAL, lampAt, song, stoneAt } from '../src/mimei/song/songs';
 import { text } from '../src/mimei/ui/text';
@@ -488,14 +489,20 @@ test('visitor: whatever was remembered can be worn, has a name, and hair is neve
   assert.equal(me.changed(me.FIRST, 'dye', 'pine').wear, 'cloak');
   assert.equal(me.changed({ ...me.FIRST, wear: 'robe' }, 'tint', 'ash').wear, 'robe');
   for (const lang of ['ja', 'en'] as const) {
-    const { my, both } = text[lang].dress;
+    const { my, worn } = text[lang].dress;
     for (const k of me.TRAITS) {
       assert.ok(my.traits[k]);
       assert.deepEqual(Object.keys(my.kinds[k]), [...me.LOOKS[k]]);
     }
-    assert.ok(both(me.FIRST, BORN).length > 4);
+    assert.ok(worn(me.FIRST).length > 4);
   }
   for (const dye of me.LOOKS.dye) assert.ok(me.CLOTH[dye]);
+  // Every look is chosen in one of the two panels; paint does not take the hood down, and the first face is bare.
+  assert.deepEqual([...me.WORN, ...me.PAINTED], me.TRAITS);
+  assert.equal(me.changed(me.FIRST, 'lips', 'red').wear, 'cloak');
+  assert.deepEqual(me.painted(me.FIRST), [0, 0, 0, 0]);
+  assert.deepEqual(new Figure().moves.uPaint.value.toArray(), [0, 0, 0, 0]);
+  assert.deepEqual(me.painted(me.looksOf({ lips: 'beetle', eyes: 'gold', mark: 'moon' })), [4, 3, 0, 2]);
 });
 
 test('visitor: every piece of cloth is whole inside its box, and every garment reaches the ground', () => {

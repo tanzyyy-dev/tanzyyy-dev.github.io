@@ -36,9 +36,9 @@ export class Room implements Realm {
   chase: { view: View; ear: Vector3; lamp: Vector3; near: boolean; leap(): void } | null = null;
   /** Who stands on the stone. */
   private who: 'me' | 'dog' = 'dog';
-  /** 1: the eyes are near the head, to see the hair. */
+  /** How near the eyes are: 0 sees everything, 1 the hair, 2 the face. */
   private nearness = 0;
-  private closer = false;
+  private closer = 0;
   /** What is left of a turn on the spot, in radians. */
   private twirl = 0;
   private glow = new Glow(12);
@@ -122,7 +122,7 @@ export class Room implements Realm {
     this.busy = true;
     this.who = who;
     this.nearness = this.twirl = 0;
-    this.closer = false;
+    this.closer = 0;
     s.input.release();
     s.ui.label(null);
     s.ui.hint(null);
@@ -194,33 +194,32 @@ export class Room implements Realm {
     });
     s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
-  private showMe() {
+  private showMe(face = false) {
     const { s } = this;
     const t = s.text.dress;
-    const hues = (k: me.Trait, id: string) => (k === 'dye' ? css(me.CLOTH[id as me.Looks['dye']][0]) : k === 'tint' ? css(me.TINTS[id as me.Looks['tint']]) : undefined);
+    const now = () => this.s.save.me!;
+    const row = (k: me.Trait) => ({
+      key: k as string,
+      name: t.my.traits[k],
+      options: me.LOOKS[k].map((id) => ({ id: id as string, name: (t.my.kinds[k] as Record<string, string>)[id], tint: css(me.HUES[k]?.[id]) })),
+    });
+    const door = (name: string, to: boolean) => ({ key: '', name, options: [], go: () => this.showMe(to) });
+    const any = (all: readonly me.Trait[]) => this.wear(me.looksOf({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>(k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k], now()[k])])) }));
+    this.closer = face ? 2 : 0;
     s.ui.wardrobe({
-      name: t.mine,
-      rows: me.TRAITS.map((k) => ({
-        key: k,
-        name: t.my.traits[k],
-        options: me.LOOKS[k].map((id) => ({ id, name: (t.my.kinds[k] as Record<string, string>)[id], tint: hues(k, id) })),
-      })),
-      now: () => this.s.save.me!,
+      name: face ? t.face : t.mine,
+      rows: face ? [...me.PAINTED.map(row), door(t.clothes, false)] : [...me.WORN.map(row), door(t.face, true)],
+      now,
       idle: () => false,
       tall: true,
-      open: (k) => (this.closer = k === 'hair' || k === 'tint'),
-      pick: (k, id) => this.wear(me.changed(this.s.save.me!, k as me.Trait, id)),
-      acts: [
-        [t.twirl, () => (this.twirl ||= 2 * PI)],
-        [t.any, () => {
-          const now = this.s.save.me!;
-          this.wear(me.looksOf({ wear: other(me.LOOKS.wear.slice(1), now.wear), dye: other(me.LOOKS.dye, now.dye), hair: other(me.LOOKS.hair, now.hair), tint: other(me.LOOKS.tint, now.tint) }));
-        }],
-        [t.first, () => this.wear({ ...me.FIRST })],
-      ],
+      open: (k) => (this.closer = face ? 2 : k === 'hair' || k === 'tint' ? 1 : 0),
+      pick: (k, id) => this.wear(me.changed(now(), k as me.Trait, id)),
+      acts: face
+        ? [[t.shut, () => s.figure.rest(2.6)], [t.any, () => any(me.PAINTED)], [t.bare, () => this.wear({ ...now(), lips: 'bare', eyes: 'bare', cheeks: 'bare', mark: 'none' })]]
+        : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST })]],
       done: [t.done, () => this.close()],
     });
-    s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
+    if (this.since < 9) s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
   private wear(to: me.Looks) {
     const { s } = this;
@@ -229,15 +228,17 @@ export class Room implements Realm {
     s.save.me = to;
     s.persist();
     const news = me.TRAITS.filter((k) => from[k] !== to[k]);
+    s.figure.paint(me.painted(to));
     s.ui.tell(news.map((k) => (s.text.dress.my.kinds[k] as Record<string, string>)[to[k]]).join(' '));
-    void s.wardrobe().then((o) => o.dress(to)).then((ok) => {
+    const sewn = !me.alike(from, to, me.WORN);
+    void (sewn ? s.wardrobe().then((o) => o.dress(to)) : Promise.resolve(true)).then((ok) => {
       if (!ok || s.realm !== this || !this.chase) return;
       const { sound, player } = s;
       const cloth = from.wear !== to.wear;
       const at = { x: player.x, y: player.y + (cloth ? 0.9 : 1.55), z: player.z };
       if (cloth) sound.play(`cloth${any(4)}`, { gain: 0.7, rate: 0.9 + random() * 0.15, at, echo: 0.2 });
       if (cloth || from.hair !== to.hair) s.spray.burst(at, { count: 60, out: 0.7, up: 0.5, wide: cloth ? 0.42 : 0.2, size: 0.013, glow: 1, weight: 0.06, life: 1.1 });
-      sound.note('glass', [74, 77, 81, 86][me.TRAITS.indexOf(news[0])] ?? 81, { gain: 0.16, at, echo: 0.6 });
+      sound.note('glass', [74, 77, 81, 86, 88, 84, 79, 91][me.TRAITS.indexOf(news[0])] ?? 81, { gain: 0.16, at, echo: 0.6 });
     }).catch(console.warn);
   }
   /** Something else than now, in every respect that can be seen. */
@@ -344,10 +345,11 @@ export class Room implements Realm {
     this.hidden += (hidden - this.hidden) * (dt ? 1 - exp(-dt * 6) : 1);
     const covered = this.hidden;
     const upright = w < h;
-    this.nearness += ((this.closer ? 1 : 0) - this.nearness) * (dt ? 1 - exp(-dt * 4) : 1);
-    const n = this.nearness;
-    const r = (mine ? mix(3.5, 1.45, n) : upright ? 2.0 : 1.95) * this.far * (1 + 0.45 * covered);
-    const [x, y, z] = mine ? [0, STAND.y + mix(0.84, 1.47, n), 0] : [pup.driven ? pup.x : 0, STAND.y + 0.31, pup.driven ? pup.z : 0];
+    this.nearness += (this.closer - this.nearness) * (dt ? 1 - exp(-dt * 4) : 1);
+    const n = min(1, this.nearness);
+    const face = max(0, this.nearness - 1);
+    const r = (mine ? mix(mix(3.5, 1.45, n), 0.92, face) : upright ? 2.0 : 1.95) * this.far * (1 + 0.45 * covered);
+    const [x, y, z] = mine ? [0, STAND.y + mix(0.84, 1.47, n) + 0.045 * face, 0] : [pup.driven ? pup.x : 0, STAND.y + 0.31, pup.driven ? pup.z : 0];
     chase.view.eye.set(x + sin(a) * cos(this.above) * r, max(FLOOR.y + 0.12, y + sin(this.above) * r), z + cos(a) * cos(this.above) * r);
     if (mine) chase.view.fov = mix((upright ? 31 : 36) + 18 * covered, 32, n);
     const fov = ((chase.view.fov! * PI) / 360) * (upright ? 1.3 : 1);
@@ -375,7 +377,7 @@ export class Room implements Realm {
     glow.end();
   }
 }
-const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(255 * min(1, 1.25 * v) ** (1 / 2.2))).join(' ')})`;
+const css = (c?: readonly number[]) => c && `rgb(${c.map((v) => Math.round(255 * min(1, 1.25 * v) ** (1 / 2.2))).join(' ')})`;
 
 /* ------------------------------------------------------- stone and cloth */
 

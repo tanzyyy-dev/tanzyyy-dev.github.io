@@ -32,6 +32,11 @@ export interface DressText {
   me: string;
   mine: string;
   twirl: string;
+  /** The panel for the face, the way back from it, and what can be done there. */
+  face: string;
+  clothes: string;
+  shut: string;
+  bare: string;
   first: string;
   my: { traits: Record<MyTrait, string>; kinds: { [K in MyTrait]: Record<MyLooks[K], string> } };
   back: string;
@@ -46,7 +51,7 @@ export interface DressText {
   place: string;
   /** Its line in the plan. */
   now: (looks: Looks) => string;
-  both: (mine: MyLooks, looks: Looks) => string;
+  worn: (mine: MyLooks) => string;
 }
 
 /** One night of lanterns round the plaza. */
@@ -469,14 +474,22 @@ const ja: Text = {
     me: '自分の身支度',
     mine: '自分の身支度',
     twirl: 'まわる',
+    face: '化粧',
+    clothes: '服と髪',
+    shut: '目を閉じる',
+    bare: '素顔',
     first: 'もとの姿',
     my: {
-      traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色' },
+      traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', lips: '紅', eyes: '目元', cheeks: '頬', mark: '文様' },
       kinds: {
         wear: { cloak: 'いつもの外套', down: 'フードを下ろす', robe: '長衣', haori: '羽織と袴', dress: 'ドレス' },
         dye: { night: '夜', indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り' },
         hair: { own: '長い髪', bob: 'ボブ', short: '短い髪', up: '結い髪', braid: '三つ編み' },
         tint: { black: '黒', chestnut: '栗色', flax: '亜麻色', ash: '灰', indigo: '藍' },
+        lips: { bare: 'なし', cherry: '桜', red: '紅', grape: '葡萄', beetle: '玉虫' },
+        eyes: { bare: 'なし', wisteria: '藤', vermilion: '朱', gold: '金', ink: '墨' },
+        cheeks: { bare: 'なし', peach: '桃', evening: '夕映え', freckles: 'そばかす' },
+        mark: { none: 'なし', blossom: '花', moon: '月', ring: '環', stars: '星', waves: '波' },
       },
     },
     back: '美術館へ戻る',
@@ -496,7 +509,7 @@ const ja: Text = {
     },
     place: '水鏡の支度部屋',
     now: (l) => `${ja.dress.kinds.cut[l.cut]}・${l.wear === 'none' ? ja.dress.kinds.ears[l.ears] : ja.dress.kinds.wear[l.wear]}`,
-    both: (m, l) => `${m.wear === 'down' ? '外套' : ja.dress.my.kinds.wear[m.wear]}・${ja.dress.my.kinds.hair[m.hair]}／犬は${ja.dress.kinds.cut[l.cut]}`,
+    worn: (m) => `${m.wear === 'down' ? '外套' : ja.dress.my.kinds.wear[m.wear]}・${ja.dress.my.kinds.hair[m.hair]}`,
   },
   parade: {
     call: '流れの灯籠に、小さな灯が集まっている。',
@@ -767,14 +780,22 @@ const en: Text = {
     me: 'Dress yourself',
     mine: 'Dress yourself',
     twirl: 'Twirl',
+    face: 'Face',
+    clothes: 'Clothes',
+    shut: 'Close eyes',
+    bare: 'Bare face',
     first: 'As I came',
     my: {
-      traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour' },
+      traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', lips: 'Lips', eyes: 'Eyes', cheeks: 'Cheeks', mark: 'Mark' },
       kinds: {
         wear: { cloak: 'The old cloak', down: 'Hood down', robe: 'Long robe', haori: 'Haori and hakama', dress: 'Dress' },
         dye: { night: 'Night', indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed' },
         hair: { own: 'Long', bob: 'Bob', short: 'Short', up: 'Put up', braid: 'Braid' },
         tint: { black: 'Black', chestnut: 'Chestnut', flax: 'Flaxen', ash: 'Ash', indigo: 'Indigo' },
+        lips: { bare: 'Bare', cherry: 'Cherry', red: 'Red', grape: 'Grape', beetle: 'Jewel beetle' },
+        eyes: { bare: 'Bare', wisteria: 'Wisteria', vermilion: 'Vermilion', gold: 'Gold', ink: 'Ink' },
+        cheeks: { bare: 'Bare', peach: 'Peach', evening: 'Evening', freckles: 'Freckles' },
+        mark: { none: 'None', blossom: 'Blossom', moon: 'Moon', ring: 'Ring', stars: 'Stars', waves: 'Waves' },
       },
     },
     back: 'Back to the museum',
@@ -794,7 +815,7 @@ const en: Text = {
     },
     place: 'Room of the Standing Water',
     now: (l) => `${en.dress.kinds.cut[l.cut]}, ${(l.wear === 'none' ? en.dress.kinds.ears[l.ears] : en.dress.kinds.wear[l.wear]).toLowerCase()}`,
-    both: (m, l) => `${en.dress.my.kinds.wear[m.wear]}, ${en.dress.my.kinds.hair[m.hair].toLowerCase()}; dog: ${en.dress.kinds.cut[l.cut].toLowerCase()}`,
+    worn: (m) => `${en.dress.my.kinds.wear[m.wear]}, ${en.dress.my.kinds.hair[m.hair].toLowerCase()}`,
   },
   parade: {
     call: 'Small lights are gathering at the lantern of the current.',
