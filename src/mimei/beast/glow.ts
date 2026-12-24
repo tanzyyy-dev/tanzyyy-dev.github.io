@@ -1,8 +1,8 @@
 import { BufferAttribute, BufferGeometry, CustomBlending, DynamicDrawUsage, GLSL3, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, type Vector3Like } from 'three';
 import { GLSL, uniforms } from '../core/shared';
 
-/** What a glow is: fire between the stones, the swallowed sun, a knot at rest, a knot that can be undone, the visitor's own light, an open eye on the islet. */
-export const GLOW = { ember: 0, sun: 1, knot: 2, bare: 3, light: 4, eye: 5 } as const;
+/** What a glow is: fire between the stones, the swallowed sun, a knot at rest, a knot that can be undone, the visitor's own light, an open eye on the islet, a star of the dream. */
+export const GLOW = { ember: 0, sun: 1, knot: 2, bare: 3, light: 4, eye: 5, star: 6 } as const;
 
 /** Every light of the beast and of the one who faces it, gathered anew each frame and drawn at once. */
 export class Glow {
@@ -48,7 +48,11 @@ export class Glow {
           float beat = 0.88 + 0.12 * sin(uTime * 6.3 + vInfo.w * 5.0) * sin(uTime * 3.9 + vInfo.w * 3.0);
           vec3 c = vec3(0.0);
           float cover = 0.0;
-          if (kind == 0 || kind == 5) {
+          if (kind == 6) {
+            float cross4 = pow(sat(1.0 - abs(q.x) * abs(q.y) * 60.0), 3.0) * pow(1.0 - d, 3.0);
+            c = vec3(0.72, 0.86, 1.10) * (smoothstep(0.17, 0.02, d) * 3.2 + halo * 0.45 + cross4 * 0.35) * (0.9 + 0.1 * sin(uTime * 5.0 + vInfo.w * 3.0));
+          }
+          else if (kind == 0 || kind == 5) {
             c = FIRE * (halo * 0.75 + smoothstep(0.16, 0.0, d) * 1.6) * beat;
             /* Against a bright sky in the distance, light alone cannot be seen: there it is painted. */
             if (kind == 5) {

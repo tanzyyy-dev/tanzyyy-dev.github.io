@@ -21,7 +21,7 @@ export class Score {
   private loops = new Map<string, Loop>();
   private from = 0;
   private mode: 'night' | 'finale' | 'day' | 'hunt' | 'deep' | 'race' | 'song' = 'night';
-  /** The fight: 0 is silence, 1 the drums, 2 the dance they turn into. */
+  /** The fight: 0 is silence, 1 the drums, 2 the dance they turn into, 3 what is heard in a dream. */
   private heat = 0;
   private dance: Playing | null = null;
   private small: Playing | null = null;
@@ -163,8 +163,9 @@ export class Score {
     this.dance = null;
     if (!heat) return;
     // Always from its first beat, which falls together with whatever happens on the water.
-    void this.sound.load(`battle${heat}`).then((b) => {
-      if (b && this.heat === heat && !this.dance) this.dance = this.sound.play(`battle${heat}`, { gain: 0.5, bus: 'music', echo: 0, loop: true, attack: 0.01 });
+    const piece = heat > 2 ? 'dream' : `battle${heat}`;
+    void this.sound.load(piece).then((b) => {
+      if (b && this.heat === heat && !this.dance) this.dance = this.sound.play(piece, { gain: 0.5, bus: 'music', echo: 0, loop: true, attack: 0.01 });
     });
   }
   /** The little piece of the small dog, once. The day waits for its end. */

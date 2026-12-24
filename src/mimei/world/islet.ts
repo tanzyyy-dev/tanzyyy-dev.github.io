@@ -87,6 +87,8 @@ export class Islet {
   private open = 0;
   private growl = 6;
   private hunt: Hunt | null = null;
+  private dreams = false;
+  private called = false;
   private asked = false;
   private offered = false;
   /** Set while the encounter shows or hides the statue itself. */
@@ -116,6 +118,13 @@ export class Islet {
       this.statue.rotation.y = Math.PI - 0.16;
       this.group.add(this.statue);
       this.sign = inscription(s.text.hunt.sign);
+      this.group.add(this.sign);
+    }
+    // With the dog at one's side there is another word on the stone.
+    if (s.save.pup && s.save.done && !this.dreams) {
+      this.dreams = true;
+      this.sign?.removeFromParent();
+      this.sign = inscription(s.text.dream.sign);
       this.group.add(this.sign);
     }
     if (!this.statue || !this.sign) return;
@@ -150,9 +159,19 @@ export class Islet {
       const wide = (0.15 + 0.0085 * far) * (1 + 0.6 * Math.sin(Math.PI * this.open));
       for (const [i, x] of [0.061, -0.061].entries()) this.eyes.add(at.set(x, 0.318, 0.607).applyMatrix4(this.statue.matrixWorld), wide, k * mix(1.1, 2.2, clamp(far / 50)), GLOW.eye, i);
     }
+    // Warm still, where somebody lay for so long.
+    const warm = this.dreams && !s.arena && s.walking && !s.director.playing;
+    if (warm) for (let i = 0; i < 3; i++) {
+      const a = s.time * 0.5 + i * 2.1;
+      this.eyes.add(at.set(ISLET.x + 0.22 * Math.sin(a), ISLET.y + 0.78 + 0.1 * Math.sin(s.time * 0.8 + i * 2), ISLET.z + 0.86 + 0.3 * Math.cos(a)), 0.34 + 0.006 * near, 0.9, GLOW.light, i);
+    }
+    if (warm && near < 9 && !this.called) {
+      this.called = true;
+      s.ui.say(s.text.dream.call, 4);
+    }
     this.eyes.end();
     const { uGlow } = this.sign.material.uniforms;
-    uGlow.value[0] = Math.max(this.crack, here ? this.open * (0.45 + 0.35 * Math.sin(s.time * 1.25)) : 0);
+    uGlow.value[0] = Math.max(this.crack, warm ? 0.5 + 0.3 * Math.sin(s.time * 1.25) : 0, here ? this.open * (0.45 + 0.35 * Math.sin(s.time * 1.25)) : 0);
 
     if (s.save.done && !s.arena) this.watch(dt, near);
   }
@@ -178,7 +197,10 @@ export class Islet {
     const offer = near < 3.6 && s.walking && !s.director.playing && !!this.hunt;
     if (offer === this.offered) return;
     this.offered = offer;
-    s.ui.ask(offer ? [[s.save.pup ? words.again : words.open, () => void this.hunt?.start()]] : null);
+    const { hunt } = this;
+    s.ui.ask(!offer ? null : s.save.pup
+      ? [[s.text.dream.open, () => void hunt?.start(true)], [words.again, () => void hunt?.start()]]
+      : [[words.open, () => void hunt?.start()]]);
     if (offer && !s.save.pup) s.ui.say(words.eyes, 5);
   }
 }

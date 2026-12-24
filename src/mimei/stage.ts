@@ -636,8 +636,8 @@ export class Stage {
     await this.director.scene(async () => {
       await this.fade(0, 0.5);
       this.arena?.leave();
-      // Seven is the edge of the pool, for whoever wants to go down again; from eleven on, the lanterns of the plaza.
-      const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : k === 7 ? [-11.2, 11.2, Math.PI * 0.75] : k > 10 ? Lanterns.before(k - 10) : this.entrance(k);
+      // Seven is the edge of the pool, for whoever wants to go down again, eight the islet; from eleven on, the lanterns of the plaza.
+      const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : k === 7 ? [-11.2, 11.2, Math.PI * 0.75] : k === 8 ? [ISLET.x, ISLET.z - 1.6, 0] : k > 10 ? Lanterns.before(k - 10) : this.entrance(k);
       this.stand(x, z, heading, 1.2);
       this.companion?.come();
       await this.fade(1, 0.8);

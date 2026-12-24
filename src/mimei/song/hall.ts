@@ -133,7 +133,7 @@ export class Hall implements Realm {
     this.loading = true;
     this.long = SONGS[i].turn;
     const p = stoneAt(i);
-    sound.note('bell', [62, 65, 69, 70, 74, 76, 77, 81, 82, 86, 88][i], { gain: 0.3, at: { ...p, y: 2 }, echo: 0.8 });
+    sound.note('bell', [62, 65, 69, 70, 74, 76, 77, 81, 82, 86, 88, 89][i], { gain: 0.3, at: { ...p, y: 2 }, echo: 0.8 });
     s.spray.burst({ x: p.x * 0.93, y: 2.2, z: p.z * 0.93 }, { count: 50, out: 0.9, up: 1.2, wide: 0.5, size: 0.026, glow: 1, weight: 0.1, life: 1.8 });
     s.ui.label(s.text.song.songs[i]);
     const { files, gain, once } = SONGS[i];

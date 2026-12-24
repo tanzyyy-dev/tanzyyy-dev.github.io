@@ -23,7 +23,7 @@ const FIRE = 'const vec3 FIRE = vec3(1.0, 0.40, 0.11);';
 
 /* ------------------------------------------------------ marks on the water */
 
-export const KIND = { paw: 0, word: 1, drop: 2, spin: 3, lane: 4 };
+export const KIND = { paw: 0, echo: 0, leap: 0, word: 1, drop: 2, spin: 3, lane: 4, burn: 5 };
 const MOST = 40;
 
 /** Where something is about to come down: an outline from the beginning, filled as the moment comes closer. */
@@ -47,7 +47,7 @@ export class Marks {
         in vec4 aLook; /* kind, strength, angle, length */
         out vec2 vQ; out vec4 vLook; out float vT; out vec3 vWorld; flat out float vR;
         void main() {
-          bool lane = aLook.x > 3.5;
+          bool lane = aLook.x > 3.5 && aLook.x < 4.5;
           vec2 p = lane ? vec2(position.x * aAt.z, (position.z * 0.5 + 0.5) * aLook.w) : position.xz * aAt.z * 1.3;
           vQ = lane ? vec2(position.x, p.y) : position.xz * 1.3;
           float c = cos(aLook.z), s = sin(aLook.z);
@@ -76,6 +76,20 @@ export class Marks {
             float run = fract(vQ.y * 0.16 - uTime * 1.9 + 0.10 * abs(vQ.x));
             float ends = smoothstep(0.0, 2.0, vQ.y) * smoothstep(vLook.w, vLook.w - 3.0, vQ.y);
             a = (edge * 0.9 + claw * pow(run, 3.0) * (0.35 + 1.1 * vT) * (0.5 + fine) + 0.05 + 0.12 * vT * vT) * ends;
+          } else if (kind == 5) {
+            /* All of the sea but for one circle: first a glow that closes in on it, then fire. */
+            float d = length(vQ) * vR, r = vLook.w;
+            float from = length(vWorld.xz - vec2(${ARENA.x.toFixed(1)}, ${ARENA.z.toFixed(1)}));
+            float burns = step(1.0, vT), near = vT * vT;
+            vec2 way = vWorld.xz - vec2(uTime * 0.5, uTime * 0.9);
+            float tongues = texture(uNoise, way * 0.09).b * 0.7 + texture(uNoise, way * 0.31 + 0.4).b * 0.5;
+            float reach = smoothstep(mix(24.0, 0.0, near), mix(30.0, 0.7, near), d - r);
+            a = reach * (0.03 + 0.16 * near * tongues + burns * (0.02 + 1.15 * pow(tongues, 4.0)));
+            a += burns * smoothstep(1.1, 0.0, d - r) * 0.3 * (0.4 + tongues);
+            a *= step(r, d) * smoothstep(${ARENA.r.toFixed(1)}, ${(ARENA.r - 0.8).toFixed(1)}, from);
+            float rim = smoothstep(0.10, 0.02, abs(d - r + 0.06)) * (0.75 + 0.25 * sin(uTime * 5.0)) + 0.05 * step(d, r);
+            outColor = vec4((FIRE * a * 1.4 + vec3(1.0, 0.92, 0.80) * rim * 1.3) * vLook.y * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
+            return;
           } else {
             float d = length(vQ);
             float wide = 0.030 + 0.05 / vR;
@@ -140,7 +154,7 @@ export class Walls {
     g.setAttribute('aAt', this.at);
     g.instanceCount = 0;
     this.mesh = new Mesh(g, new ShaderMaterial({
-      glslVersion: GLSL3, side: 2, transparent: true, depthWrite: false, uniforms: uniforms({}),
+      glslVersion: GLSL3, side: 2, transparent: true, depthWrite: false, uniforms: uniforms({ uFoam: { value: 1 } }),
       vertexShader: /* glsl */ `
         precision highp float;
         uniform float uTime; uniform sampler2D uNoise;
@@ -163,6 +177,7 @@ export class Walls {
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
+        uniform float uFoam; /* white in the dark would look as if it were the visitor's */
         in vec3 vWorld; in vec3 vN; in vec2 vQ; in float vHigh; out vec4 outColor;
         ${FIRE}
         void main() {
@@ -172,7 +187,7 @@ export class Walls {
           float f = 0.06 + 0.94 * pow(1.0 - sat(dot(N, V)), 3.0);
           vec3 c = atmosphere(normalize(reflect(-V, N) * vec3(1.0, 0.4, 1.0) + vec3(0.0, 0.04, 0.0))) * (0.25 + f) + vec3(0.012, 0.018, 0.024) + lampLight(vWorld, N) * 0.12;
           float foam = smoothstep(0.42, 0.66, texture(uNoise, vec2(vQ.x * 34.0, vQ.y * 1.3 - uTime * 0.7)).b + 0.5 * vHigh - 0.24);
-          c += foam * skyTint() * 2.4;
+          c += foam * skyTint() * 2.4 * uFoam;
           c = develop(c, vWorld);
           /* Fire shines through where the water is thin. */
           float crest = pow(vHigh, 5.0);
@@ -265,7 +280,7 @@ export class Effects {
   group = new Group();
   glow = new Glow(460);
   private marks = new Marks();
-  private walls = new Walls();
+  readonly walls = new Walls();
   private edgeAt = new Strand(120);
   private edge = thread(this.edgeAt);
   private letters: Letter[] = [];
@@ -278,6 +293,8 @@ export class Effects {
   /** Brightness of each of the five flames, and of the circle around the place. */
   flames = Array.from({ length: FLAMES }, () => 0);
   ring = 0;
+  /** How many flames the visitor starts with. */
+  most = FLAMES;
   private spinAt = 0;
 
   constructor(private spray: Spray, private ripple: (x: number, z: number, size: number) => void) {
@@ -366,10 +383,11 @@ export class Effects {
     if (fight) {
       for (const m of fight.marks) {
         const k = clamp(m.t / 0.12);
-        const angle = m.kind === 'paw' ? fight.heading : 0;
+        const angle = m.a ?? (m.kind === 'paw' || m.kind === 'leap' ? fight.heading : 0);
         marks.add(KIND[m.kind], m.x, m.z, m.r, m.t / m.land, k, angle);
       }
-      const { lane } = fight;
+      const { lane, calm } = fight;
+      if (calm) marks.add(KIND.burn, calm.x, calm.z, ARENA.r * 1.7, calm.near, clamp(fight.t / 0.2), 0, calm.r);
       if (lane) marks.add(KIND.lane, lane.x + sin(lane.a) * lane.done, lane.z + cos(lane.a) * lane.done, 1.95, clamp(fight.t / lane.from), clamp(fight.t / 0.25), lane.a, Math.max(1, lane.length - lane.done + 4));
       const spin = fight.act === 'spin' && !fight.open ? 1 : 0;
       this.spinAt += (spin - this.spinAt) * (1 - Math.exp(-dt * 6));
@@ -412,7 +430,7 @@ export class Effects {
     // What the visitor has left: five small flames that go round them.
     this.flames.forEach((k, i) => {
       if (k < 0.01) return;
-      const a = time * 0.9 + (i / FLAMES) * PI * 2;
+      const a = time * 0.9 + (i / this.most) * PI * 2;
       const r = 0.92 + 0.05 * sin(time * 2.1 + i);
       p0.set(me.x + sin(a) * r, me.y + 1.02 + 0.16 * sin(a * 2 + time * 0.7), me.z + cos(a) * r);
       glow.add(p0, 0.72 * ease(clamp(k)) + 0.5 * Math.max(0, k - 1), 0.75 * Math.min(1.6, k), GLOW.light, i);
