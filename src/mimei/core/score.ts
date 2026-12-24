@@ -118,7 +118,7 @@ export class Score {
     this.hold = 0;
   }
   /** Night again, and quiet, until somebody runs. */
-  race(running: boolean, piece: 'race' | 'words' = 'race') {
+  race(running: boolean, piece: 'race' | 'words' | 'climb' = 'race') {
     this.mode = 'race';
     this.wait = 0;
     this.small?.stop(1);

@@ -70,6 +70,16 @@ export class Lanterns {
         await w.prepare();
         return () => w.enter();
       },
+    }, {
+      k: 6,
+      known: () => !!s.save.climb,
+      text: s.text.climb,
+      load: async () => {
+        const { Climb } = await import('../climb/climb');
+        const c = new Climb(s);
+        await c.prepare();
+        return () => c.enter();
+      },
     }];
     s.onFrame.push((dt) => this.update(dt));
   }
