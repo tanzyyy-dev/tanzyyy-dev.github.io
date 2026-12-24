@@ -282,6 +282,23 @@ export class Ui {
       li.append(b);
       list.append(li);
     }
+    if (s?.done && s.sea !== undefined) this.door(list, 7, this.text.deep.place, this.text.deep.met([1, 2, 4, 8].filter((q) => s.sea! & q).length));
+  }
+
+  /** A place that is only in the plan for whoever has found it. */
+  private door(list: HTMLElement, k: number, title: string, note: string) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.on = '1';
+    b.append(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('small'), { textContent: note }));
+    b.setAttribute('aria-label', `${title} ${note} ${this.text.go}`);
+    b.addEventListener('click', () => {
+      this.menu.close();
+      this.act.travel(k);
+    });
+    li.append(b);
+    list.append(li);
   }
 
   showSeal(url: string, name: string) {

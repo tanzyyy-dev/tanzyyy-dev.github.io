@@ -13,6 +13,8 @@ const DASH = 9.2;
 /** A jump rises 1.4 m and takes a little over a second: a cloak is not in a hurry to come down. */
 const GRAVITY = 8.6;
 const LEAP = 4.9;
+/** Under water: the pull that is left, a stroke upwards, and how fast one rises for as long as one keeps swimming. */
+const FLOAT = { gravity: 1.9, stroke: 2.5, rise: 2.3, sink: 1.7 };
 
 /** The visitor's body: walks on floors, slides along walls and edges, and leaves the ground only to jump. */
 export class Player {
@@ -29,6 +31,8 @@ export class Player {
   stride = 0;
   wet = false;
   air = false;
+  /** In water from head to foot: slow to fall, and free to swim upwards. */
+  afloat = false;
   /** Knees, 1 at the moment of a hard landing. */
   squash = 0;
   /** Under water, and waiting to be brought back. */
@@ -128,14 +132,14 @@ export class Player {
     const l = Math.hypot(wx, wz) || 1;
     const tx = (wx / l) * want * top;
     const tz = (wz / l) * want * top;
-    const k = 1 - Math.exp(-dt * (this.air ? (want ? 2.6 : 0.35) : want ? 7 : 9));
+    const k = 1 - Math.exp(-dt * (this.afloat ? (this.air ? 1.9 : 4.5) : this.air ? (want ? 2.6 : 0.35) : want ? 7 : 9));
     this.vx += (tx - this.vx) * k;
     this.vz += (tz - this.vz) * k;
 
     this.wish -= dt;
-    if (this.wish > 0 && !this.air) {
+    if (this.wish > 0 && (!this.air || this.afloat)) {
       this.wish = 0;
-      this.vy = LEAP;
+      this.vy = this.afloat ? FLOAT.stroke : LEAP;
       this.base = this.y;
       this.air = true;
       this.wet = false;
@@ -194,7 +198,13 @@ export class Player {
     // Letting go early makes a small hop of it.
     if (!held && this.vy > 2.4) this.vy = 2.4;
     const before = this.y;
-    this.vy -= GRAVITY * dt;
+    if (this.afloat) {
+      // Whoever goes on swimming rises; whoever stops is let down gently.
+      if (held) this.vy += (FLOAT.rise - this.vy) * (1 - Math.exp(-dt * 3));
+      else this.vy = Math.max(-FLOAT.sink, this.vy - FLOAT.gravity * dt);
+      // The walls are as high as they are from here.
+      this.base = this.y;
+    } else this.vy -= GRAVITY * dt;
     this.y += this.vy * dt;
     if (this.vy > 0) return;
     const under = this.ground.height(this.x, this.z, before, 0.25, 99);

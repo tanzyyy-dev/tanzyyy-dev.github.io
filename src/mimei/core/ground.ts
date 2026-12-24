@@ -1,8 +1,16 @@
 import type { Collider, Floor } from '../world/kit';
 
+/** Uneven ground without edges, as far as `r` from the middle. */
+export interface Field {
+  kind: 'field';
+  r: number;
+  at(x: number, z: number): number;
+}
+export type Under = Floor | Field;
+
 /** Where one can stand, and what is in the way. */
 export class Ground {
-  constructor(private floors: Floor[], private colliders: Collider[]) {}
+  constructor(private floors: Under[], private colliders: Collider[]) {}
 
   /** Add a floor for a while; returns what takes it away again. */
   lay(f: Floor) {
@@ -12,13 +20,29 @@ export class Ground {
     };
   }
 
+  /** Another world with other floors and walls; returns what brings this one back. */
+  swap(floors: Under[], colliders: Collider[]) {
+    const was = [this.floors, this.colliders] as const;
+    [this.floors, this.colliders] = [floors, colliders];
+    return () => {
+      [this.floors, this.colliders] = was;
+    };
+  }
+
   /** Highest floor at (x, z) reachable from height y, or null over open water. */
   height(x: number, z: number, y: number, up = 0.5, down = 1.1): { y: number; wet: boolean } | null {
     let best: { y: number; wet: boolean } | null = null;
     for (const f of this.floors) {
+      let h: number;
+      if (f.kind === 'field') {
+        if (Math.hypot(x, z) > f.r) continue;
+        h = f.at(x, z);
+        if (h > y + up || h < y - down) continue;
+        if (!best || h > best.y) best = { y: h, wet: false };
+        continue;
+      }
       const dx = x - f.x;
       const dz = z - f.z;
-      let h: number;
       if (f.kind === 'disc') {
         const d = Math.hypot(dx, dz);
         if (d < f.r0 || d > f.r1) continue;

@@ -15,7 +15,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
 - `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
 
@@ -58,8 +58,16 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - The files in `public/mimei/face/` are finished data. The two faces share one head: never replace the files of only one of them.
 - She is an invented person. Keep her expression quiet: small smiles, slow turns, eyes that rest on the viewer.
 
+## What opens after the morning
+
+- More to look at and to play opens only for visitors with the small dog (`save.done` and `save.pup`). Before that nothing of it is loaded, and nothing changes for them. All of it keeps the quiet mood of the museum.
+- A place that needs a world of its own is a `Realm` (`stage.ts`): `Stage.cross()` takes the visitor, the lamp and the dog there and `stage.arena` remembers the way home. `left()` has to put back everything `enter()` changed: light, exposure, music, mirror, player. After moving the visitor to or from a realm call `companion.come()`, or the dog stays behind.
+- Its entrance lies in `world/` (as `depths.ts`), is small, and imports the realm when the visitor comes near. A realm's floors, walls and paths are kept in a file without pictures (as `deep/place.ts`) and walked through in the tests.
+- `shared.uDeep` turns `atmosphere()`, fog and sky into water for every shader. Whatever is shown in both worlds must take its surroundings from these functions.
+
 ## Verification
 
+- `/mimei/#morning` opens the museum in the morning with the small dog; like `#dawn` it changes nothing in a remembered visit, so nothing met there is kept.
 - `/mimei/#dawn` opens the museum on the last minutes of the night, with the finale waiting at the table. A remembered visit is neither changed nor forgotten by it.
 
 - Run `npm test`, `npx tsc --noEmit` and `npm run build`; compare the built portfolio pages with the previous build to show they are unchanged.

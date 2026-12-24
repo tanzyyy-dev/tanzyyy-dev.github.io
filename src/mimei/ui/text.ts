@@ -85,6 +85,7 @@ export interface Text {
   save: string;
   dog: string;
   hunt: HuntText;
+  deep: DeepText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -93,6 +94,23 @@ export interface Text {
   reopen: string;
   noScript: string;
   tanka: string[][];
+}
+
+/** Under the pool in the middle. */
+export interface DeepText {
+  call: string;
+  jump: string;
+  work: WorkText;
+  halls: WorkText[];
+  whale: WorkText;
+  left: (n: number) => string;
+  heard: string;
+  up: string;
+  ride: string;
+  letGo: string;
+  /** Its line in the plan. */
+  place: string;
+  met: (n: number) => string;
 }
 
 const ja: Text = {
@@ -188,6 +206,24 @@ const ja: Text = {
     good: 'よし',
     hungry: 'お腹が、空いていただけだった。',
     shown: '知っている芸を、ぜんぶ見せてくれた。',
+  },
+  deep: {
+    call: '池の底で、まだ夜が光っている。',
+    jump: '中央の水へ、跳び込む。',
+    work: { title: '夜の沈むところ', media: '水、古い柱、小さな光', how: '朝が来ると、夜はここへ降りてくる。灯の並ぶ先に、三つの間がある。跳びつづけると、泳いで昇れる。', returned: '' },
+    halls: [
+      { title: '海月の返事', media: '海月、ふれた手、音', how: '海月に触れると、灯って鳴る。五つに触れると、みんなが応える。', returned: '海月が、応えた。' },
+      { title: 'ひとつの群れ', media: '銀の魚、静けさ', how: '歩けば、道をあける。立ち止まって待つと、あなたのまわりへ集まってくる。', returned: '群れが、あなたを覚えた。' },
+      { title: '光の草原', media: 'うみえら、砂、ゆっくりした足', how: 'ゆっくり歩いたところから、灯っていく。走ると、砂へ隠れてしまう。', returned: '草原が、灯った。' },
+    ],
+    whale: { title: '夜をまとう鯨', media: 'あなたの足跡、七つの星', how: '体の星は、あなたが美術館を歩いた道。低く来たときに泳いで近づくと、背に乗れる。', returned: '' },
+    left: (n) => `あと${n}つの間が、待っている。`,
+    heard: '遠くで、大きなものが聴いていた。',
+    up: '水の上へ戻る',
+    ride: '背に乗る',
+    letGo: '跳ぶと、背を離れる。',
+    place: '夜の沈むところ',
+    met: (n) => `出会い ${n}／4`,
   },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
@@ -297,6 +333,24 @@ const en: Text = {
     good: 'Good dog',
     hungry: 'It was only hungry.',
     shown: 'It showed you every trick it knew.',
+  },
+  deep: {
+    call: 'At the bottom of the pool, night is still shining.',
+    jump: 'Jump into the water in the middle.',
+    work: { title: 'Where the Night Goes Down', media: 'Water, old columns, small lights', how: 'When morning comes, the night sinks down here. Rows of lights lead to three halls. Keep jumping to swim upwards.', returned: '' },
+    halls: [
+      { title: 'The Jellyfish Answer', media: 'Jellyfish, a hand, sound', how: 'Touch a jellyfish and it lights up and rings. Touch five, and all of them answer.', returned: 'The jellyfish have answered.' },
+      { title: 'One Shoal', media: 'Silver fish, stillness', how: 'Walk, and they make way. Stop and wait, and they gather around you.', returned: 'The shoal will remember you.' },
+      { title: 'Meadow of Light', media: 'Sea pens, sand, slow steps', how: 'They light up wherever you walk slowly. Run, and they hide in the sand.', returned: 'The meadow is alight.' },
+    ],
+    whale: { title: 'The Whale That Wears the Night', media: 'Your footsteps, seven stars', how: 'The stars on its body are the way you walked through the museum. Swim up to it when it comes low, and you can ride on its back.', returned: '' },
+    left: (n) => (n === 1 ? 'One more hall is waiting.' : `${n} more halls are waiting.`),
+    heard: 'Far away, something large was listening.',
+    up: 'Back to the surface',
+    ride: 'Ride on its back',
+    letGo: 'Jump to let go.',
+    place: 'Where the Night Goes Down',
+    met: (n) => `met ${n} of 4`,
   },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',
