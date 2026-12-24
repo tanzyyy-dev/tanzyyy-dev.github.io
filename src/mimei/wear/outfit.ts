@@ -73,6 +73,9 @@ export class Outfit {
     if (!t) this.styles.set(key, (t = comb(hair, this.head.locks, this.far, solid, this.coarse ? 1.7 : 1)));
     this.head.comb(t);
   }
+  rest(seconds: number) {
+    this.head.rest(seconds);
+  }
   update(dt: number, time: number, p: Player, eye: Vector3) {
     if (this.group.visible) this.head.update(dt, time, p, eye);
   }

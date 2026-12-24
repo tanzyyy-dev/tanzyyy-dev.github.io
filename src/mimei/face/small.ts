@@ -5,6 +5,7 @@ import { clamp, mix } from '../core/director';
 import { GLSL } from '../core/shared';
 import type { Player } from '../core/player';
 import { shape } from '../world/figure';
+import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
 import { bytes, decode } from './packed';
 
@@ -127,12 +128,17 @@ export class Small {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest;
+        uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; uniform float uBlink;
+        ${PAINT}
         void main() {
           dissolve();
           vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), H = normalize(V + uSunDir);
           /* lashes: a dark line along the upper lid */
-          vec3 albedo = texture(uSkin, vUv).rgb * mix(1.0, 0.10, smoothstep(0.25, 0.80, vTone.y));
+          vec3 albedo = texture(uSkin, vUv).rgb;
+          float sheen = 0.0, metal = 0.0;
+          lids(vUv, uBlink, albedo);
+          if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, albedo, sheen, metal, N, V);
+          albedo *= mix(1.0, 0.10, smoothstep(0.25, 0.80, vTone.y));
           /* The back of the neck was never seen, and the picture is dark there. */
           float nape = vTone.y < -0.5 ? 1.0 : uOpen * smoothstep(-0.062, -0.082, vRest.y) * smoothstep(-0.022, -0.056, vRest.z);
           albedo = mix(albedo, vTone.y < -0.5 ? vec3(0.37, 0.222, 0.170) : max(albedo, vec3(0.37, 0.222, 0.170)), nape);
@@ -148,10 +154,22 @@ export class Small {
           E += vec3(0.045, 0.007, 0.005) * (1.0 - uOpen) * smoothstep(0.2, 1.0, abs(vN.x)) * (0.3 + sun);
           float rim = pow(1.0 - sat(dot(N, V)), 4.0) * free;
           vec3 c = albedo * E + SUN * sun * sat(nl) * (pow(sat(dot(N, H)), 18.0) * 0.050 + pow(sat(dot(N, H)), 60.0) * 0.045) + sky(reflect(-V, N)) * (0.012 + 0.10 * rim) * free;
+          /* What has been painted on shines by itself; gold leaf gives back the sky. */
+          if (sheen + metal > 0.0) {
+            c += (SUN * sun * sat(nl + 0.2) * pow(sat(dot(N, H)), 46.0) * 0.16 + sky(reflect(-V, N)) * 0.045) * sheen;
+            c = mix(c, c * 0.45 + albedo * (sky(reflect(-V, N)) * 1.3 + SUN * sun * (0.15 * lit + 1.5 * pow(sat(dot(N, H)), 9.0))), metal);
+          }
           show(c);
         }`,
     }));
   }
+
+  /** Close the eyes for some seconds. */
+  rest(seconds: number) {
+    this.resting = seconds;
+  }
+  private resting = 0;
+  private held = 0;
 
   /** What closes the head under the hair, in the colour of the hair. */
   crown({ at, normal, tri, tone }: { at: number[]; normal: number[]; tri: number[]; tone: number[] }) {
@@ -322,7 +340,9 @@ export class Small {
     }
     this.shut = Math.min(1, this.shut + dt / 0.34);
     const b = this.shut < 0.3 ? this.shut / 0.3 : 1 - (this.shut - 0.3) / 0.7;
-    this.own.uBlink.value = 0.08 + 0.92 * b * b * (3 - 2 * b);
+    this.resting -= dt;
+    this.held += ((this.resting > 0 ? 1 : 0) - this.held) * k(7);
+    this.own.uBlink.value = Math.max(0.08 + 0.92 * b * b * (3 - 2 * b), this.held);
     this.own.uSmile.value = this.smile;
     this.own.uGaze.value.set(Math.sin(this.gaze.x) * Math.cos(this.gaze.y), Math.sin(this.gaze.y), Math.cos(this.gaze.x) * Math.cos(this.gaze.y));
   }
