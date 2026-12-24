@@ -71,6 +71,9 @@ class Prints {
   }
 }
 
+/** Somebody else decides where it runs. `rise` is its speed upwards in the air, `dazed` 1 after a bump. */
+export interface Driven { x: number; y: number; z: number; heading: number; speed: number; turning: number; air: boolean; rise: number; dazed: number }
+
 /* --------------------------------------------------------------- the dog */
 
 /**
@@ -96,6 +99,7 @@ export class Pup {
   shown = false;
   /** Carried along by something: it sits where it is put. */
   held: { x: number; y: number; z: number; heading: number } | null = null;
+  driven: Driven | null = null;
   private speed = 0;
   private prints = new Prints();
   private trick: { name: Trick; t: number; long: number } | null = null;
@@ -203,7 +207,8 @@ export class Pup {
     this.remember();
     const away = hypot(player.x - this.x, player.z - this.z);
 
-    if (this.held) {
+    if (this.driven) this.run(this.driven, time);
+    else if (this.held) {
       Object.assign(this, this.held);
       this.speed = 0;
       this.sitting = 1;
@@ -241,6 +246,30 @@ export class Pup {
     }
     this.bark *= Math.exp(-dt * 6);
     this.sync(dt);
+  }
+
+  private run(d: Driven, time: number) {
+    const { body } = this;
+    [this.x, this.y, this.z, this.heading, this.speed] = [d.x, d.y, d.z, d.heading, d.air ? d.speed * 0.25 : d.speed];
+    this.sitting = this.idle = 0;
+    this.trick = this.hop = null;
+    this.crumbs = [];
+    body.turning = d.air ? 0 : d.turning;
+    const p = rest(body, time, 0.5);
+    if (d.speed > 3) Object.assign(p, { neck: 0.7, ears: -0.6, jaw: 0.4 });
+    p.wag = 0.3 * sin(this.s.time * 13);
+    if (d.air) {
+      p.pitch = clamp(d.rise * 0.075, -0.45, 0.5);
+      p.ears = clamp(-d.rise * 0.16, -0.9, 0.7);
+      // Stretched out: forepaws ahead, hind paws behind.
+      const k = clamp(0.4 + d.rise * 0.1);
+      body.feet.forEach((f, i) => Object.assign(f, { x: body.form.feet[i][0], y: i < 2 ? 1.5 + k : 1.3 - k, z: body.form.feet[i][1] + (i < 2 ? 1.5 : -1.5) * k, w: 1 }));
+    }
+    if (d.dazed > 0) {
+      p.headRoll = 0.5 * sin(this.s.time * 22) * d.dazed;
+      p.head -= 0.3 * d.dazed;
+      p.ears = 0.6 * d.dazed;
+    }
   }
 
   /** Under water it paddles down to the ground, at the visitor's side. */

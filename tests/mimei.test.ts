@@ -8,6 +8,7 @@ import { LOOPS } from '../src/mimei/core/sound';
 import { evening, load } from '../src/mimei/core/state';
 import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
 import { moment } from '../src/mimei/face/portrait';
+import { EVERY, GATES, HALF, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, paved, pilot, spot, trail, type Happening } from '../src/mimei/race/course';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
 
@@ -205,6 +206,60 @@ test('undersea: there is ground everywhere, and the whale touches nothing', () =
   assert.ok(low < 11, 'the whale never comes down to where one swims');
 });
 
+test('race: whoever knows the way gets round without a bump, and everybody gets round', () => {
+  const heard: Happening[] = [];
+  const good = new Run((e) => heard.push(e));
+  while (!good.over && good.t < 120) good.step(TICK, pilot(good));
+  assert.ok(good.over && good.hits === 0, `${good.hits} bumps in ${good.t} s`);
+  assert.ok(good.t > 32 && good.t < 45, `${good.t} s`);
+  assert.deepEqual(heard.flatMap((e) => (e.what === 'gate' ? [e.i] : [])), Array.from({ length: GATES }, (_, i) => i + 1));
+  assert.equal(heard.filter((e) => e.what === 'clear').length, OBSTACLES.filter((o) => o.kind !== 'ring').length);
+  assert.equal(heard.filter((e) => e.what === 'ring').length, OBSTACLES.filter((o) => o.kind === 'ring').length);
+  // Hands off, hard left, hard right, and jumping all the time.
+  for (const [x, hop] of [[0, 0], [-1, 0], [1, 0], [0.3, 1]]) {
+    const r = new Run();
+    while (!r.over && r.t < 120) {
+      if (hop) r.jump();
+      r.step(TICK, { x, slow: false, hold: true });
+      assert.ok(Math.abs(r.u) <= HALF);
+    }
+    assert.ok(r.over && r.t < 80 && r.t > good.t, `${x}, ${hop}: ${r.t} s`);
+  }
+});
+
+test('race: every hurdle leaves time for the next, and the way can be drawn', () => {
+  for (const [i, o] of OBSTACLES.entries()) {
+    const end = o.s + (o.kind === 'gap' ? o.long : 0);
+    const next = OBSTACLES[i + 1];
+    assert.ok(!next || next.s - end > 5.5, `${o.kind} and ${next?.kind} at ${o.s}`);
+    for (let g = 0; g < GATES; g++) assert.ok(gateAt(g) < o.s - 3 || gateAt(g) > end + 1, `${o.kind} stands in gate ${g}`);
+  }
+  for (let s = 0; s < ROUND; s += 1) {
+    const [a, b] = [spot(s), spot(s + 1)];
+    const bend = Math.abs(Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)));
+    assert.ok(bend < 1 / 7, `too sharp a bend at ${s}`);
+    assert.ok(a.y > 1.1, 'under water');
+    for (let q = s + 30; q < ROUND && q < s + ROUND - 30; q += 1) {
+      const c = spot(q);
+      assert.ok(Math.hypot(a.x - c.x, a.z - c.z) > 12, `the way meets itself at ${s} and ${q}`);
+    }
+  }
+  assert.ok(paved(0) && paved(ROUND - 1));
+  for (const m of MOTES) assert.ok(Math.abs(m.u) <= HALF && m.h < 1.6 && m.s < ROUND);
+});
+
+test('race: a run can be remembered and followed', () => {
+  const { seconds, places } = trail(pilot);
+  assert.ok(places.every(Number.isInteger) && places.length < 1500);
+  let last = -1;
+  for (let t = 0; t < seconds; t += 0.05) {
+    const { s, h } = follow(places, t);
+    assert.ok(s >= last && h >= 0);
+    last = s;
+  }
+  assert.ok(last > ROUND - 12 * EVERY - 1);
+});
+
 test('museum: the light fits its atlas', () => {
   for (const c of world.kit.charts) assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 2048 && c.y + c.h <= 2048);
   for (const name of ['a', 'b']) {
@@ -345,4 +400,9 @@ test('museum: a damaged memory of a visit is ignored', () => {
   assert.equal(load()!.sea, undefined);
   stored = JSON.stringify({ v: 1, awake: [], path: [], sea: 5 });
   assert.equal(load()!.sea, 5);
+  const race = { best: 41.2, runs: 2, way: [0, 0, 0, 90, 0, 0] };
+  stored = JSON.stringify({ v: 1, awake: [], path: [], race });
+  assert.deepEqual(load()!.race, race);
+  stored = JSON.stringify({ v: 1, awake: [], path: [], race: { best: 41.2, runs: 2, way: [0, null] } });
+  assert.equal(load()!.race, undefined);
 });

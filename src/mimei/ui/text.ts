@@ -1,5 +1,24 @@
 export type Lang = 'ja' | 'en';
 
+/** Once round with the dog. */
+export interface RaceText {
+  call: string;
+  touch: string;
+  work: WorkText;
+  run: string;
+  again: string;
+  back: string;
+  mouse: string;
+  touch1: string;
+  go: string;
+  done: (time: string) => string;
+  first: string;
+  better: string;
+  behind: (time: string) => string;
+  place: string;
+  best: (seconds: number) => string;
+}
+
 export interface WorkText {
   title: string;
   /** Materials, as on a museum label. */
@@ -86,6 +105,7 @@ export interface Text {
   dog: string;
   hunt: HuntText;
   deep: DeepText;
+  race: RaceText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -225,6 +245,23 @@ const ja: Text = {
     place: '夜の沈むところ',
     met: (n) => `出会い ${n}／4`,
   },
+  race: {
+    call: '時の灯籠が、まだ夜を覚えている。',
+    touch: '灯に触れる',
+    work: { title: '夜明けまでの一周', media: '十二の門、犬、海の上の夜', how: '犬を走らせて、十二の門をくぐる。ひとつくぐるたびに、朝が近づく。', returned: '' },
+    run: '走る',
+    again: 'もう一度走る',
+    back: '美術館へ戻る',
+    mouse: '左右のキーでよけて、スペースキーで跳ぶ。下のキーで、ゆっくり走る。',
+    touch1: '左の指で左右によけて、右の指で跳ぶ。',
+    go: 'はしれ',
+    done: (t) => `${t}秒で、夜が明けた。`,
+    first: '次は、今の走りが光になって、一緒に走る。',
+    better: 'いちばん早い朝になった。',
+    behind: (t) => `いちばん早い朝まで、あと${t}秒。`,
+    place: '夜明けまでの一周',
+    best: (s) => `最速 ${s.toFixed(1)}秒`,
+  },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
   stopped: '読み込みが途中で止まりました。',
@@ -351,6 +388,23 @@ const en: Text = {
     letGo: 'Jump to let go.',
     place: 'Where the Night Goes Down',
     met: (n) => `met ${n} of 4`,
+  },
+  race: {
+    call: 'The lantern of time still remembers the night.',
+    touch: 'Touch the light',
+    work: { title: 'Once Round Until Daybreak', media: 'Twelve gates, a dog, night on the sea', how: 'Lead the dog through twelve gates. With every gate, morning comes closer.', returned: '' },
+    run: 'Run',
+    again: 'Run again',
+    back: 'Back to the museum',
+    mouse: 'Left and right to swerve, space to jump. Down to slow a little.',
+    touch1: 'Left finger to swerve, right finger to jump.',
+    go: 'Run!',
+    done: (t) => `Daybreak in ${t} seconds.`,
+    first: 'Next time, this run comes along as a light.',
+    better: 'Your quickest morning so far.',
+    behind: (t) => `${t} seconds behind your quickest morning.`,
+    place: 'Once Round Until Daybreak',
+    best: (s) => `best ${s.toFixed(1)} s`,
   },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',

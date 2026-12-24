@@ -39,6 +39,7 @@ export class Ui {
   private taking = $<HTMLButtonElement>('#take-seal');
   private box = $<HTMLElement>('#ask');
   private cryBox = $<HTMLElement>('#cry');
+  private clockBox = $<HTMLElement>('#clock');
   private first: (() => void) | null = null;
   private asked = 0;
   private cryTimer = 0;
@@ -283,6 +284,7 @@ export class Ui {
       list.append(li);
     }
     if (s?.done && s.sea !== undefined) this.door(list, 7, this.text.deep.place, this.text.deep.met([1, 2, 4, 8].filter((q) => s.sea! & q).length));
+    if (s?.done && s.race) this.door(list, 13, this.text.race.place, this.text.race.best(s.race.best));
   }
 
   /** A place that is only in the plan for whoever has found it. */
@@ -364,6 +366,17 @@ export class Ui {
     this.cryTimer = window.setTimeout(() => (this.cryBox.dataset.on = '0'), tip ? 3000 : 1500);
   }
 
+  /** A small clock at the top; `note` is how far ahead or behind one is. */
+  clock(time: string | null, note = '', good = true) {
+    const box = this.clockBox;
+    box.dataset.on = time ? '1' : '0';
+    if (!time) return;
+    const [b, i] = [$('b', box), $<HTMLElement>('i', box)];
+    if (b.textContent !== time) b.textContent = time;
+    if (i.textContent !== note) i.textContent = note;
+    i.dataset.good = good ? '1' : '0';
+  }
+
   /** WebGL is missing. */
   fail() {
     this.veil.dataset.state = 'failed';
@@ -378,6 +391,7 @@ export class Ui {
     this.offerSeal(false);
     this.ask(null);
     this.cry(null);
+    this.clock(null);
     this.sayBox.dataset.on = '0';
     this.veil.removeAttribute('inert');
     $('.doors small').textContent = why;
