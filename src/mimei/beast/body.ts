@@ -5,7 +5,9 @@ import { OPEN_AIR } from '../world/loose';
 import { GIANT } from './form';
 import { GLOW, type Glow } from './glow';
 import { STONES, carveStone, type StoneName } from './shapes';
-import { Coat, partOf, skinOf } from './young';
+import { pressed, sew } from './clothes';
+import { BORN, DYES, alike, type Looks } from './looks';
+import { Coat, partOf, skinOf, type Joint, type Skin } from './young';
 
 /**
  * A schnauzer of separate stones that nothing but its hunger holds together.
@@ -49,8 +51,20 @@ interface Stone {
   free: { v: V; w: V } | null;
 }
 
+/** What clothes are cut around. */
+const TRUNK = new Set<StoneName>(['chest', 'hips', 'neck', 'arm', 'thigh']);
 const HEADS = new Set<StoneName>(['skull', 'jaw', 'ear']);
 const GRIP: Partial<Record<StoneName, number>> = { chest: 30, hips: 28, plate: 20, neck: 27, skull: 26, jaw: 32, ear: 15, tail: 17, arm: 32, thigh: 30 };
+
+/** Fetch from a small store, or make it and forget the oldest. */
+function recall<T>(store: Map<string, Promise<T>>, key: string, most: number, make: () => Promise<T>) {
+  let it = store.get(key);
+  if (it) store.delete(key);
+  else it = make();
+  store.set(key, it);
+  if (store.size > most) store.delete(store.keys().next().value!);
+  return it;
+}
 
 export class Body {
   group = new Group();
@@ -109,7 +123,7 @@ export class Body {
   }
 
   /** Carve and assemble; gives way to the picture between one stone and the next. */
-  async build(cell: number, wait: () => Promise<unknown> = () => Promise.resolve()) {
+  async build(cell: number, wait: () => Promise<unknown> = () => Promise.resolve(), looks = BORN) {
     const { alive } = this.form;
     const made = new Map<StoneName, BufferGeometry>();
     if (!alive) for (const name of STONES) {
@@ -136,7 +150,7 @@ export class Body {
     for (let i = 0; i < 2; i++) for (const n of ['arm', 'fore', 'paw'] as const) add(n);
     for (let i = 0; i < 2; i++) for (const n of ['thigh', 'shank', 'foot'] as const) add(n);
     add('tail');
-    if (alive) await this.grow(cell, wait);
+    if (alive) await this.grow(cell, wait, looks);
     const ball = new SphereGeometry(1, 16, 12);
     for (let i = 0; i < 2; i++) {
       const m = new Mesh(ball, eyeball(this.look));
@@ -148,26 +162,68 @@ export class Body {
     this.settle();
   }
 
+  /** What the small dog looks like at the moment. */
+  looks: Looks = BORN;
+  private cell = 0.12;
+  private stand: { name: StoneName; second: boolean; at: Matrix4; scale: number }[] = [];
+  /** Skins that were made not long ago, by ears and cut; and clothes, which fit every one of them. */
+  private skins = new Map<string, Promise<Skin[]>>();
+  private wardrobe = new Map<string, Promise<BufferGeometry>>();
+
   /** The skin is made around a dog that stands still with its mouth open. */
-  private async grow(cell: number, wait: () => Promise<unknown>) {
+  private async grow(cell: number, wait: () => Promise<unknown>, looks: Looks) {
     const { size, x, y, z, heading } = this;
     this.size = 1;
     this.x = this.y = this.z = this.heading = 0;
     Object.assign(this.now, REST, { jaw: 0.8, ears: 0.12 });
     this.solve(0);
     let ears = 0;
-    const joints = this.stones.map((s) => {
+    this.stand = this.stones.map((s) => {
       const scale = HEADS.has(s.name) ? this.form.head : 1;
-      const at = new Matrix4().compose(s.goal, s.turn, t0.setScalar(scale));
-      return { part: partOf(s.name, s.name === 'ear' && ears++ > 0), at, scale };
+      return { name: s.name, second: s.name === 'ear' && ears++ > 0, at: new Matrix4().compose(s.goal, s.turn, t0.setScalar(scale)), scale };
     });
-    this.back = joints.map((j) => j.at.clone().invert());
+    this.back = this.stand.map((j) => j.at.clone().invert());
     Object.assign(this, { size, x, y, z, heading });
-    const skins = [];
-    for (const h of [cell, cell * 1.8]) skins.push(await skinOf(joints, [-1.75, -0.12, -3.4], [1.75, 8.2, 7.4], h, wait));
-    this.coat = new Coat(skins, joints.length);
+    this.cell = cell;
+    this.coat = new Coat(await this.skin(looks, wait), this.stand.length);
     this.group.add(...this.coat.meshes);
+    this.looks = { ...BORN, ears: looks.ears, cut: looks.cut };
+    await this.dress(looks, wait);
   }
+  private joints4(looks: Looks, only?: Set<StoneName>): Joint[] {
+    return this.stand.map(({ name, second, at, scale }) => ({ part: only && !only.has(name) ? null : partOf(name, second, looks), at, scale }));
+  }
+  private skin(looks: Looks, wait: () => Promise<unknown>) {
+    return recall(this.skins, `${looks.ears} ${looks.cut}`, 4, async () => {
+      const skins = [];
+      for (const h of [this.cell, this.cell * 1.8]) skins.push(await skinOf(this.joints4(looks), [-1.75, -0.12, -3.4], [1.75, 8.2, 7.4], h, wait));
+      return skins;
+    });
+  }
+
+  /**
+   * Change its looks. What has to be made anew is made while the old stays on;
+   * whoever changes their mind meanwhile gets only the last wish.
+   */
+  async dress(to: Looks, wait: () => Promise<unknown>) {
+    const { coat } = this;
+    if (!coat) return false;
+    const wish = (this.wish = {});
+    coat.colour(to.coat);
+    DYES[to.dye].forEach((c, i) => coat.clothes.dye[i].setRGB(...c));
+    const [skins, cloth] = await Promise.all([
+      alike(to, this.looks, ['ears', 'cut']) ? null : this.skin(to, wait),
+      // Clothes are cut to the natural dog, so that they fit after every visit to the hairdresser.
+      to.wear === 'none' ? null : recall(this.wardrobe, to.wear, 4, () => sew(to.wear as Exclude<Looks['wear'], 'none'>, this.joints4(BORN, TRUNK), 0.085, wait)),
+    ]);
+    if (this.wish !== wish) return false;
+    if (skins) coat.grow(skins);
+    coat.clothes.put(to.wear, cloth);
+    coat.press(pressed(to.wear));
+    this.looks = { ...to };
+    return true;
+  }
+  private wish = {};
 
   /** Everything at its place at once. */
   settle() {

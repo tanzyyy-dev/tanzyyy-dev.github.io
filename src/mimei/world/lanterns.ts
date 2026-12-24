@@ -41,6 +41,16 @@ export class Lanterns {
         return () => h.enter();
       },
     }, {
+      k: 2,
+      known: () => !!s.save.dog,
+      text: s.text.dress,
+      load: async () => {
+        const { Room } = await import('../dress/room');
+        const r = new Room(s);
+        await r.prepare();
+        return () => r.enter();
+      },
+    }, {
       k: 3,
       known: () => !!s.save.race,
       text: s.text.race,

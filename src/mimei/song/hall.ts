@@ -7,7 +7,7 @@ import { LOOPS } from '../core/sound';
 import type { Realm, Stage } from '../stage';
 import { block, carve, geometry, hew, limb, open, type Field } from '../world/carve';
 import type { Collider } from '../world/kit';
-import { FIRES, Mason, weathered } from '../world/masonry';
+import { FIRES, Mason, paving, weathered } from '../world/masonry';
 import { GATE, RING, SONGS, USUAL, lampAt, stoneAt } from './songs';
 import { Waves } from './waves';
 
@@ -420,32 +420,7 @@ function put(x: number, y: number, z: number, yaw: number, wide = 1, tall = wide
 
 function ground() {
   const k = new Mason();
-  const seg = 96;
-  const at = (r: number, q: number, y: number) => new Vector3(sin(q) * r, RING.y + y, cos(q) * r);
-  // Rings of stones, each a finger apart from the next, and shifted against each other.
-  let r0 = 0.02;
-  for (const [n, r1] of [[1, 1.5], [8, 2.6], [12, 3.7], [16, 5.1], [24, 6.4], [24, 7.9], [32, RING.r]]) {
-    const each = seg / n;
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [i / n, (i + 1) / n].map((v) => (v + (n % 3 ? 0 : 0.5 / n)) * PI * 2);
-      const drop = n > 1 ? 0.018 * sin(i * 12.9 + n) : 0;
-      const gap = n > 1 ? 0.016 : 0;
-      const parts = max(1, Math.round(each));
-      for (let j = 0; j < parts; j++) {
-        const [p, q] = [j / parts, (j + 1) / parts].map((v) => a + gap / r1 + (b - a - (2 * gap) / r1) * v);
-        const o = r1 - gap;
-        k.quad(at(r0, p, drop), at(o, p, drop), at(o, q, drop), at(r0, q, drop));
-        k.quad(at(o, p, -0.12), at(o, q, -0.12), at(o, q, drop), at(o, p, drop), 0.3, 0.3, 0.9, 0.9);
-        if (r1 === RING.r) k.quad(at(o - 0.12, p, -2.6), at(o - 0.12, q, -2.6), at(o - 0.12, q, -0.1), at(o - 0.12, p, -0.1), 0.35, 0.35, 0.8, 0.8);
-      }
-    }
-    r0 = r1 + 0.016;
-  }
-  // What lies in the joints.
-  for (let i = 0; i < seg; i++) {
-    const [p, q] = [i / seg, (i + 1) / seg].map((v) => v * PI * 2);
-    k.quad(at(0.02, p, -0.07), at(RING.r - 0.1, p, -0.07), at(RING.r - 0.1, q, -0.07), at(0.02, q, -0.07), 0.25, 0.25, 0.25, 0.25);
-  }
+  paving(k, [[1, 1.5], [8, 2.6], [12, 3.7], [16, 5.1], [24, 6.4], [24, 7.9], [32, RING.r]], RING.y, 2.6);
   return k.build();
 }
 

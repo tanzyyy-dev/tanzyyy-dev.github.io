@@ -6,6 +6,7 @@ import { chase, face, howl, lie, paw, rest, shudder, sit, speak } from './acts';
 import { Body } from './body';
 import type { Trick } from './fight';
 import { YOUNG } from './form';
+import { looksOf } from './looks';
 
 /** Of the giant's height; a miniature schnauzer's shoulder reaches a visitor's knee. */
 export const SMALL = 0.078;
@@ -100,6 +101,8 @@ export class Pup {
   /** Carried along by something: it sits where it is put. */
   held: { x: number; y: number; z: number; heading: number } | null = null;
   driven: Driven | null = null;
+  /** Somebody else than the visitor for whom it does its tricks and whom it looks at; it may do them while it is driven, too. */
+  audience: { x: number; y: number; z: number } | null = null;
   /** While it is held: 1 lies there with its eyes shut. */
   asleep = 0;
   private speed = 0;
@@ -122,7 +125,7 @@ export class Pup {
   }
 
   async build(wait: () => Promise<unknown>) {
-    await this.body.build(0.12, wait);
+    await this.body.build(0.12, wait, looksOf(this.s.save.dog));
   }
 
   place(x: number, z: number, heading: number, y = 1) {
@@ -172,6 +175,15 @@ export class Pup {
     s.ui.cry(s.text.hunt.tricks[name][0]);
   }
 
+  /** In the middle of a trick. */
+  get busy() {
+    return !!this.trick;
+  }
+  private get who() {
+    const { player } = this.s;
+    return this.audience ?? { x: player.x, y: player.y + 1.4, z: player.z };
+  }
+
   /** The middle of its head. */
   crown(out: Vector3) {
     return this.body.on('skull', 0, 0.15, 0.75, out);
@@ -210,7 +222,7 @@ export class Pup {
     if (!this.held) body.shut = 0;
     const away = hypot(player.x - this.x, player.z - this.z);
 
-    if (this.driven) this.run(this.driven, time);
+    if (this.driven && !(this.trick && this.audience)) this.run(this.driven, time);
     else if (this.held) {
       Object.assign(this, this.held);
       this.speed = 0;
@@ -271,6 +283,7 @@ export class Pup {
     const p = rest(body, time, 0.5);
     if (d.speed > 3) Object.assign(p, { neck: 0.7, ears: -0.6, jaw: 0.4 });
     p.wag = 0.3 * sin(this.s.time * 13);
+    if (this.audience) face(body, this.audience.x, this.audience.y, this.audience.z, 0.8);
     if (d.air) {
       p.pitch = clamp(d.rise * 0.075, -0.45, 0.5);
       p.ears = clamp(-d.rise * 0.16, -0.9, 0.7);
@@ -444,7 +457,7 @@ export class Pup {
   private perform(dt: number, time: number) {
     const q = this.trick!;
     const { body, s } = this;
-    const { player } = s;
+    const { who } = this;
     const before = q.t;
     q.t += dt;
     this.speed *= Math.exp(-dt * 12);
@@ -452,7 +465,7 @@ export class Pup {
     const { t } = q;
     const at0 = (m: number) => before < m && t >= m;
     if (q.name !== 'spin') {
-      const a = wrap(atan2(player.x - this.x, player.z - this.z) - this.heading);
+      const a = wrap(atan2(who.x - this.x, who.z - this.z) - this.heading);
       const w = clamp(a * 7, -7, 7);
       this.heading += w * dt;
       body.turning = abs(a) > 0.1 ? w : 0;
@@ -466,7 +479,7 @@ export class Pup {
       const f = body.feet[side];
       Object.assign(f, { x: side ? -1.1 : 1.1, y: 3.3 * k + 0.25 * sin(time * 3) * k, z: 3.6, w: k });
       p.wag = 0.7 * sin(s.time * 14);
-      face(body, player.x, player.y + 1.4, player.z, 0.9);
+      face(body, who.x, who.y, who.z, 0.9);
     } else if (q.name === 'spin') {
       if (at0(0)) this.spun = this.heading;
       const k = clamp(t / q.long);
