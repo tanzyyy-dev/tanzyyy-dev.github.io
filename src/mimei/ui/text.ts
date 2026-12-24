@@ -108,6 +108,29 @@ export interface WorkText {
 }
 
 /** What was asleep on the islet. */
+/** The small dog dreams of having been large. */
+export interface DreamText {
+  sign: string;
+  /** On the islet, for whoever comes near with the dog. */
+  call: string;
+  open: string;
+  begins: string;
+  work: WorkText;
+  /** The beast has eaten the stars; a knot has given some of them back, and so many are still closed. */
+  eaten: string;
+  star: (left: number) => string;
+  lost: string;
+  waits: string;
+  close: string;
+  shape: string;
+  done: (seconds: number, blows: number) => string;
+  first: string;
+  better: string;
+  fewer: string;
+  behind: (seconds: number) => string;
+  place: string;
+  best: (seconds: number, blows: number) => string;
+}
 export interface HuntText {
   sign: string;
   eyes: string;
@@ -119,7 +142,7 @@ export interface HuntText {
   touch: string;
   tired: string;
   /** The word that sets it off, and what to do about it. */
-  tricks: Record<'paw' | 'paws' | 'fetch' | 'speak' | 'shake' | 'spin' | 'howl', [word: string, tip: string]>;
+  tricks: Record<'paw' | 'paws' | 'fetch' | 'speak' | 'shake' | 'spin' | 'howl' | 'leap' | 'stay', [word: string, tip: string]>;
   bark: string;
   lost: string;
   waits: string;
@@ -184,6 +207,7 @@ export interface Text {
   save: string;
   dog: string;
   hunt: HuntText;
+  dream: DreamText;
   deep: DeepText;
   race: RaceText;
   song: SongText;
@@ -308,6 +332,8 @@ const ja: Text = {
       shake: ['ぶるぶる', '光る輪のない所へ。'],
       spin: ['まわれ', '走って離れる。'],
       howl: ['うたって', '波が届くたびに跳ぶ。'],
+      leap: ['とんで', '影が止まったら、走って離れ、波を跳ぶ。'],
+      stay: ['まて', '白い輪の中にいる。輪が歩いたら、いっしょに。'],
     },
     bark: 'ワン！',
     lost: '灯が、消えた。',
@@ -318,6 +344,26 @@ const ja: Text = {
     good: 'よし',
     hungry: 'お腹が、空いていただけだった。',
     shown: '知っている芸を、ぜんぶ見せてくれた。',
+  },
+  dream: {
+    sign: '夢',
+    call: '空いた台座が、まだ温かい。',
+    open: '夢に入る',
+    begins: '犬が、大きかったころの夢を見る。',
+    work: { title: '星を食べる夢', media: '黒い石、呑まれた星、三つの灯', how: '芸は、つづけて来る。息が切れたら、結び目へ灯を。', returned: '' },
+    eaten: '夢の空に、星がない。',
+    star: (n) => `星が、空へ帰っていく。あと${n}つ。`,
+    lost: '灯が消えて、犬が寝返りをうった。',
+    waits: '夢は、まだ続いている。',
+    close: '目を覚ます',
+    shape: '犬のかたちに、星がならんだ。',
+    done: (t, n) => `夢の長さは、${spell(t)}。${n ? `灯は、${n}度消えた。` : '灯は、一度も消えなかった。'}`,
+    first: '犬が、まだ少し眠そうにしている。',
+    better: 'いままでで、いちばん短い夢だった。',
+    fewer: 'いままでで、いちばん灯を守れた。',
+    behind: (t) => `いちばん短い夢より、${spell(t)}長かった。`,
+    place: '星を食べる夢',
+    best: (t, n) => `最短 ${spell(t)}・消えた灯 ${n}`,
   },
   deep: {
     call: '池の底で、まだ夜が光っている。',
@@ -357,7 +403,7 @@ const ja: Text = {
   song: {
     call: '響きの灯籠が、聴いた音を覚えている。',
     touch: '灯に触れる',
-    work: { title: '曲の眠る環', media: '十一の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
+    work: { title: '曲の眠る環', media: '十二の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
     songs: [
       { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
       { title: '夜の明けるまで', media: '環が閉じて、朝が来るまで', how: '', returned: '' },
@@ -370,6 +416,7 @@ const ja: Text = {
       { title: '灯の行列', media: '海から来て、空へ帰る灯', how: '', returned: '' },
       { title: '散らし書き', media: '墨の海、ほどけていく文字', how: '', returned: '' },
       { title: '天つ梢', media: '伸びる木、先を行く犬', how: '', returned: '' },
+      { title: '星を食べる夢', media: '太鼓、走る弦、眠る犬', how: '', returned: '' },
     ],
     play: '耳を寄せる',
     stop: '眠らせる',
@@ -381,7 +428,7 @@ const ja: Text = {
     move: '動くと、ここへ戻る。曲は次々に替わっていく。',
     back: '美術館へ戻る',
     place: '曲の眠る環',
-    heard: (n) => `聴いた曲 ${n}／11`,
+    heard: (n) => `聴いた曲 ${n}／12`,
   },
   parade: {
     call: '流れの灯籠に、小さな灯が集まっている。',
@@ -546,6 +593,8 @@ const en: Text = {
       shake: ['Shake it off', 'Go where there are no glowing rings.'],
       spin: ['Spin', 'Run away from it.'],
       howl: ['Sing', 'Jump whenever a wave reaches you.'],
+      leap: ['Up', 'Run when its shadow stops, then jump.'],
+      stay: ['Stay', 'Keep inside the white ring. If it walks, walk with it.'],
     },
     bark: 'WOOF',
     lost: 'Your light has gone out.',
@@ -556,6 +605,26 @@ const en: Text = {
     good: 'Good dog',
     hungry: 'It was only hungry.',
     shown: 'It showed you every trick it knew.',
+  },
+  dream: {
+    sign: 'DREAM',
+    call: 'The empty plinth is still warm.',
+    open: 'Enter the dream',
+    begins: 'The dog dreams of the time when it was large.',
+    work: { title: 'A Dream of Eating Stars', media: 'Black stone, swallowed stars, three flames', how: 'Its tricks come one after another. When it is out of breath, throw your light at the knot.', returned: '' },
+    eaten: 'There are no stars in this dream.',
+    star: (n) => `Stars are going home. ${n} more ${n === 1 ? 'knot' : 'knots'}.`,
+    lost: 'Your light went out, and the dog turned over in its sleep.',
+    waits: 'The dream goes on.',
+    close: 'Wake up',
+    shape: 'The stars have settled in the shape of a dog.',
+    done: (t, n) => `The dream lasted ${spell(t, true)}. ${n ? `You lost a flame ${n === 1 ? 'once' : `${n} times`}.` : 'You never lost a flame.'}`,
+    first: 'The dog is still a little sleepy.',
+    better: 'It was the shortest dream so far.',
+    fewer: 'You have never guarded your light better.',
+    behind: (t) => `${spell(t, true)} longer than your shortest dream.`,
+    place: 'A Dream of Eating Stars',
+    best: (t, n) => `best ${spell(t, true)}, flames lost ${n}`,
   },
   deep: {
     call: 'At the bottom of the pool, night is still shining.',
@@ -595,7 +664,7 @@ const en: Text = {
   song: {
     call: 'The lantern of sound remembers what you have heard.',
     touch: 'Touch the light',
-    work: { title: 'Where the Music Sleeps', media: 'Eleven stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
+    work: { title: 'Where the Music Sleeps', media: 'Twelve stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
     songs: [
       { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
       { title: 'Until Daybreak', media: 'From the closing of the ring to the morning', how: '', returned: '' },
@@ -608,6 +677,7 @@ const en: Text = {
       { title: 'Procession of Lights', media: 'Lights from the sea, on their way to the sky', how: '', returned: '' },
       { title: 'Scattered Writing', media: 'A sea of ink, letters coming undone', how: '', returned: '' },
       { title: 'The Topmost Bough', media: 'A growing tree, a dog ahead', how: '', returned: '' },
+      { title: 'A Dream of Eating Stars', media: 'Drums, running strings, a sleeping dog', how: '', returned: '' },
     ],
     play: 'Listen',
     stop: 'Let it sleep',
@@ -619,7 +689,7 @@ const en: Text = {
     move: 'Move to come back. One piece follows another.',
     back: 'Back to the museum',
     place: 'Where the Music Sleeps',
-    heard: (n) => `heard ${n} of 11`,
+    heard: (n) => `heard ${n} of 12`,
   },
   parade: {
     call: 'Small lights are gathering at the lantern of the current.',

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { follow } from '../src/mimei/beast/acts';
 import { REST, type Body } from '../src/mimei/beast/body';
-import { ARENA, FLAMES, Fight, KNOTS, pulled, type Mark, type Trick } from '../src/mimei/beast/fight';
+import { ARENA, DREAM, FLAMES, Fight, KNOTS, WAKING, pulled, type Mark, type Trick } from '../src/mimei/beast/fight';
 import { Ground } from '../src/mimei/core/ground';
 import { Player } from '../src/mimei/core/player';
 
@@ -21,12 +21,12 @@ const STILL: Skill = { late: 1e9, run: false, every: 0.6, early: 0 };
 const { hypot, cos, sin, abs, min } = Math;
 
 /** The real visitor on the real water, moved by simple rules: away from what glows, over what rolls. */
-function play(seed: number, skill: Skill, { letters = 3, mercy = 0, stage = 0, only = null as Trick | null, seconds = 420 } = {}) {
+function play(seed: number, skill: Skill, { letters = 3, mercy = 0, stage = 0, only = null as Trick | null, seconds = 420, rules = WAKING } = {}) {
   const ground = new Ground([{ kind: 'disc', x: ARENA.x, z: ARENA.z, r0: 0, r1: ARENA.r + 3, y: 0, wet: true }], []);
   const me = new Player(ground);
   me.wade = 1;
   me.place(ARENA.x, ARENA.z - 9, 0, 0);
-  const f = new Fight(seed, letters, mercy, stage);
+  const f = new Fight(seed, letters, mercy, stage, rules);
   // One trick by itself, again and again.
   if (only) Object.assign(f, { choose: () => only });
   const lights: number[] = [];
@@ -39,13 +39,25 @@ function play(seed: number, skill: Skill, { letters = 3, mercy = 0, stage = 0, o
   for (let t = 0; t < seconds; t += dt) {
     let [wx, wz] = [0, 0];
     const flee = (x: number, z: number, much: number) => {
-      const d = hypot(me.x - x, me.z - z) || 1;
+      const d = hypot(me.x - x, me.z - z);
+      // Right on top of it every way is as good as another.
+      if (d < 0.01) return void (wx += much);
       wx += ((me.x - x) / d) * much;
       wz += ((me.z - z) / d) * much;
     };
     for (const m of f.marks) {
       if (m.t < skill.late || hypot(me.x - m.x, me.z - m.z) > m.r + 1.1) continue;
-      if (m.kind !== 'paw') flee(m.x, m.z, 2.4);
+      if (m.kind === 'leap') {
+        // Along the edge, or to it: wherever there is room.
+        const [ex, ez] = [me.x - ARENA.x, me.z - ARENA.z];
+        const e = hypot(ex, ez) || 1;
+        const way = (me.x - m.x) * ez - (me.z - m.z) * ex < 0 ? -1 : 1;
+        wx += (ez / e) * way * 4;
+        wz -= (ex / e) * way * 4;
+        if (e < ARENA.r - 6) flee(m.x, m.z, 2);
+      }
+      // What comes down first counts most.
+      else if (m.kind !== 'paw') flee(m.x, m.z, 2.4 * (1 + 3 * (m.t / m.land) ** 2));
       else {
         // Past the paw on the side with more room.
         const [dx, dz] = [me.x - f.x, me.z - f.z];
@@ -84,6 +96,12 @@ function play(seed: number, skill: Skill, { letters = 3, mercy = 0, stage = 0, o
         if (!w.passed && gap > 0 && gap < w.speed * skill.early) me.jump();
       }
     }
+    // Inside the circle nothing else counts, but for the waves.
+    if (f.calm && skill.late < 1e8 && f.t > skill.late) {
+      const [dx, dz] = [f.calm.x - me.x, f.calm.z - me.z];
+      const d = hypot(dx, dz);
+      [wx, wz] = d > 0.6 ? [dx / d, dz / d] : [0, 0];
+    }
     const l = hypot(wx, wz);
     const [px, pz] = pulled(f, me.x, me.z);
     me.x += px * dt;
@@ -111,7 +129,7 @@ function play(seed: number, skill: Skill, { letters = 3, mercy = 0, stage = 0, o
   return { won: false, hurt, seen, t: seconds, stage: f.stage };
 }
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i * 77 + 5);
-const STAGE: Record<Trick, number> = { paw: 0, fetch: 1, speak: 2, paws: 3, spin: 4, shake: 4, howl: 5 };
+const STAGE: Record<Exclude<Trick, 'leap' | 'stay'>, number> = { paw: 0, fetch: 1, speak: 2, paws: 3, spin: 4, shake: 4, howl: 5 };
 
 test('beast: who watches and moves wins, almost unhurt, and gets to see every trick', () => {
   const seen = new Set<Trick>();
@@ -159,19 +177,63 @@ test('beast: defeat makes it milder, and the same seed gives the same fight', ()
   assert.deepEqual([a.t, a.hurt], [b.t, b.hurt]);
 });
 
+const DREAMT: Record<Trick, number> = { ...STAGE, leap: 2, stay: 3 };
+
+test('beast: the dream is harder than the waking, but whoever watches wins it too', () => {
+  const seen = new Set<Trick>();
+  let blows = 0;
+  let long = 0;
+  for (const letters of [3, 4]) for (const seed of seeds(12)) {
+    const r = play(seed, DEFT, { letters, rules: DREAM });
+    assert.ok(r.won, `lost with seed ${seed}, ${letters} letters, by ${r.hurt}`);
+    blows += r.hurt.length;
+    long += r.t - play(seed, DEFT, { letters }).t;
+    r.seen.forEach((t) => seen.add(t));
+  }
+  assert.ok(blows / 24 < 1, `${blows / 24} blows in one dream`);
+  assert.ok(long / 24 > 30, `only ${long / 24} s longer`);
+  assert.equal(seen.size, Object.keys(DREAMT).length);
+  // The others need several attempts, each of them milder, and get to its end as well.
+  const falls = (skill: Skill, rules = DREAM) => seeds(16).map((seed) => {
+    let stage = 0;
+    for (let mercy = 0; mercy < 9; mercy++) {
+      const r = play(seed + mercy * 7, skill, { mercy, stage, rules, seconds: 600 });
+      if (r.won) return mercy;
+      stage = min(KNOTS - 1, r.stage);
+    }
+    return 9;
+  });
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  assert.ok(sum(falls(CASUAL)) > sum(falls(CASUAL, WAKING)));
+  assert.ok(Math.max(...falls(CASUAL)) <= 3);
+  assert.ok(Math.max(...falls(WALKER)) <= 6);
+});
+
+test('beast: in the dream too, every trick touches who does nothing, and none touches who does what it asks', () => {
+  const rules = { ...DREAM, chain: DREAM.chain.map(() => 1) };
+  for (const [trick, stage] of Object.entries(DREAMT) as [Trick, number][]) {
+    const still = play(3, STILL, { only: trick, stage, seconds: 90, rules });
+    assert.equal(still.hurt.length, DREAM.flames, `${trick} is harmless`);
+    const blows = seeds(6).reduce((a, seed) => a + play(seed, DEFT, { only: trick, stage, seconds: 60, rules }).hurt.length, 0);
+    assert.ok(blows <= 1, `${trick} hit ${blows} times in six minutes`);
+  }
+});
+
 test('beast: after a defeat at any knot its body is whole from the first moment of every trick', () => {
   const seen = new Set<string>();
-  for (const letters of [3, 4]) for (const mercy of [0, 1, 3]) for (let stage = 0; stage < KNOTS; stage++) {
-    const f = new Fight(stage * 31 + mercy, letters, mercy, stage);
+  for (const rules of [WAKING, DREAM]) for (const letters of [3, 4]) for (const mercy of [0, 1, 3]) for (let stage = 0; stage < KNOTS; stage++) {
+    const f = new Fight(stage * 31 + mercy, letters, mercy, stage, rules);
     // As much of the body as a pose moves, and somebody who circles it far above everything that hurts.
     const feet = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, w: 0 }));
     const b = { x: 0, y: 0, z: 0, heading: 0, size: 1, quick: 9, pose: { ...REST }, feet };
     const [dt, me] = [1 / 60, { x: 0, y: 9, z: 0, vx: 0, vz: 0 }];
-    for (let n = 0; f.act !== 'over' && n < 7200; n++) {
+    for (let n = 0; f.act !== 'over' && n < 18000; n++) {
       const [t, a] = [n * dt, n * dt * 0.7];
       Object.assign(me, { x: ARENA.x + sin(a) * 12, z: ARENA.z + cos(a) * 12 });
       // First every trick is seen to its end, then light comes at any moment of it.
       if (t > 45 && n % 13 === 0) f.strike();
+      // Whoever circles cannot stand still as well.
+      f.guard = 1;
       f.update(dt, me);
       Object.assign(b, { x: f.x, z: f.z, heading: f.heading });
       follow(b as unknown as Body, f, t, 0.5, 1, me);
@@ -185,5 +247,5 @@ test('beast: after a defeat at any knot its body is whole from the first moment 
     }
     assert.equal(f.act, 'over');
   }
-  for (const trick of Object.keys(STAGE)) assert.ok(seen.has(trick), `${trick} was never seen`);
+  for (const trick of Object.keys(DREAMT)) assert.ok(seen.has(trick), `${trick} was never seen`);
 });

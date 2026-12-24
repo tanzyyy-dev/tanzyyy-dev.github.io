@@ -98,6 +98,45 @@ export function skid(b: Body, time: number, t: number) {
   for (const i of [2, 3]) foot(b, i, i === 3 ? -1.4 : 1.4, 0, -1.2, k);
   b.quick = 14;
 }
+/** Gathers itself, and is gone; `t` counts from the crouch, `off` and `down` are the moments at which it leaves the water and is back. */
+export function leap(b: Body, time: number, t: number, off: number, down: number) {
+  const p = rest(b, time);
+  const load = ramp(t, 0, off * 0.7) * (1 - ramp(t, off - 0.12, off));
+  const air = ramp(t, off - 0.12, off + 0.1) * (1 - ramp(t, down - 0.1, down));
+  const fall = air * ramp(t, (off + down) / 2 - 0.3, (off + down) / 2 + 0.5);
+  const hit = clamp((t - down) * 12) * (1 - ramp(t, down + 0.35, down + 1));
+  p.lift = -1.5 * load + 0.3 * air - 1.5 * hit;
+  p.pitch = 0.2 * load + mix(0.55, -0.25, fall) * air - 0.06 * hit;
+  p.neck += 0.15 * load + 0.2 * air * (1 - fall) - 0.35 * hit;
+  p.head = 0.35 * load - 0.45 * fall - 0.2 * hit;
+  p.jaw = 0.15 + 0.5 * air;
+  p.ears = 0.4 * load - 0.9 * air * (1 - fall) + 0.8 * fall;
+  p.wag = 0.5 * sin(time * 15) * load;
+  p.tail = -0.4 * air;
+  for (const i of [0, 1, 2, 3]) {
+    const s = i % 2 ? -1 : 1;
+    // Legs drawn up under it, and stretched out again before they touch the water.
+    const z = i < 2 ? mix(2.9, 2.6, fall) : mix(-3.4, -2.5, fall);
+    foot(b, i, s * mix(1.1, 1.55, max(fall, hit)), mix(1.1, 0.1, fall) * air, z, max(air, hit, load * 0.9));
+  }
+  b.quick = hit ? 26 : 13;
+}
+/** Lies down and watches, paws ahead: nobody moves now. */
+export function lie(b: Body, time: number, k: number) {
+  const p = rest(b, time);
+  p.lift = -2.55 * k + 0.03 * sin(time * 1.9);
+  p.neck -= 0.32 * k;
+  p.head = -0.06 * k;
+  p.ears = 0.7 * k;
+  p.jaw = 0.06;
+  p.squat = 0.8 * k;
+  p.tail = 0.35 * k;
+  p.wag = 0.2 * sin(time * 2.1) * k;
+  for (const i of [0, 1]) foot(b, i, i ? -1.0 : 1.0, 0, 4.1, k);
+  for (const i of [2, 3]) foot(b, i, i === 3 ? -1.75 : 1.75, 0, -0.5, k);
+  b.quick = 8;
+  return p;
+}
 /** Out of breath: this is when it can be reached. */
 export function pant(b: Body, time: number, t: number, deep = 1) {
   const p = rest(b, time);
@@ -254,6 +293,16 @@ export function follow(b: Body, f: Fight, time: number, tired: number, side: num
     case 'howl': {
       const sung = f.beats.reduce((a, at) => max(a, ramp(t, at - 0.3, at) * (1 - ramp(t, at + 0.85, at + 1.25))), 0);
       howl(b, time, ramp(t, 0, 0.8), sung);
+      break;
+    }
+    case 'leap':
+      leap(b, time, t, Fight.leaps.off, Fight.leaps.down);
+      break;
+    case 'stay': {
+      const { burn, end } = Fight.stays;
+      const k = ramp(t, 0, burn * 0.7);
+      lie(b, time, k * (1 - 0.6 * ramp(t, end - 0.5, end)));
+      face(b, me.x, 1.4, me.z, k);
       break;
     }
     case 'reel':

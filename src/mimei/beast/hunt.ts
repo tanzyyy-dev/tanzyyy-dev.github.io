@@ -9,7 +9,8 @@ import { ISLET } from '../world/plan';
 import { face, follow, howl, pant, reel, rest, sit } from './acts';
 import { Body } from './body';
 import { Effects } from './effects';
-import { ARENA, FLAMES, Fight, KNOTS, pulled, type Happening, type Trick } from './fight';
+import type { Stars } from './dream';
+import { ARENA, DREAM, Fight, KNOTS, WAKING, pulled, type Happening, type Trick } from './fight';
 import { GLOW, Glow } from './glow';
 import { Pup } from './pup';
 
@@ -22,7 +23,7 @@ const ramp = (t: number, a: number, b: number) => ease(clamp((t - a) / (b - a)))
 /** What each knot has swallowed, in the order in which they come undone: echo, time, flow, words, life, and colour last of all. */
 const HOLDS = [1, 3, 4, 5, 6, 2];
 /** The voice it remembers. */
-const VOICE: Record<Trick, string> = { paw: 'ote', paws: 'okawari', fetch: 'totte', speak: 'hoero', shake: 'buru', spin: 'maware', howl: 'utatte' };
+const VOICE: Record<Trick, string> = { paw: 'ote', paws: 'okawari', fetch: 'totte', speak: 'hoero', shake: 'buru', spin: 'maware', howl: 'utatte', leap: 'tonde', stay: 'mate' };
 /** Where the beast sits and where the visitor stands when it begins. */
 const [BX, BZ] = [ARENA.x, ARENA.z + 9];
 const [MX, MZ] = [ARENA.x, ARENA.z - 9];
@@ -35,15 +36,15 @@ const OUTRO = 25;
  * and has to be calmed with light.
  */
 export class Hunt {
-  private body: Body | null = null;
-  private fx: Effects | null = null;
+  body: Body | null = null;
+  fx: Effects | null = null;
   private through = new Glow(4, true);
   pup: Pup;
   private fight: Fight | null = null;
   private phase: 'idle' | 'intro' | 'fight' | 'lost' | 'won' | 'outro' = 'idle';
   private built: Promise<void> | null = null;
   private lift: (() => void) | null = null;
-  private view: View = { eye: v(), at: v(), fov: 46 };
+  view: View = { eye: v(), at: v(), fov: 46 };
   /** The eclipse: how dark, mouthfuls taken, ring of light. */
   private dark = [0, 0, 0];
   /** How far the lens is stopped down by day. */
@@ -63,8 +64,22 @@ export class Hunt {
   /** Where the swallowed sun is while it floats back; null while it lies in the belly. */
   private sunAt: { p: Vector3; size: number; power: number } | null = null;
   private rings = 0;
+  /** Not the encounter itself, but the dog's dream of it: harder rules, another sky, another end. */
+  private dream = false;
+  /** In the dream it is night, from the moment the picture went dark. */
+  asleep = false;
+  stars: Stars | null = null;
+  /** How loud it sings while the dream begins. */
+  singing = 0;
+  /** Lights that a scene wants to have drawn in this frame. */
+  sparks: { x: number; y: number; z: number; size: number; power: number }[] = [];
+  /** The whole dream so far, with all its attempts. */
+  private tally = { t: 0, blows: 0 };
+  private get rules() {
+    return this.dream ? DREAM : WAKING;
+  }
 
-  constructor(private s: Stage, private islet: Islet) {
+  constructor(readonly s: Stage, readonly islet: Islet) {
     this.pup = new Pup(s);
     s.engine.scene.add(this.pup.group, this.through.points);
     s.onFrame.push((dt) => this.update(dt));
@@ -120,21 +135,32 @@ export class Hunt {
   }
 
   /** A sound of a scene. Whoever skips the scene is spared all of them at once. */
-  private cue(name: string, o: PlayOptions) {
+  cue(name: string, o: PlayOptions) {
     if (this.s.director.rate < 2) this.s.sound.play(name, o);
   }
 
   /* ----------------------------------------------------------- beginning */
 
-  async start() {
+  /** Order in which the stones come up. */
+  rising() {
+    const { stones } = this.body!;
+    return stones.map((_, i) => i).sort((a, b) => RISE.indexOf(stones[a].name) - RISE.indexOf(stones[b].name) || a - b);
+  }
+
+  /** `dream`: the small dog lies down on the plinth and is large again. */
+  async start(dream = false) {
     const { s } = this;
     if (this.phase !== 'idle') return;
     this.phase = 'intro';
+    this.dream = dream;
+    this.asleep = false;
+    this.tally = { t: 0, blows: 0 };
     const { x, z, heading, y } = s.player.footing;
     s.arena = { home: [x, z, heading, y], leave: () => this.leave() };
     s.input.release();
     s.persist();
-    s.sound.preload('battle1', 'battle2', 'small', 'rise', 'returned', 'leap', 'release');
+    if (dream) s.sound.preload('dream', 'tonde', 'mate', 'rise', 'returned', 'release', 'sigh', 'touch1', 'touch2', 'touch3');
+    else s.sound.preload('battle1', 'battle2', 'small', 'rise', 'returned', 'leap', 'release');
     // Everything about it is loud; so that it does not deafen, all of it is turned down together.
     s.sound.duck('sfx', 0.55, 0.3);
     await s.director.scene(async () => {
@@ -150,6 +176,14 @@ export class Hunt {
       s.ui.hint(null);
       s.ui.quiet(true);
       s.ui.skippable(true);
+      fx.most = this.rules.flames;
+      fx.walls.mesh.material.uniforms.uFoam.value = dream ? 0.16 : 1;
+      if (dream) {
+        const { Stars, nightfall } = await import('./dream');
+        this.stars ??= new Stars(s);
+        await nightfall(this);
+        return this.ready();
+      }
       const cues = new Set<number>();
       let t = 0;
       const once = (at: number, fn: () => void) => {
@@ -163,7 +197,7 @@ export class Hunt {
         this.view.at.set(ax, ay, az);
         this.view.fov = fov;
       };
-      const order = body.stones.map((_, i) => i).sort((a, b) => RISE.indexOf(body.stones[a].name) - RISE.indexOf(body.stones[b].name) || a - b);
+      const order = this.rising();
       const { head } = this.islet;
       const sun = shared.uSunDir.value.clone();
       const jaws = v();
@@ -303,22 +337,27 @@ export class Hunt {
         if (lost > 0) shared.uChroma.value.set(0, 0, 0, 1 - lost);
         this.playing = t;
       });
-      this.playing = -1;
-      for (const st of body.stones) st.join = 1;
       this.dark = [1, 3, 1];
-      this.stop = 1;
-      s.engine.shaft = 9;
-      s.engine.bloom = 0.9;
-      s.ui.quiet(false);
-      s.ui.skippable(false);
+      this.ready();
     });
     this.engage(0);
     const { touch, mouse, work } = s.text.hunt;
     s.ui.say('', 0);
-    s.ui.label(work);
+    s.ui.label(dream ? s.text.dream.work : work);
     const finger = s.input.touch || matchMedia('(pointer: coarse)').matches;
     s.ui.hint(finger ? touch : mouse);
     setTimeout(() => this.phase === 'fight' && s.ui.hint(null), 9000);
+  }
+  /** The opening is over. */
+  private ready() {
+    const { s } = this;
+    this.playing = -1;
+    for (const st of this.body!.stones) st.join = 1;
+    this.stop = 1;
+    s.engine.shaft = 9;
+    s.engine.bloom = 0.9;
+    s.ui.quiet(false);
+    s.ui.skippable(false);
   }
   /** What the beast does when nobody fights: after a defeat, and after the last knot. */
   private moves: ((dt: number) => void) | null = null;
@@ -326,7 +365,7 @@ export class Hunt {
   private playing = -1;
 
   /** Lay the floor, make it dark, put everyone in place. */
-  private settle(first: boolean) {
+  settle(first: boolean) {
     const { s } = this;
     const body = this.body!;
     this.lift ??= s.ground.lay({ kind: 'disc', x: ARENA.x, z: ARENA.z, r0: 0, r1: ARENA.r + 3, y: 0, wet: true });
@@ -334,9 +373,11 @@ export class Hunt {
     s.stand(MX, MZ, 0, 0);
     body.x = BX;
     body.z = BZ;
+    body.y = 0;
     body.vx = body.vz = body.turning = 0;
     body.pale = body.flash = 0;
-    body.fire = body.eyes = body.sun = 1;
+    body.fire = body.eyes = 1;
+    body.sun = this.dream ? 0 : 1;
     rest(body, 0);
     body.settle();
     this.sat = this.spark = 0;
@@ -348,7 +389,7 @@ export class Hunt {
   private engage(stage: number) {
     const { s } = this;
     if (!s.arena) return;
-    const fight = new Fight(floor(random() * 1e9), [...s.text.hunt.bark].length, this.mercy, stage);
+    const fight = new Fight(floor(random() * 1e9), [...s.text.hunt.bark].length, this.mercy, stage, this.rules);
     fight.heading = this.body!.heading;
     this.fight = fight;
     this.phase = 'fight';
@@ -358,7 +399,7 @@ export class Hunt {
     // Continue from wherever the eyes are now.
     this.yaw = atan2(this.view.eye.x - BX, this.view.eye.z - BZ);
     s.input.strike = () => (this.wish = 0.16);
-    s.score.hunt(stage < 3 ? 1 : 2);
+    s.score.hunt(this.dream ? 3 : stage < 3 ? 1 : 2);
   }
 
   /* ------------------------------------------------------------- a frame */
@@ -383,6 +424,7 @@ export class Hunt {
       player.x += px * dt;
       player.z += pz * dt;
       f.update(dt, player);
+      if (f.act !== 'over' && f.flames > 0) this.tally.t += dt;
       for (const n of f.news.splice(0)) this.happen(n, f);
       this.act(f, dt);
       this.throwing(still ? 0 : real, f);
@@ -397,15 +439,18 @@ export class Hunt {
     }
     body.update(dt);
 
-    const lit = f ? f.flames : this.phase === 'won' || this.phase === 'outro' ? (this.fight?.flames ?? 0) : this.phase === 'intro' && this.dark[2] < 1 ? 0 : FLAMES;
+    const lit = f ? f.flames : this.phase === 'won' || this.phase === 'outro' ? (this.fight?.flames ?? 0) : this.phase === 'intro' && this.dark[2] < 1 && !this.asleep ? 0 : fx.most;
     fx.flames.forEach((k, i) => {
       const want = i < lit ? (f && f.guard > 0.2 ? 0.55 + 0.45 * sin(s.time * 34) : 1) : 0;
       fx.flames[i] = k + (want - k) * (1 - Math.exp(-real * (k > 1 ? 3 : 7)));
     });
+    if (f?.calm && f.calm.near >= 1) this.blaze(dt, f.calm);
     fx.ring += ((f ? 1 : 0) - fx.ring) * (1 - Math.exp(-real * 1.4));
     this.through.begin();
     fx.update(dt, real, s.time, f, player, (glow) => {
       if (body.group.visible) body.shine(glow);
+      if (this.asleep) this.stars!.shine(glow, dt, body.belly);
+      for (const q of this.sparks.splice(0)) glow.add(q, q.size, q.power, GLOW.star, q.x);
       if (this.sunAt) glow.add(this.sunAt.p, this.sunAt.size, this.sunAt.power, GLOW.sun);
       if (this.spark > 0 && this.spark < 1) {
         // From behind the eyes that look on, in a low arc, to the small mouth.
@@ -442,6 +487,13 @@ export class Hunt {
   private night() {
     const { s } = this;
     const [e, bites, ring] = this.dark;
+    if (this.asleep) {
+      s.dawn(0);
+      shared.uEclipse.value.set(0, 0, 0, 0);
+      s.engine.exposure *= this.stop;
+      s.ui.day(false);
+      return;
+    }
     s.dawn(1);
     if (e <= 0 && bites <= 0) {
       shared.uEclipse.value.set(0, 0, 0, 0);
@@ -461,6 +513,11 @@ export class Hunt {
     const body = this.body!;
     const t = this.playing;
     const { time } = this.s;
+    if (this.dream) {
+      if (this.singing > 0) howl(body, time, 0, this.singing);
+      else rest(body, time, 0.6);
+      return;
+    }
     if (t < 4.9) return;
     if (t < 12) {
       const p = rest(body, time, 0.6);
@@ -490,7 +547,9 @@ export class Hunt {
   private act(f: Fight, dt: number) {
     const b = this.body!;
     const { player, time } = this.s;
-    [b.x, b.z, b.heading, b.vx, b.vz, b.turning] = [f.x, f.z, f.heading, f.vx, f.vz, f.turning];
+    [b.x, b.y, b.z, b.heading, b.turning] = [f.x, f.y, f.z, f.heading, f.turning];
+    // In the air the legs do not run.
+    [b.vx, b.vz] = f.y > 0 ? [0, 0] : [f.vx, f.vz];
     if (!dt) return;
     this.tired = f.open > 0 ? this.tired + dt : 0;
     follow(b, f, time, this.tired, this.knotSide, player);
@@ -514,6 +573,17 @@ export class Hunt {
     });
   }
 
+  /** The sea burns: sparks rise everywhere but in the circle. */
+  private blaze(dt: number, calm: { x: number; z: number; r: number }) {
+    const { player, spray } = this.s;
+    for (let n = dt * (this.s.quality.mobile ? 50 : 130); n > random(); n--) {
+      const [a, r] = [random() * PI * 2, calm.r + 0.4 + 15 * random() ** 1.6];
+      const [x, z] = [calm.x + sin(a) * r, calm.z + cos(a) * r];
+      if (hypot(x - ARENA.x, z - ARENA.z) > ARENA.r - 0.5 || hypot(x - player.x, z - player.z) < 0.6) continue;
+      spray.burst({ x, y: 0.05, z }, { count: 2, out: 0.3, up: 2.4, wide: 0.25, size: 0.05, glow: 1, life: 0.9, weight: 0.15 });
+    }
+  }
+
   private happen(n: Happening, f: Fight) {
     const { s } = this;
     const body = this.body!;
@@ -533,6 +603,12 @@ export class Hunt {
       }
       case 'slam':
         sound.play(`slam${any(2)}`, { gain: 1, rate: 0.94 + random() * 0.1, at: { x: n.x, y: 0, z: n.z }, reach: 26, echo: 0.8 });
+        // One of its paws, or all of it at once.
+        if (n.side > 1) {
+          sound.play('slam2', { gain: 1, rate: 0.72, at: { x: n.x, y: 0, z: n.z }, reach: 34, echo: 1 });
+          spray.burst({ x: n.x, y: 0.05, z: n.z }, { count: s.quality.mobile ? 160 : 420, out: 8, up: 11, wide: 3, size: 0.07, life: 1.8 });
+          rig.shake = max(rig.shake, 0.3);
+        } else
         spray.burst({ x: n.x, y: 0.05, z: n.z }, { count: s.quality.mobile ? 130 : 260, out: 5.5, up: 8.5, wide: 1.4, size: 0.06, life: 1.5 });
         sea.ring(n.x, n.z, 1.6);
         rig.shake = max(rig.shake, 0.34 * near(n.x, n.z, 14));
@@ -542,8 +618,23 @@ export class Hunt {
         fx.word(n.mark.n, body.mouth, n.mark, s.given[5] > 0.5, atan2(this.view.eye.x - n.mark.x, this.view.eye.z - n.mark.z));
         rig.shake = max(rig.shake, 0.06);
         break;
+      case 'up':
+        sound.play('rush1', { gain: 0.9, rate: 0.8, at: body.belly, reach: 26, echo: 0.9 });
+        spray.burst({ x: f.x, y: 0.05, z: f.z }, { count: s.quality.mobile ? 90 : 220, out: 3, up: 9, wide: 2.2, size: 0.055, life: 1.5 });
+        sea.ring(f.x, f.z, 1.6);
+        break;
+      case 'burn':
+        sound.play('ignite', { gain: 0.9, rate: 0.9, at: { x: player.x, y: 0, z: player.z }, reach: 20, echo: 0.8 });
+        break;
       case 'landed': {
         const { x, z, kind } = n.mark;
+        if (kind === 'echo') {
+          sound.play(`slam${any(2)}`, { gain: 0.6, rate: 1.2 + random() * 0.1, at: { x, y: 0, z }, reach: 22, echo: 0.9 });
+          spray.burst({ x, y: 0.05, z }, { count: s.quality.mobile ? 60 : 130, out: 3, up: 7, wide: 1.4, size: 0.05, glow: 1, life: 1.1, weight: 0.7 });
+          sea.ring(x, z, 1.2);
+          rig.shake = max(rig.shake, 0.16 * near(x, z, 12));
+          break;
+        }
         if (kind === 'word') {
           sound.play(`block${any(2)}`, { gain: 0.9, rate: 0.95 + random() * 0.1, at: { x, y: 0, z }, reach: 18, echo: 0.8 });
           rig.shake = max(rig.shake, 0.14 * near(x, z, 8));
@@ -568,7 +659,7 @@ export class Hunt {
       case 'open':
         this.breath?.stop(0.2);
         this.breath = sound.play('pant', { gain: 0.9, rate: 0.72, at: body.mouth, reach: 24, echo: 0.6, loop: true });
-        if (f.stage === 0 && f.left === f.strength) s.ui.how(s.text.hunt.tired);
+        if (!this.dream && f.stage === 0 && f.left === f.strength) s.ui.how(s.text.hunt.tired);
         break;
       case 'hit':
         if (n.open) {
@@ -584,15 +675,16 @@ export class Hunt {
         this.undone(n.knot, f);
         break;
       case 'hurt': {
+        this.tally.blows++;
         const d = hypot(player.x - n.x, player.z - n.z) || 1;
-        const k = n.by === 'fetch' ? 9 : n.by === 'spin' ? 10 : 6.5;
+        const k = n.by === 'fetch' ? 9 : n.by === 'spin' ? 10 : n.by === 'stay' ? 3.5 : 6.5;
         player.throw(((player.x - n.x) / d) * k, ((player.z - n.z) / d) * k, 3.1);
         rig.shake = max(rig.shake, 0.3);
         sound.play('hurt', { gain: 0.9, echo: 0.5 });
         sound.play('puff', { gain: 0.6, echo: 0.4 });
         spray.burst({ x: player.x, y: player.y + 1.1, z: player.z }, { count: 70, out: 3.4, up: 2.6, wide: 0.5, size: 0.035, glow: 1, life: 0.9, weight: 0.5 });
         this.known.delete(n.by);
-        s.ui.tell(`${n.flames} / ${FLAMES}`);
+        s.ui.tell(`${n.flames} / ${f.rules.flames}`);
         break;
       }
       case 'out':
@@ -619,11 +711,16 @@ export class Hunt {
     s.spray.burst(at, { count: 90, out: 5, up: 3, wide: 0.8, size: 0.05, life: 1.4 });
     this.fx!.clear();
     this.quietly();
-    if (knot === 2) s.score.hunt(2);
+    if (knot === 2 && !this.dream) s.score.hunt(2);
     s.ui.cry(null);
-    if (f.flames <= FLAMES) {
+    if (f.flames <= f.rules.flames) {
       const i = f.flames - 1;
       this.fx!.flames[i] = max(this.fx!.flames[i], 2.4);
+    }
+    if (this.dream) {
+      this.stars!.free(at, knot);
+      if (knot < KNOTS - 1) s.ui.say(s.text.dream.star(KNOTS - 1 - knot), 2.6);
+      return;
     }
     const k = HOLDS[knot];
     // Colour waits for the sun.
@@ -704,8 +801,8 @@ export class Hunt {
     s.score.hunt(0);
     this.fx!.clear();
     s.ui.cry(null);
-    const { hunt } = s.text;
-    s.ui.say(hunt.lost, 5);
+    const { hunt, dream } = s.text;
+    s.ui.say(this.dream ? dream.lost : hunt.lost, 5);
     void s.director.scene(async () => {
       await s.director.to(1.4, (t) => {
         s.engine.fade = 1 - 0.6 * ease(t);
@@ -715,6 +812,7 @@ export class Hunt {
     this.moves = (dt) => {
       const b = this.body!;
       b.vx = b.vz = 0;
+      b.y = max(0, b.y - 16 * dt);
       const a = wrap(atan2(s.player.x - b.x, s.player.z - b.z) - b.heading);
       b.turning = clamp(a * 2, -1.2, 1.2);
       b.heading += b.turning * dt;
@@ -726,9 +824,9 @@ export class Hunt {
     };
     await s.director.wait(2.6);
     if (this.phase === 'lost') {
-      s.ui.say(hunt.waits, 30);
+      s.ui.say(this.dream ? dream.waits : hunt.waits, 30);
       s.sound.play(`whine${any(3)}`, { gain: 0.7, rate: 0.55, at: this.body!.mouth, reach: 26 });
-      s.ui.ask([[hunt.retry, () => void this.retry(f)], [hunt.close, () => void this.giveUp()]]);
+      s.ui.ask([[hunt.retry, () => void this.retry(f)], [this.dream ? dream.close : hunt.close, () => void this.giveUp()]]);
     }
   }
 
@@ -760,7 +858,7 @@ export class Hunt {
   }
 
   /** The morning as it was, and the visitor back on the islet. */
-  private home() {
+  home() {
     const { s } = this;
     const home = s.arena?.home;
     this.leave();
@@ -774,6 +872,12 @@ export class Hunt {
     this.phase = 'idle';
     this.fight = null;
     this.playing = -1;
+    this.asleep = false;
+    this.singing = 0;
+    this.sparks = [];
+    this.stars?.end();
+    this.pup.held = null;
+    this.pup.asleep = 0;
     this.quietly();
     s.input.strike = null;
     this.fx?.clear();
@@ -806,7 +910,7 @@ export class Hunt {
     this.islet.crack = 0;
     s.score.day();
     s.sound.duck('sfx', 1);
-    s.sound.forget('battle1', 'battle2', 'small');
+    s.sound.forget('battle1', 'battle2', 'small', 'dream');
     if (s.save.pup) {
       this.pup.show(true);
       this.pup.join();
@@ -870,6 +974,15 @@ export class Hunt {
     if (this.phase === 'won') await this.farewell();
   }
 
+  /** Sits, and its tail goes. */
+  sitting(joy: number) {
+    const b = this.body!;
+    const p = sit(b, this.s.time, 1);
+    p.jaw = 0.1 + 0.25 * joy;
+    p.wag = 0.5 * sin(this.s.time * 9) * joy;
+    b.quick = 5;
+  }
+
   /** Wait until the visitor says this word, or until everything is broken off. */
   private command(word: string) {
     const { s } = this;
@@ -902,6 +1015,7 @@ export class Hunt {
       s.ui.cry(hunt.good);
       s.ui.quiet(true);
       s.ui.skippable(true);
+      if (this.dream) return (await import('./dream')).daybreak(this, Math.round(this.tally.t * 10) / 10, this.tally.blows);
       const cues = new Set<number>();
       let t = 0;
       let sung = false;

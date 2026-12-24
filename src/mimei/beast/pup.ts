@@ -2,7 +2,7 @@ import { BufferAttribute, DynamicDrawUsage, GLSL3, Group, InstancedBufferAttribu
 import { clamp, mix } from '../core/director';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
-import { chase, face, howl, paw, rest, shudder, sit, speak } from './acts';
+import { chase, face, howl, lie, paw, rest, shudder, sit, speak } from './acts';
 import { Body } from './body';
 import type { Trick } from './fight';
 import { YOUNG } from './form';
@@ -100,6 +100,8 @@ export class Pup {
   /** Carried along by something: it sits where it is put. */
   held: { x: number; y: number; z: number; heading: number } | null = null;
   driven: Driven | null = null;
+  /** While it is held: 1 lies there with its eyes shut. */
+  asleep = 0;
   private speed = 0;
   private prints = new Prints();
   private trick: { name: Trick; t: number; long: number } | null = null;
@@ -205,6 +207,7 @@ export class Pup {
     const time = s.time * 1.7;
     const { player } = s;
     this.remember();
+    if (!this.held) body.shut = 0;
     const away = hypot(player.x - this.x, player.z - this.z);
 
     if (this.driven) this.run(this.driven, time);
@@ -213,9 +216,19 @@ export class Pup {
       this.speed = 0;
       this.sitting = 1;
       this.trick = this.hop = null;
-      const p = sit(body, time, 1);
-      p.wag = 0.5 * sin(s.time * 9);
+      const p = this.asleep > 0.3 ? lie(body, time * 0.6, 1) : sit(body, time, 1);
+      p.wag = 0.5 * sin(s.time * 9) * (1 - this.asleep);
       p.ears = -0.3;
+      if (this.asleep > 0.3) {
+        // The chin comes down on its paws, and the flanks go on rising and falling.
+        const k = clamp((this.asleep - 0.3) / 0.7);
+        p.neck -= 0.75 * k;
+        p.head += 0.1 * k;
+        p.jaw = 0.02;
+        p.ears = -0.15 + 0.25 * max(0, sin(s.time * 0.9)) ** 12;
+        body.quick = 3.2;
+      }
+      body.shut = clamp(this.asleep * 1.6 - 0.6);
       this.crumbs = [];
     } else if (player.afloat && this.sink(dt, time)) this.trick = this.hop = null;
     else if (this.trick) this.perform(dt, time);

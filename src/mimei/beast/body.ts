@@ -76,6 +76,8 @@ export class Body {
   pale = 0;
   /** The sun it has eaten: 0 is an empty belly. */
   sun = 1;
+  /** Eyes closed: 1 is asleep. */
+  shut = 0;
   onFoot: (x: number, z: number, hind: boolean) => void = () => {};
   readonly stones: Stone[] = [];
   /** Places in the world. */
@@ -412,7 +414,7 @@ export class Body {
       this.eye.forEach((m, i) => {
         const [ex, ey, ez, er] = form.eye;
         const at = t0.set(i ? -ex : ex, ey, ez).multiplyScalar(size * HEAD).applyQuaternion(skull.q).add(skull.p);
-        m.matrix.compose(at, skull.q, t1.set(er, er * this.lid * (this.eyes > 0.01 || form.alive ? 1 : 0), er * 0.8).multiplyScalar(size * HEAD));
+        m.matrix.compose(at, skull.q, t1.set(er, er * this.lid * (1 - 0.94 * this.shut) * (this.eyes > 0.01 || form.alive ? 1 : 0), er * 0.8).multiplyScalar(size * HEAD));
         m.matrixWorldNeedsUpdate = true;
       });
     }

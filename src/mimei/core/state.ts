@@ -33,6 +33,8 @@ export interface Save {
   words?: { best: number; runs: number; whole: number };
   /** The great tree: the quickest climb in seconds, the most dew gathered in one, and how often its top was reached. */
   climb?: { best: number; dew: number; runs: number };
+  /** The dream of the small dog: the quickest end in seconds, the fewest blows taken in one, and how often it was dreamt to its end. */
+  dream?: { best: number; blows: number; runs: number };
 }
 
 const KEY = 'mimei';
@@ -83,6 +85,7 @@ export function load(): Save | null {
     if (s.songs && !Number.isInteger(s.songs.heard)) delete s.songs;
     if (s.words && !(s.words.best >= 0 && s.words.runs > 0 && s.words.whole >= 0)) delete s.words;
     if (s.climb && !(s.climb.best > 0 && s.climb.dew >= 0 && s.climb.runs > 0)) delete s.climb;
+    if (s.dream && !(s.dream.best > 0 && s.dream.blows >= 0 && s.dream.runs > 0)) delete s.dream;
     return s;
   } catch {
     return null;
