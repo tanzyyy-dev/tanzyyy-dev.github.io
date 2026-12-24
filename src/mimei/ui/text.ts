@@ -1,3 +1,5 @@
+import type { Looks, Trait } from '../beast/looks';
+
 export type Lang = 'ja' | 'en';
 
 /** Once round with the dog. */
@@ -17,6 +19,26 @@ export interface RaceText {
   behind: (time: string) => string;
   place: string;
   best: (seconds: number) => string;
+}
+
+/** The room in which the dog is groomed and dressed. */
+export interface DressText {
+  call: string;
+  touch: string;
+  work: WorkText;
+  dog: string;
+  back: string;
+  done: string;
+  trick: string;
+  any: string;
+  born: string;
+  mouse: string;
+  touch1: string;
+  traits: Record<Trait, string>;
+  kinds: { [K in Trait]: Record<Looks[K], string> };
+  place: string;
+  /** Its line in the plan. */
+  now: (looks: Looks) => string;
 }
 
 /** One night of lanterns round the plaza. */
@@ -211,6 +233,7 @@ export interface Text {
   deep: DeepText;
   race: RaceText;
   song: SongText;
+  dress: DressText;
   parade: ParadeText;
   words: WordsText;
   climb: ClimbText;
@@ -429,6 +452,29 @@ const ja: Text = {
     back: '美術館へ戻る',
     place: '曲の眠る環',
     heard: (n) => `聴いた曲 ${n}／12`,
+  },
+  dress: {
+    call: '彩の灯籠に、布の色が映っている。',
+    touch: '灯に触れる',
+    work: { title: '水鏡の支度部屋', media: '立っている水、七枚の布、朝の風', how: '石の台のそばで、犬の身支度ができる。選んだ姿は、どこへ行ってもそのまま。', returned: '' },
+    dog: '犬の身支度をする',
+    back: '美術館へ戻る',
+    done: 'できあがり',
+    trick: '芸を見る',
+    any: 'おまかせ',
+    born: 'もとの姿',
+    mouse: 'ドラッグか左右のキーで、まわりを見る。',
+    touch1: 'なぞると、まわりを見られる。',
+    traits: { ears: '耳', cut: '毛の形', coat: '毛の色', wear: '服', dye: '服の色' },
+    kinds: {
+      ears: { fold: '折れ耳', prick: '立ち耳', drop: '垂れ耳' },
+      cut: { plain: 'いつもの', show: '晴れ姿', teddy: 'まんまる', summer: '夏刈り', long: '伸びほうだい' },
+      coat: { pepper: '胡椒と塩', black: '黒', silver: '黒と銀', white: '白' },
+      wear: { none: 'なし', scarf: '首巻き', cape: '外套', hanten: '半纏', rain: '雨合羽' },
+      dye: { indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り' },
+    },
+    place: '水鏡の支度部屋',
+    now: (l) => `${ja.dress.kinds.cut[l.cut]}・${l.wear === 'none' ? ja.dress.kinds.ears[l.ears] : ja.dress.kinds.wear[l.wear]}`,
   },
   parade: {
     call: '流れの灯籠に、小さな灯が集まっている。',
@@ -690,6 +736,29 @@ const en: Text = {
     back: 'Back to the museum',
     place: 'Where the Music Sleeps',
     heard: (n) => `heard ${n} of 12`,
+  },
+  dress: {
+    call: 'The lantern of colours shimmers like dyed cloth.',
+    touch: 'Touch the light',
+    work: { title: 'Room of the Standing Water', media: 'Water that stands, seven cloths, morning wind', how: 'Beside the low stone the dog can be groomed and dressed. It keeps its new looks wherever you go.', returned: '' },
+    dog: 'Groom and dress the dog',
+    back: 'Back to the museum',
+    done: 'All done',
+    trick: 'See a trick',
+    any: 'Surprise me',
+    born: 'As it was',
+    mouse: 'Drag, or use the left and right keys, to look around it.',
+    touch1: 'Draw a finger across to look around it.',
+    traits: { ears: 'Ears', cut: 'Cut', coat: 'Coat', wear: 'Clothes', dye: 'Dye' },
+    kinds: {
+      ears: { fold: 'Folded', prick: 'Standing', drop: 'Hanging' },
+      cut: { plain: 'As ever', show: 'Sunday best', teddy: 'All round', summer: 'Summer clip', long: 'Overgrown' },
+      coat: { pepper: 'Salt and pepper', black: 'Black', silver: 'Black and silver', white: 'White' },
+      wear: { none: 'Nothing', scarf: 'Neckerchief', cape: 'Cape', hanten: 'Hanten', rain: 'Raincoat' },
+      dye: { indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed' },
+    },
+    place: 'Room of the Standing Water',
+    now: (l) => `${en.dress.kinds.cut[l.cut]}, ${(l.wear === 'none' ? en.dress.kinds.ears[l.ears] : en.dress.kinds.wear[l.wear]).toLowerCase()}`,
   },
   parade: {
     call: 'Small lights are gathering at the lantern of the current.',

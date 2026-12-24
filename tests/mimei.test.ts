@@ -10,6 +10,9 @@ import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '..
 import { moment } from '../src/mimei/face/portrait';
 import { EVERY, GATES, HALF, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, paved, pilot, spot, trail, type Happening } from '../src/mimei/race/course';
 import { APART, ENTER, HOURS as MOMENTS, PAPERS, SPEED, head, spot as wayOf, where } from '../src/mimei/parade/line';
+import { BORN, LOOKS, TRAITS, looksOf } from '../src/mimei/beast/looks';
+import { partOf } from '../src/mimei/beast/young';
+import * as room from '../src/mimei/dress/place';
 import { GATE, RING, SONGS, USUAL, lampAt, song, stoneAt } from '../src/mimei/song/songs';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
@@ -444,4 +447,50 @@ test('museum: a damaged memory of a visit is ignored', () => {
   assert.deepEqual(load()!.race, race);
   stored = JSON.stringify({ v: 1, awake: [], path: [], race: { best: 41.2, runs: 2, way: [0, null] } });
   assert.equal(load()!.race, undefined);
+});
+
+test('dressing room: the dog and the visitor find their places, and every way there is free', () => {
+  const ground = new Ground(room.floors, room.colliders);
+  const free = (x: number, z: number, r: number) => {
+    const [a, b] = ground.resolve(x, z, room.FLOOR.y, r);
+    return Math.hypot(a - x, b - z) < 0.01 && !!ground.height(x, z, room.FLOOR.y);
+  };
+  for (const p of [room.START, room.ASIDE]) assert.ok(free(p.x, p.z, 0.4));
+  // From everywhere near the stone it can walk onto it.
+  for (let a = 0; a < 6.28; a += 0.2) for (let r = 0; r < 3.2; r += 0.2) assert.ok(free(Math.sin(a) * r, Math.cos(a) * r, 0.3), `${a} ${r}`);
+  // The eyes of whoever arrives have room behind them.
+  const back = room.START.heading + Math.PI;
+  for (let s = 0.6; s < 5.4; s += 0.2) assert.ok(!ground.solid(room.START.x + Math.sin(back) * s, room.FLOOR.y + 1.55 + 0.1 * s, room.START.z + Math.cos(back) * s, 0.22), `eyes at ${s}`);
+  assert.ok(Math.hypot(room.START.x - room.HOME.x, room.START.z - room.HOME.z) > 1.9);
+  assert.equal(room.CLOTHS.length, LOOKS.dye.length);
+});
+
+test('looks: whatever was remembered becomes something that can be worn, and has a name', () => {
+  assert.deepEqual(looksOf(null), BORN);
+  assert.deepEqual(looksOf({ ears: 'prick', cut: 'mohawk', coat: 3, wear: 'cape' }), { ...BORN, ears: 'prick', wear: 'cape' });
+  for (const lang of ['ja', 'en'] as const) {
+    const { kinds, traits, now } = text[lang].dress;
+    for (const k of TRAITS) {
+      assert.ok(traits[k]);
+      assert.deepEqual(Object.keys(kinds[k]), [...LOOKS[k]]);
+    }
+    assert.ok(now(BORN).length > 2);
+  }
+});
+
+test('looks: every cut and every ear closes to a dog that stands on the ground', () => {
+  const names = ['chest', 'hips', 'neck', 'skull', 'jaw', 'ear', 'arm', 'fore', 'paw', 'thigh', 'shank', 'foot', 'tail'] as const;
+  for (const cut of LOOKS.cut) for (const ears of LOOKS.ears) for (const name of names) {
+    const part = partOf(name, false, { cut, ears })!;
+    let inside = 0;
+    for (let x = -3; x <= 3; x += 0.2) for (let y = -4; y <= 3; y += 0.2) for (let z = -3; z <= 5; z += 0.2) {
+      const d = part.f(x, y, z);
+      assert.ok(Number.isFinite(d) && Number.isFinite(part.tone(x, y, z)) && part.hair(x, y, z) >= 0, `${cut} ${name}`);
+      if (d > 0) continue;
+      inside++;
+      // Whatever lies outside its reach would be cut off by its neighbours.
+      assert.ok(Math.hypot(x - part.c[0], y - part.c[1], z - part.c[2]) < part.r + 0.3, `${cut} ${ears} ${name} at ${[x, y, z].map((v) => v.toFixed(1))}`);
+    }
+    assert.ok(inside > 8, `${cut} ${name} is empty`);
+  }
 });

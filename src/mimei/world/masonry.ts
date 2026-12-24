@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, GLSL3, ShaderMaterial, Vector4, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, GLSL3, ShaderMaterial, Vector3, Vector4 } from 'three';
 import { GLSL, uniforms } from '../core/shared';
 import { OPEN_AIR } from './loose';
 
@@ -99,5 +99,36 @@ export class Mason {
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
     g.setAttribute('aShade', new BufferAttribute(new Float32Array(this.shade), 2));
     return g;
+  }
+}
+
+/** A round floor: rings of stones ([how many, out to where]), each a finger apart from the next and shifted against each other. `deep` is how far its edge goes down. */
+export function paving(k: Mason, rings: [number, number][], y: number, deep = 2.6) {
+  const { sin, cos, max, PI } = Math;
+  const seg = 96;
+  const outer = rings[rings.length - 1][1];
+  const at = (r: number, q: number, up: number) => new Vector3(sin(q) * r, y + up, cos(q) * r);
+  let r0 = 0.02;
+  for (const [n, r1] of rings) {
+    const each = seg / n;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [i / n, (i + 1) / n].map((v) => (v + (n % 3 ? 0 : 0.5 / n)) * PI * 2);
+      const drop = n > 1 ? 0.018 * sin(i * 12.9 + n) : 0;
+      const gap = n > 1 ? 0.016 : 0;
+      const parts = max(1, Math.round(each));
+      for (let j = 0; j < parts; j++) {
+        const [p, q] = [j / parts, (j + 1) / parts].map((v) => a + gap / r1 + (b - a - (2 * gap) / r1) * v);
+        const o = r1 - gap;
+        k.quad(at(r0, p, drop), at(o, p, drop), at(o, q, drop), at(r0, q, drop));
+        k.quad(at(o, p, -0.12), at(o, q, -0.12), at(o, q, drop), at(o, p, drop), 0.3, 0.3, 0.9, 0.9);
+        if (r1 === outer) k.quad(at(o - 0.12, p, -deep), at(o - 0.12, q, -deep), at(o - 0.12, q, -0.1), at(o - 0.12, p, -0.1), 0.35, 0.35, 0.8, 0.8);
+      }
+    }
+    r0 = r1 + 0.016;
+  }
+  // What lies in the joints.
+  for (let i = 0; i < seg; i++) {
+    const [p, q] = [i / seg, (i + 1) / seg].map((v) => v * PI * 2);
+    k.quad(at(0.02, p, -0.07), at(outer - 0.1, p, -0.07), at(outer - 0.1, q, -0.07), at(0.02, q, -0.07), 0.25, 0.25, 0.25, 0.25);
   }
 }

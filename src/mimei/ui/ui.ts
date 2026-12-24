@@ -23,6 +23,18 @@ export interface UiActions {
   jump(down: boolean): void;
 }
 
+/** What can be worn, in rows of one kind each. */
+export interface Wardrobe {
+  name: string;
+  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[] }[];
+  now(): Record<string, string>;
+  /** A row that has no effect at the moment. */
+  idle(key: string): boolean;
+  pick(key: string, id: string): void;
+  acts: [name: string, fn: () => void][];
+  done: [name: string, fn: () => void];
+}
+
 const PLACE_Z = [103, 62, 64, 78, 66, 68, 66];
 
 /** The thin layer of words over the world. */
@@ -40,6 +52,7 @@ export class Ui {
   private taking = $<HTMLButtonElement>('#take-seal');
   private box = $<HTMLElement>('#ask');
   private cryBox = $<HTMLElement>('#cry');
+  private dressBox = $<HTMLElement>('#wardrobe');
   private clockBox = $<HTMLElement>('#clock');
   private first: (() => void) | null = null;
   private asked = 0;
@@ -287,6 +300,7 @@ export class Ui {
     if (s?.done && s.sea !== undefined) this.door(list, 7, this.text.deep.place, this.text.deep.met([1, 2, 4, 8].filter((q) => s.sea! & q).length));
     if (s?.done && s.dream) this.door(list, 8, this.text.dream.place, this.text.dream.best(s.dream.best, s.dream.blows));
     if (s?.done && s.songs) this.door(list, 11, this.text.song.place, this.text.song.heard(SONGS.filter((_, i) => s.songs!.heard & (1 << i)).length));
+    if (s?.done && s.dog) this.door(list, 12, this.text.dress.place, this.text.dress.now(s.dog));
     if (s?.done && s.race) this.door(list, 13, this.text.race.place, this.text.race.best(s.race.best));
     if (s?.done && s.parade) this.door(list, 14, this.text.parade.place, this.text.parade.seen(s.parade));
     if (s?.done && s.words) this.door(list, 15, this.text.words.place, this.text.words.most(s.words.best));
@@ -383,6 +397,74 @@ export class Ui {
     i.dataset.good = good ? '1' : '0';
   }
 
+  /**
+   * Things to choose from, one row of them at a time, below the picture. The
+   * tabs choose the row; whoever has no pointer gets everywhere with the keys.
+   */
+  wardrobe(w: Wardrobe | null) {
+    const box = this.dressBox;
+    document.body.dataset.dressing = w ? '1' : '0';
+    box.hidden = !w;
+    if (!w) {
+      const inside = box.contains(document.activeElement);
+      box.replaceChildren();
+      if (inside) $<HTMLElement>('#world').focus({ preventScroll: true });
+      return;
+    }
+    const button = (name: string, fn: () => void, className = '') => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name, className });
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const group = (className: string, label: string) => {
+      const d = Object.assign(document.createElement('div'), { className });
+      d.setAttribute('role', 'group');
+      d.setAttribute('aria-label', label);
+      return d;
+    };
+    box.setAttribute('aria-label', w.name);
+    const [tabs, options, acts] = [group('tabs', w.name), group('options', ''), group('acts', w.name)];
+    let row = w.rows[0];
+    const paint = () => {
+      const now = w.now();
+      [...tabs.children].forEach((b, i) => {
+        b.setAttribute('aria-pressed', String(w.rows[i] === row));
+        (b as HTMLButtonElement).disabled = w.idle(w.rows[i].key);
+      });
+      [...options.children].forEach((b, i) => b.setAttribute('aria-pressed', String(row.options[i].id === now[row.key])));
+    };
+    const turn = (to: Wardrobe['rows'][number]) => {
+      row = to;
+      options.setAttribute('aria-label', row.name);
+      options.replaceChildren(...row.options.map((o) => {
+        const b = button(o.name, () => {
+          w.pick(row.key, o.id);
+          paint();
+        });
+        if (o.tint) {
+          b.classList.add('tint');
+          b.style.setProperty('--tint', o.tint);
+        }
+        return b;
+      }));
+      paint();
+      options.scrollLeft = 0;
+      options.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    };
+    tabs.append(...w.rows.map((r) => button(r.name, () => turn(r))));
+    acts.append(...w.acts.map(([name, fn]) => button(name, () => {
+      fn();
+      if (w.idle(row.key)) turn(w.rows[0]);
+      paint();
+    })), button(w.done[0], w.done[1], 'done'));
+    box.replaceChildren(tabs, options, acts);
+    turn(row);
+  }
+  /** Pixels of the lower edge of the picture that are covered by it. */
+  get covered() {
+    return this.dressBox.hidden ? 0 : window.innerHeight - this.dressBox.offsetTop;
+  }
+
   /** WebGL is missing. */
   fail() {
     this.veil.dataset.state = 'failed';
@@ -398,6 +480,7 @@ export class Ui {
     this.ask(null);
     this.cry(null);
     this.clock(null);
+    this.wardrobe(null);
     this.sayBox.dataset.on = '0';
     this.veil.removeAttribute('inert');
     $('.doors small').textContent = why;

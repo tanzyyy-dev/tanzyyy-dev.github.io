@@ -47,6 +47,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     <p id="cry" data-on="0" aria-hidden="true"><b></b><span></span></p>
     <button type="button" id="take-seal" hidden>{t.seal}</button>
     <div id="ask" hidden></div>
+    <div id="wardrobe" role="group" hidden></div>
     <div id="stick" data-on="0" aria-hidden="true"><span></span></div>
     <button type="button" id="jump" aria-label={t.jump}>
       <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 33C16 13 32 13 35 33M9 38h30" /></svg>
@@ -200,6 +201,28 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   #take-seal:hover, #ask button:hover { background: rgb(11 12 14 / 0.85); }
   #ask:not([hidden]) { display: flex; gap: 14px; }
 
+  /* Below the picture: a row of kinds, a row of things, and what else one may do. */
+  #wardrobe:not([hidden]) {
+    position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; gap: 2px;
+    padding: 26px calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px);
+    background: linear-gradient(transparent, rgb(11 12 14 / 0.62) 26px, rgb(11 12 14 / 0.86));
+  }
+  #wardrobe > div { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; }
+  #wardrobe button { flex: none; min-height: 44px; padding: 0 15px; white-space: nowrap; color: rgb(236 235 230 / 0.7); transition: color 0.2s, border-color 0.2s, background 0.2s; }
+  #wardrobe button:hover, #wardrobe button[aria-pressed='true'] { color: var(--ink); }
+  #wardrobe button:focus-visible { outline-offset: -4px; }
+  #wardrobe button:disabled { opacity: 0.35; cursor: default; }
+  #wardrobe .tabs button { font-size: 14px; border-bottom: 1px solid transparent; }
+  #wardrobe .tabs button[aria-pressed='true'] { border-color: var(--ink); }
+  #wardrobe .options { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 0; }
+  #wardrobe .options button { font-size: 17px; border: 1px solid rgb(236 235 230 / 0.22); background: rgb(11 12 14 / 0.4); }
+  #wardrobe .options button[aria-pressed='true'] { border-color: var(--ink); background: rgb(236 235 230 / 0.14); }
+  #wardrobe .tint::before { content: ''; display: inline-block; width: 15px; height: 15px; margin-right: 9px; vertical-align: -2px; border-radius: 50%; background: var(--tint); box-shadow: 0 0 0 1px rgb(236 235 230 / 0.45); }
+  #wardrobe .acts button { font-size: 14px; }
+  #wardrobe .acts .done { color: var(--ink); text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
+  body[data-dressing='1'] #jump, body[data-dressing='1'] #stick { opacity: 0; pointer-events: none; }
+  body[data-dressing='1'] #hint { bottom: auto; top: calc(env(safe-area-inset-top) + 64px); }
+
   /* The word that sets the beast off is called from the right, where a Japanese page begins. */
   #cry {
     --top: calc(env(safe-area-inset-top) + clamp(64px, 13 * var(--vh), 130px)); --below: 14px;
@@ -317,6 +340,9 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     #label { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); width: auto; right: 24px; font-size: 14px; }
     #label b { font-size: 20px; }
     .hud { padding-left: 14px; padding-right: 14px; }
+    #wardrobe button { padding: 0 11px; }
+    #wardrobe .options { gap: 6px; }
+    #wardrobe .options button { font-size: 15px; }
   }
   @media (max-width: 640px) and (orientation: portrait) {
     /* Held upright: the title is at the top, the words that are called come down below it to the button for jumping, and everything else is written above that button. */
@@ -343,6 +369,15 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     #veil { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); padding: 14px calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 24px); }
     .opening { --rest: 40px; grid-area: 1 / 2; }
     .entry { grid-area: 1 / 1; min-height: 0; place-items: end center; }
+  }
+  @media (max-height: 480px) and (orientation: landscape) {
+    /* Sideways the dog keeps the height: kinds and deeds share a line. */
+    #wardrobe:not([hidden]) { grid-template: auto auto / auto auto; justify-content: center; column-gap: 22px; padding-top: 14px; padding-bottom: calc(env(safe-area-inset-bottom) + 4px); }
+    #wardrobe .options { grid-area: 2 / 1 / 3 / 3; padding: 2px 0; flex-wrap: nowrap; justify-content: safe center; }
+    body[data-dressing='1'] #hint { top: calc(env(safe-area-inset-top) + 18px); inset-inline: 150px; padding: 0; }
+    #wardrobe .acts { grid-area: 1 / 2; }
+    #wardrobe .tabs { grid-area: 1 / 1; }
+    #wardrobe .tabs button, #wardrobe .acts button { padding: 0 9px; }
   }
   @media (max-height: 300px) and (orientation: landscape) {
     /* Hardly more than a strip: a small telephone held sideways, or a window that shares the screen. */
