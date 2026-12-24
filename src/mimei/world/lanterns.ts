@@ -60,6 +60,16 @@ export class Lanterns {
         await p.prepare();
         return () => p.enter();
       },
+    }, {
+      k: 5,
+      known: () => !!s.save.words,
+      text: s.text.words,
+      load: async () => {
+        const { Scatter } = await import('../words/scatter');
+        const w = new Scatter(s);
+        await w.prepare();
+        return () => w.enter();
+      },
     }];
     s.onFrame.push((dt) => this.update(dt));
   }

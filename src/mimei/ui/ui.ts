@@ -288,6 +288,7 @@ export class Ui {
     if (s?.done && s.songs) this.door(list, 11, this.text.song.place, this.text.song.heard(SONGS.filter((_, i) => s.songs!.heard & (1 << i)).length));
     if (s?.done && s.race) this.door(list, 13, this.text.race.place, this.text.race.best(s.race.best));
     if (s?.done && s.parade) this.door(list, 14, this.text.parade.place, this.text.parade.seen(s.parade));
+    if (s?.done && s.words) this.door(list, 15, this.text.words.place, this.text.words.most(s.words.best));
   }
 
   /** A place that is only in the plan for whoever has found it. */

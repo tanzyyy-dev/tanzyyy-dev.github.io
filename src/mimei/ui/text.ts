@@ -33,6 +33,29 @@ export interface ParadeText {
   seen: (n: number) => string;
 }
 
+/** Letters that have been spilled, and the poem they belong to. */
+export interface WordsText {
+  call: string;
+  touch: string;
+  work: WorkText;
+  start: string;
+  again: string;
+  retry: string;
+  back: string;
+  mouse: string;
+  touch1: string;
+  /** The five lines of a poem, called out as they begin, each with something to know. */
+  lines: [name: string, tip: string][];
+  full: string;
+  done: (n: number) => string;
+  lost: (n: number) => string;
+  first: string;
+  better: string;
+  behind: (n: number) => string;
+  place: string;
+  most: (n: number) => string;
+}
+
 /** The ring of stones in which the music lies. */
 export interface SongText {
   call: string;
@@ -142,6 +165,7 @@ export interface Text {
   race: RaceText;
   song: SongText;
   parade: ParadeText;
+  words: WordsText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -301,7 +325,7 @@ const ja: Text = {
   song: {
     call: '響きの灯籠が、聴いた音を覚えている。',
     touch: '灯に触れる',
-    work: { title: '曲の眠る環', media: '九つの石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
+    work: { title: '曲の眠る環', media: '十の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
     songs: [
       { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
       { title: '夜の明けるまで', media: '環が閉じて、朝が来るまで', how: '', returned: '' },
@@ -312,6 +336,7 @@ const ja: Text = {
       { title: '夜の沈むところ', media: '池の底、海月と鯨', how: '', returned: '' },
       { title: '夜明けまでの一周', media: '十二の門、走る犬', how: '', returned: '' },
       { title: '灯の行列', media: '海から来て、空へ帰る灯', how: '', returned: '' },
+      { title: '散らし書き', media: '墨の海、ほどけていく文字', how: '', returned: '' },
     ],
     play: '耳を寄せる',
     stop: '眠らせる',
@@ -323,7 +348,7 @@ const ja: Text = {
     move: '動くと、ここへ戻る。曲は次々に替わっていく。',
     back: '美術館へ戻る',
     place: '曲の眠る環',
-    heard: (n) => `聴いた曲 ${n}／9`,
+    heard: (n) => `聴いた曲 ${n}／10`,
   },
   parade: {
     call: '流れの灯籠に、小さな灯が集まっている。',
@@ -336,6 +361,32 @@ const ja: Text = {
     over: '灯は空へ帰り、朝になった。',
     place: '灯の行列',
     seen: (n) => `見送った夜 ${n}`,
+  },
+  words: {
+    call: '言の灯籠から、文字がこぼれている。',
+    touch: '灯に触れる',
+    work: { title: '散らし書き', media: 'こぼれた文字、墨、三十一の音', how: '灯を投げて、散らばった文字をほどく。五つの句がそろうと、一首の歌になる。', returned: '' },
+    start: '歌をほどく',
+    again: 'もう一首',
+    retry: 'もう一度',
+    back: '美術館へ戻る',
+    mouse: '押したままで、灯を投げつづける。スペースキーで跳び、Shiftキーで走る。',
+    touch1: '左の指で歩き、右の指で画面を押さえて灯を投げる。',
+    lines: [
+      ['初句', '赤く光った文字は、跳びかかってくる。'],
+      ['二句', '赤い道が見えたら、よけるか、跳び越える。'],
+      ['三句', '大きな文字を崩すと、まわりもほどける。'],
+      ['四句', '囲まれたら、跳んで散らす。'],
+      ['結句', '夜が明けるまで、あと少し。'],
+    ],
+    full: '三十一の文字がそろった。跳ぶと、歌が広がる。',
+    done: (n) => `${n}の文字がほどけて、一首になった。`,
+    lost: (n) => `歌は途中で散った。ほどいた文字は、${n}。`,
+    first: '石に残ったのは、あなたがほどいた歌。',
+    better: 'いままでで、いちばん多くほどいた。',
+    behind: (n) => `いちばん多い歌まで、あと${n}文字。`,
+    place: '散らし書き',
+    most: (n) => `最多 ${n}文字`,
   },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
@@ -484,7 +535,7 @@ const en: Text = {
   song: {
     call: 'The lantern of sound remembers what you have heard.',
     touch: 'Touch the light',
-    work: { title: 'Where the Music Sleeps', media: 'Nine stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
+    work: { title: 'Where the Music Sleeps', media: 'Ten stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
     songs: [
       { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
       { title: 'Until Daybreak', media: 'From the closing of the ring to the morning', how: '', returned: '' },
@@ -495,6 +546,7 @@ const en: Text = {
       { title: 'Where the Night Goes Down', media: 'The bottom of the pool, jellyfish and a whale', how: '', returned: '' },
       { title: 'Once Round Until Daybreak', media: 'Twelve gates, a dog running', how: '', returned: '' },
       { title: 'Procession of Lights', media: 'Lights from the sea, on their way to the sky', how: '', returned: '' },
+      { title: 'Scattered Writing', media: 'A sea of ink, letters coming undone', how: '', returned: '' },
     ],
     play: 'Listen',
     stop: 'Let it sleep',
@@ -506,7 +558,7 @@ const en: Text = {
     move: 'Move to come back. One piece follows another.',
     back: 'Back to the museum',
     place: 'Where the Music Sleeps',
-    heard: (n) => `heard ${n} of 9`,
+    heard: (n) => `heard ${n} of 10`,
   },
   parade: {
     call: 'Small lights are gathering at the lantern of the current.',
@@ -519,6 +571,32 @@ const en: Text = {
     over: 'The lights have gone home, and it is morning.',
     place: 'Procession of Lights',
     seen: (n) => (n === 1 ? 'seen once' : `seen ${n} times`),
+  },
+  words: {
+    call: 'Letters are spilling from the lantern of words.',
+    touch: 'Touch the light',
+    work: { title: 'Scattered Writing', media: 'Spilled letters, ink, thirty-one sounds', how: 'Throw light at the scattered letters to undo them. When five lines are whole, they are a poem.', returned: '' },
+    start: 'Undo a poem',
+    again: 'One more poem',
+    retry: 'Try again',
+    back: 'Back to the museum',
+    mouse: 'Hold the button down to keep throwing light. Space to jump, Shift to run.',
+    touch1: 'Walk with the left finger, keep the right one on the screen to throw light.',
+    lines: [
+      ['First line', 'A letter that glows red is about to leap.'],
+      ['Second line', 'Leave a red path, or jump over what comes.'],
+      ['Third line', 'Break a large letter, and those around it come undone.'],
+      ['Fourth line', 'Surrounded? Jump, and they scatter.'],
+      ['Last line', 'Not long until daybreak.'],
+    ],
+    full: 'Thirty-one letters are with you. Jump, and they become a song.',
+    done: (n) => `${n} letters undone, and one poem whole.`,
+    lost: (n) => `The poem fell apart. ${n} letters undone.`,
+    first: 'What stays on the stones is the poem you undid.',
+    better: 'More than ever before.',
+    behind: (n) => (n === 1 ? 'One letter short of your best.' : `${n} letters short of your best.`),
+    place: 'Scattered Writing',
+    most: (n) => (n === 1 ? 'best 1 letter' : `best ${n} letters`),
   },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',

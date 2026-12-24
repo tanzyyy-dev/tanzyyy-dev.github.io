@@ -15,7 +15,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `parade/` the procession of paper lanterns; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `parade/` the procession of paper lanterns; `words/` the scattered writing, a fight against swarms of spilled letters; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
 - `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
 
@@ -71,6 +71,9 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - A mode may also take place in the museum itself: its `scene` is then the museum's own, with floors and walls of its own choice, so that the works sleep meanwhile (`parade/parade.ts`). `stage.festive` and the stone's `uShow` light the architecture and have to be put back in `left()`.
 - A scene set to music takes its moments from the music (`HOURS` in `parade/line.ts`): whoever changes the recording measures them again.
 - Colours that are interpolated between vertices can fall a little below zero: clamp them before `pow`, or bloom spreads the broken pixels as white patches.
+- `words/swarm.ts` holds the rules of the scattered writing. Only a letter that has glowed may hurt, only a few may leap at once, and every defeat makes it milder; `tests/words.test.ts` lets players of different skill play it, so tune numbers together with that test.
+- `words/letters.ts` draws every letter from one sheet with two distance fields, the sign and what it means. The swarm uses only the letters of the poem that is being undone, so a new line in `tanka` needs nothing else, but has to fit its stone (tested).
+- A realm that wants a camera of its own while the visitor walks sets `eyes`; `chase` is for realms in which somebody else is led.
 - Rules of a game run in fixed steps in a file without pictures (`race/course.ts`), with a `pilot` that plays them in the tests. The game waits while the plan is open.
 - `shared.uDeep` turns `atmosphere()`, fog and sky into water for every shader. Whatever is shown in both worlds must take its surroundings from these functions.
 

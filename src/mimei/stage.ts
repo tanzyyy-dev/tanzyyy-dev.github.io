@@ -85,6 +85,8 @@ export interface Realm {
   outside?: boolean;
   /** While this is set the visitor stands still, and what the hands do is done by somebody else. */
   chase?: { view: View; ear: Vector3; lamp: Vector3; leap(): void } | null;
+  /** The eyes stay where this says, while the visitor walks about in it. */
+  eyes?: View | null;
   /** Everything it has changed goes back at once. */
   left(): void;
 }
@@ -547,7 +549,7 @@ export class Stage {
     this.lamp.power += ((here?.glow ?? mix(1.1, 1.8, 1 - this.ambient)) * (1 - 0.6 * shared.uDawn.value) - this.lamp.power) * (1 - Math.exp(-dt * 2));
     rig.framing = this.realm?.framing ?? ((!this.leaving && here?.framing) || FRAMES[p.spot]);
     rig.confine = here?.confine ? (eye) => here.confine!(eye) : null;
-    if (!this.director.playing && this.walking) rig.view = chase?.view ?? null;
+    if (!this.director.playing && this.walking) rig.view = chase?.view ?? this.realm?.eyes ?? null;
     this.figure.perch(player, this.perch);
     if (!this.realm) for (const w of this.works) w.update(dt, w === here);
     this.turnAway(dt, here);

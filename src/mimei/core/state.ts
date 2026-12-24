@@ -29,6 +29,8 @@ export interface Save {
   songs?: { heard: number; tune?: string };
   /** How often the procession of lanterns has been seen to its end. */
   parade?: number;
+  /** The scattered writing: the most letters undone in one poem, and how many poems were begun and brought to an end. */
+  words?: { best: number; runs: number; whole: number };
 }
 
 const KEY = 'mimei';
@@ -77,6 +79,7 @@ export function load(): Save | null {
     const r = s.race;
     if (r && !(r.best > 0 && r.runs > 0 && Array.isArray(r.way) && r.way.length > 5 && r.way.length % 3 === 0 && r.way.every(Number.isFinite))) delete s.race;
     if (s.songs && !Number.isInteger(s.songs.heard)) delete s.songs;
+    if (s.words && !(s.words.best >= 0 && s.words.runs > 0 && s.words.whole >= 0)) delete s.words;
     return s;
   } catch {
     return null;
