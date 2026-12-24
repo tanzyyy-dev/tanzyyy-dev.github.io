@@ -126,6 +126,8 @@ export class Stage {
   walking = false;
   /** Extra light in the ring while it closes. */
   ringLight = 0;
+  /** While something is celebrated: how many times brighter each region of the architecture is lit, by colour. */
+  festive: Vector3[] | null = null;
   private gate = 0;
   private perch = new Vector3();
   private saved = 0;
@@ -462,6 +464,7 @@ export class Stage {
       if (hue) local[1 + k].set(...hue).multiplyScalar(light * day);
       else local[1 + k].copy(w(0.34 * light, day));
     }
+    this.festive?.forEach((v, i) => local[i].multiply(v));
     const q = this.gate;
     shared.uGate.value.set(clamp(q), clamp(q - 1), clamp(q - 2), clamp(q - 3));
   }

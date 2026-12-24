@@ -9,6 +9,7 @@ import { evening, load } from '../src/mimei/core/state';
 import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
 import { moment } from '../src/mimei/face/portrait';
 import { EVERY, GATES, HALF, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, paved, pilot, spot, trail, type Happening } from '../src/mimei/race/course';
+import { APART, ENTER, HOURS as MOMENTS, PAPERS, SPEED, head, spot as wayOf, where } from '../src/mimei/parade/line';
 import { GATE, RING, SONGS, USUAL, lampAt, song, stoneAt } from '../src/mimei/song/songs';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
@@ -273,6 +274,29 @@ test('songs: every stone has its piece, and there is room to walk between them',
   const start = { x: 0, z: RING.start };
   assert.ok(near(start, GATE) < 2.5 && near(start, GATE) > 1.2 && all.every((p) => near(start, p) > 2.4));
   for (let i = 0; i < 6; i++) assert.ok(near(lampAt(i), { x: 0, z: 0 }) > 2.6 && all.every((p) => near(lampAt(i), p) > 2.4 + 0.7));
+});
+
+test('parade: the line comes in through the gate, keeps clear of the walls, and closes into a ring', () => {
+  const ground = new Ground(world.kit.floors, world.kit.colliders);
+  let last = head(0);
+  for (let t = 0; t < MOMENTS.end; t += 0.1) {
+    const s = head(t);
+    assert.ok(s >= last - 1e-6 && s - last < SPEED * 0.1 + 0.01, `jump at ${t}`);
+    last = s;
+  }
+  for (let s = ENTER; s < last; s += 0.5) {
+    const p = wayOf(s);
+    const [x, z] = ground.resolve(p.x, p.z, p.y, 2.2);
+    assert.ok(Math.hypot(x - p.x, z - p.z) < 0.05, `something stands in the way at ${s}`);
+  }
+  // The great gate is wide enough for the widest of them.
+  for (let s = ENTER - 25; s < ENTER; s += 0.5) assert.ok(Math.abs(wayOf(s).x) < 0.2 || wayOf(s).z < 24);
+  const ring = PAPERS.slice(0, -1).map((_, i) => where(i, MOMENTS.middle));
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    assert.ok(Math.abs(Math.hypot(p.x - q.x, p.z - q.z) - 13.8) < 0.8, `gap ${i}`);
+  });
+  assert.ok(APART > 10);
 });
 
 test('museum: the light fits its atlas', () => {

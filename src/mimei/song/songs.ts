@@ -1,4 +1,4 @@
-/** The music of this museum, as it lies in the ring of eight stones. */
+/** The music of this museum, as it lies in the ring of stones. */
 export interface Song {
   id: string;
   /** Recordings that sound together. */
@@ -24,6 +24,7 @@ export const SONGS: Song[] = [
   { id: 'battle2', files: ['battle2'], gain: 0.74, turn: 113, dawn: 0.24, hue: [1.0, 0.56, 0.28] },
   { id: 'deep', files: ['deep'], gain: 0.84, turn: 144, dawn: 0, hue: [0.34, 0.86, 0.96] },
   { id: 'race', files: ['race'], gain: 0.84, turn: 122, dawn: 0.34, hue: [0.86, 0.78, 1.0] },
+  { id: 'parade', files: ['parade'], gain: 0.75, once: true, turn: 144, dawn: 0.08, hue: [1.0, 0.68, 0.36] },
 ];
 /** What sounds on the plaza in the morning as long as nobody wishes for something else. */
 export const USUAL = 'dawn';
@@ -32,7 +33,7 @@ export const song = (id?: string) => SONGS.find((s) => s.id === id) ?? SONGS.fin
 /** The ring: floor, stones, and what lies between them. South, where one arrives, is angle 0. */
 export const RING = { r: 9.2, y: 0.9, stones: 7.2, lamps: 3.1, start: 5.75 };
 /** The lantern that leads home. */
-export const GATE = { x: 1.25, z: 7.75 };
+export const GATE = { x: 0.95, z: 7.85 };
 export const stoneAt = (i: number) => {
   const a = -((i + 0.5) / SONGS.length) * Math.PI * 2;
   return { x: Math.sin(a) * RING.stones, z: Math.cos(a) * RING.stones, a };

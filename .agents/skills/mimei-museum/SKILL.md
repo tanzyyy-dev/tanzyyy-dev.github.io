@@ -15,7 +15,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `parade/` the procession of paper lanterns; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
 - `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
 
@@ -68,6 +68,9 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - `song/songs.ts` lists the music of the museum. A new piece that belongs to it gets an entry there, with a gain that brings it to the loudness of the others, and a name in both languages. The visitor may take a piece along as the music of the morning (`Score.choose`).
 - Music is forgotten when it is not needed any more, because decoded pieces are large: load a piece before playing it (`sound.load(...).then`), and never rely on an earlier preload.
 - Stone that is not baked, under the open sky, comes from `world/masonry.ts`.
+- A mode may also take place in the museum itself: its `scene` is then the museum's own, with floors and walls of its own choice, so that the works sleep meanwhile (`parade/parade.ts`). `stage.festive` and the stone's `uShow` light the architecture and have to be put back in `left()`.
+- A scene set to music takes its moments from the music (`HOURS` in `parade/line.ts`): whoever changes the recording measures them again.
+- Colours that are interpolated between vertices can fall a little below zero: clamp them before `pow`, or bloom spreads the broken pixels as white patches.
 - Rules of a game run in fixed steps in a file without pictures (`race/course.ts`), with a `pilot` that plays them in the tests. The game waits while the plan is open.
 - `shared.uDeep` turns `atmosphere()`, fog and sky into water for every shader. Whatever is shown in both worlds must take its surroundings from these functions.
 

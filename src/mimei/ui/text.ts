@@ -19,7 +19,21 @@ export interface RaceText {
   best: (seconds: number) => string;
 }
 
-/** The ring of eight stones in which the music lies. */
+/** One night of lanterns round the plaza. */
+export interface ParadeText {
+  call: string;
+  touch: string;
+  work: WorkText;
+  move: string;
+  touch1: string;
+  watch: string;
+  back: string;
+  over: string;
+  place: string;
+  seen: (n: number) => string;
+}
+
+/** The ring of stones in which the music lies. */
 export interface SongText {
   call: string;
   touch: string;
@@ -127,6 +141,7 @@ export interface Text {
   deep: DeepText;
   race: RaceText;
   song: SongText;
+  parade: ParadeText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -286,7 +301,7 @@ const ja: Text = {
   song: {
     call: '響きの灯籠が、聴いた音を覚えている。',
     touch: '灯に触れる',
-    work: { title: '曲の眠る環', media: '八つの石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
+    work: { title: '曲の眠る環', media: '九つの石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
     songs: [
       { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
       { title: '夜の明けるまで', media: '環が閉じて、朝が来るまで', how: '', returned: '' },
@@ -296,6 +311,7 @@ const ja: Text = {
       { title: '石の踊り', media: 'お腹を空かせた、大きなもの', how: '', returned: '' },
       { title: '夜の沈むところ', media: '池の底、海月と鯨', how: '', returned: '' },
       { title: '夜明けまでの一周', media: '十二の門、走る犬', how: '', returned: '' },
+      { title: '灯の行列', media: '海から来て、空へ帰る灯', how: '', returned: '' },
     ],
     play: '耳を寄せる',
     stop: '眠らせる',
@@ -307,7 +323,19 @@ const ja: Text = {
     move: '動くと、ここへ戻る。曲は次々に替わっていく。',
     back: '美術館へ戻る',
     place: '曲の眠る環',
-    heard: (n) => `聴いた曲 ${n}／8`,
+    heard: (n) => `聴いた曲 ${n}／9`,
+  },
+  parade: {
+    call: '流れの灯籠に、小さな灯が集まっている。',
+    touch: '灯に触れる',
+    work: { title: '灯の行列', media: '和紙、竹、海から来た灯', how: 'ひと晩だけ、美術館に夜が帰ってくる。', returned: '' },
+    move: '動くと、行列のそばを歩ける。',
+    touch1: '小さな灯に近づくと、空へ放せる。',
+    watch: '眺める',
+    back: '朝へ戻る',
+    over: '灯は空へ帰り、朝になった。',
+    place: '灯の行列',
+    seen: (n) => `見送った夜 ${n}`,
   },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
@@ -456,7 +484,7 @@ const en: Text = {
   song: {
     call: 'The lantern of sound remembers what you have heard.',
     touch: 'Touch the light',
-    work: { title: 'Where the Music Sleeps', media: 'Eight stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
+    work: { title: 'Where the Music Sleeps', media: 'Nine stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
     songs: [
       { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
       { title: 'Until Daybreak', media: 'From the closing of the ring to the morning', how: '', returned: '' },
@@ -466,6 +494,7 @@ const en: Text = {
       { title: 'Dance of Stone', media: 'Something large, and hungry', how: '', returned: '' },
       { title: 'Where the Night Goes Down', media: 'The bottom of the pool, jellyfish and a whale', how: '', returned: '' },
       { title: 'Once Round Until Daybreak', media: 'Twelve gates, a dog running', how: '', returned: '' },
+      { title: 'Procession of Lights', media: 'Lights from the sea, on their way to the sky', how: '', returned: '' },
     ],
     play: 'Listen',
     stop: 'Let it sleep',
@@ -477,7 +506,19 @@ const en: Text = {
     move: 'Move to come back. One piece follows another.',
     back: 'Back to the museum',
     place: 'Where the Music Sleeps',
-    heard: (n) => `heard ${n} of 8`,
+    heard: (n) => `heard ${n} of 9`,
+  },
+  parade: {
+    call: 'Small lights are gathering at the lantern of the current.',
+    touch: 'Touch the light',
+    work: { title: 'Procession of Lights', media: 'Paper, bamboo, lights from the sea', how: 'For one round, night comes back to the museum.', returned: '' },
+    move: 'Move to walk beside the procession.',
+    touch1: 'Come close to a small light to let it rise.',
+    watch: 'Watch',
+    back: 'Back to the morning',
+    over: 'The lights have gone home, and it is morning.',
+    place: 'Procession of Lights',
+    seen: (n) => (n === 1 ? 'seen once' : `seen ${n} times`),
   },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',

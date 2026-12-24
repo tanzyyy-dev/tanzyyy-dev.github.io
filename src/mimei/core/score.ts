@@ -32,7 +32,7 @@ export class Score {
   private lastFrom = 0;
   private wait = 0;
 
-  /** The piece of the morning; whoever has been in the ring of eight stones may have wished for another. */
+  /** The piece of the morning; whoever has been in the ring of stones may have wished for another. */
   private tune = song();
 
   constructor(private sound: Sound) {}
