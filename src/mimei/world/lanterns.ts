@@ -20,7 +20,7 @@ interface Way {
  * world of its own.
  */
 export class Lanterns {
-  glow = new Glow(16);
+  glow = new Glow(24);
   private ways: Way[];
   private near: Way | null = null;
   private told = false;
@@ -31,6 +31,16 @@ export class Lanterns {
 
   constructor(private s: Stage) {
     this.ways = [{
+      k: 1,
+      known: () => !!s.save.songs,
+      text: s.text.song,
+      load: async () => {
+        const { Hall } = await import('../song/hall');
+        const h = new Hall(s);
+        await h.prepare();
+        return () => h.enter();
+      },
+    }, {
       k: 3,
       known: () => !!s.save.race,
       text: s.text.race,

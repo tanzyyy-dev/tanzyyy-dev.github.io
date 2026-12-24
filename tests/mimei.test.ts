@@ -9,6 +9,7 @@ import { evening, load } from '../src/mimei/core/state';
 import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
 import { moment } from '../src/mimei/face/portrait';
 import { EVERY, GATES, HALF, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, paved, pilot, spot, trail, type Happening } from '../src/mimei/race/course';
+import { GATE, RING, SONGS, USUAL, lampAt, song, stoneAt } from '../src/mimei/song/songs';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
 
@@ -258,6 +259,20 @@ test('race: a run can be remembered and followed', () => {
     last = s;
   }
   assert.ok(last > ROUND - 12 * EVERY - 1);
+});
+
+test('songs: every stone has its piece, and there is room to walk between them', () => {
+  assert.equal(new Set(SONGS.map((q) => q.id)).size, SONGS.length);
+  assert.equal(song('gone').id, USUAL);
+  for (const lang of ['ja', 'en'] as const) assert.equal(text[lang].song.songs.length, SONGS.length);
+  for (const { files, once } of SONGS) for (const f of files) assert.ok(fs.existsSync(`public/mimei/audio/${f}.m4a`) && !!LOOPS[f] !== !!once, f);
+  const all = SONGS.map((_, i) => stoneAt(i));
+  const near = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+  all.forEach((p, i) => all.forEach((q, j) => assert.ok(i === j || near(p, q) > 4)));
+  // Whoever arrives stands free, beside the way home and not beside a stone.
+  const start = { x: 0, z: RING.start };
+  assert.ok(near(start, GATE) < 2.5 && near(start, GATE) > 1.2 && all.every((p) => near(start, p) > 2.4));
+  for (let i = 0; i < 6; i++) assert.ok(near(lampAt(i), { x: 0, z: 0 }) > 2.6 && all.every((p) => near(lampAt(i), p) > 2.4 + 0.7));
 });
 
 test('museum: the light fits its atlas', () => {

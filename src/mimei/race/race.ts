@@ -8,7 +8,8 @@ import type { Realm, Stage } from '../stage';
 import {
   EVERY, GATES, HAND, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, hang, pilot, spot, swing, trail, turn, type Happening,
 } from './course';
-import { ARCH, FIRES, TERRACE, build } from './stones';
+import { FIRES } from '../world/masonry';
+import { ARCH, TERRACE, build } from './stones';
 
 const { sin, cos, asin, atan2, exp, floor, max, min, random } = Math;
 const any = (n: number) => 1 + floor(random() * n);

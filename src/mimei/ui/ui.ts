@@ -1,4 +1,5 @@
 import type { Save, Settings } from '../core/state';
+import { SONGS } from '../song/songs';
 import { AXES, ISLET, axisAngle, onAxis } from '../world/plan';
 import { clauses, type Text, type WorkText } from './text';
 
@@ -284,6 +285,7 @@ export class Ui {
       list.append(li);
     }
     if (s?.done && s.sea !== undefined) this.door(list, 7, this.text.deep.place, this.text.deep.met([1, 2, 4, 8].filter((q) => s.sea! & q).length));
+    if (s?.done && s.songs) this.door(list, 11, this.text.song.place, this.text.song.heard(SONGS.filter((_, i) => s.songs!.heard & (1 << i)).length));
     if (s?.done && s.race) this.door(list, 13, this.text.race.place, this.text.race.best(s.race.best));
   }
 

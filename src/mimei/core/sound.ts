@@ -149,6 +149,28 @@ export class Sound {
     if (this.ctx) this.buses[bus].gain.setTargetAtTime(gain, this.now, seconds / 3);
   }
 
+  /** Look at the music while it sounds: loudness by pitch, 0 to 255, from low to high. */
+  scope() {
+    const { ctx } = this;
+    if (!ctx) return null;
+    const ear = ctx.createAnalyser();
+    ear.fftSize = 2048;
+    ear.smoothingTimeConstant = 0.6;
+    ear.minDecibels = -88;
+    ear.maxDecibels = -26;
+    this.buses.music.connect(ear);
+    const levels = new Uint8Array(ear.frequencyBinCount);
+    return {
+      /** Width of one step in hertz. */
+      step: ctx.sampleRate / ear.fftSize,
+      read() {
+        ear.getByteFrequencyData(levels);
+        return levels;
+      },
+      close: () => this.buses.music.disconnect(ear),
+    };
+  }
+
   listen(p: Vector3, yaw: number) {
     this.ear = { x: p.x, y: p.y, z: p.z, c: Math.cos(yaw), s: Math.sin(yaw) };
   }
