@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { clamp } from '../core/director';
 import { GLSL, shared, uniforms } from '../core/shared';
-import { block, carve, egg, facing, limb, open, smin, type Field, type P } from '../world/carve';
+import { block, egg, facing, limb, open, smin, surface, type Field, type P } from '../world/carve';
 import { OPEN_AIR } from '../world/loose';
 import { Clothes } from './clothes';
 import { YOUNG } from './form';
@@ -438,24 +438,6 @@ export function melt(joints: Joint[]) {
     return held.map((a) => ({ ...a, w: a.w / sum }));
   };
   return { f, hold };
-}
-
-/** Find the surface of a field. Gives way to the picture between one slice and the next. */
-export async function surface(f: Field, from: P, to: P, h: number, wait: () => Promise<unknown>) {
-  // The grid is filled slice by slice; the surface is then found from what has been written down.
-  const n = from.map((a, i) => Math.ceil((to[i] - a) / h) + 1);
-  const grid = new Float32Array(n[0] * n[1] * n[2]);
-  let since = performance.now();
-  for (let k = 0; k < n[2]; k++) {
-    for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) grid[i + n[0] * (j + n[1] * k)] = f(from[0] + i * h, from[1] + j * h, from[2] + k * h);
-    if (performance.now() - since > 7) {
-      await wait();
-      since = performance.now();
-    }
-  }
-  const made = carve((x, y, z) => grid[Math.round((x - from[0]) / h) + n[0] * (Math.round((y - from[1]) / h) + n[1] * Math.round((z - from[2]) / h))], from, to, h);
-  await wait();
-  return made;
 }
 
 /** Melt the parts together to a skin. */

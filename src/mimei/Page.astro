@@ -220,8 +220,9 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   #wardrobe .tint::before { content: ''; display: inline-block; width: 15px; height: 15px; margin-right: 9px; vertical-align: -2px; border-radius: 50%; background: var(--tint); box-shadow: 0 0 0 1px rgb(236 235 230 / 0.45); }
   #wardrobe .acts button { font-size: 14px; }
   #wardrobe .acts .done { color: var(--ink); text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
-  body[data-dressing='1'] #jump, body[data-dressing='1'] #stick { opacity: 0; pointer-events: none; }
+  body:is([data-dressing='1'], [data-dressing='tall']) :is(#jump, #stick) { opacity: 0; pointer-events: none; }
   body[data-dressing='1'] #hint { bottom: auto; top: calc(env(safe-area-inset-top) + 64px); }
+  body[data-dressing='tall'] #hint { bottom: calc(var(--panel, 160px) + 6px); }
 
   /* The word that sets the beast off is called from the right, where a Japanese page begins. */
   #cry {

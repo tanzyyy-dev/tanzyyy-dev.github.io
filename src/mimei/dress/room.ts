@@ -2,18 +2,24 @@ import { CircleGeometry, DoubleSide, GLSL3, Group, InstancedBufferAttribute, Ins
 import { GLOW, Glow } from '../beast/glow';
 import { BORN, DYES, LOOKS, TRAITS, alike, looksOf, type Looks, type Trait } from '../beast/looks';
 import type { Pup } from '../beast/pup';
-import { clamp } from '../core/director';
+import { clamp, mix } from '../core/director';
 import type { View } from '../core/rig';
 import type { Playing } from '../core/sound';
 import { GLSL, uniforms } from '../core/shared';
 import type { Realm, Stage } from '../stage';
+import * as me from '../wear/me';
 import { block, carve, geometry, hew, limb, open, type Field, type P } from '../world/carve';
 import { OPEN_AIR } from '../world/loose';
 import { Mason, paving, weathered } from '../world/masonry';
-import { ASIDE, CLOTHS, FACING, FLOOR, FRAME, HOME, MIRROR, STAND, START, colliders, floors, mirror } from './place';
+import { ASIDE, BESIDE, CLOTHS, FACING, FLOOR, FRAME, HOME, MIRROR, STAND, START, colliders, floors, mirror } from './place';
 
 const { sin, cos, PI, hypot, exp, floor, max, min, abs, random } = Math;
 const any = (n: number) => 1 + floor(random() * n);
+/** Any but the one there is now. */
+const other = <T>(all: readonly T[], not: T) => {
+  const rest = all.filter((q) => q !== not);
+  return rest[floor(random() * rest.length)];
+};
 const wrap = (a: number) => Math.atan2(sin(a), cos(a));
 
 /**
@@ -27,7 +33,14 @@ export class Room implements Realm {
   colliders = colliders;
   framing = { distance: 5.4, pitch: 0.1, rise: 1.55, fov: 46 };
   pace = 4;
-  chase: { view: View; ear: Vector3; lamp: Vector3; leap(): void } | null = null;
+  chase: { view: View; ear: Vector3; lamp: Vector3; near: boolean; leap(): void } | null = null;
+  /** Who stands on the stone. */
+  private who: 'me' | 'dog' = 'dog';
+  /** 1: the eyes are near the head, to see the hair. */
+  private nearness = 0;
+  private closer = false;
+  /** What is left of a turn on the spot, in radians. */
+  private twirl = 0;
   private glow = new Glow(12);
   private fires: ReturnType<typeof weathered>['fires'] = [];
   private stream: Playing | null = null;
@@ -103,30 +116,41 @@ export class Room implements Realm {
 
   /* ------------------------------------------------------ before the water */
 
-  private async open() {
+  private async open(who: 'me' | 'dog') {
     const { s, pup } = this;
     if (!pup || this.chase || this.busy) return;
     this.busy = true;
+    this.who = who;
+    this.nearness = this.twirl = 0;
+    this.closer = false;
     s.input.release();
     s.ui.label(null);
     s.ui.hint(null);
-    // It hops onto the stone by itself, while the eyes go into the water.
-    pup.lead = { x: 0, z: 0, pace: 2.6 };
+    if (who === 'me') {
+      s.save.me ??= { ...me.FIRST };
+      // Fetched while the eyes are still on their way.
+      void s.wardrobe().catch(console.warn);
+    }
+    // It hops onto the stone by itself, or next to it, while the eyes go into the water.
+    const seat = who === 'me' ? { x: BESIDE.x, z: BESIDE.z } : { x: 0, z: 0 };
+    pup.lead = { ...seat, pace: 2.6 };
     this.round = this.turning = 0;
-    this.above = 0.2;
+    this.above = who === 'me' ? 0.06 : 0.2;
     this.far = 1;
     this.since = 0;
     this.chase = {
       view: { eye: new Vector3(), at: new Vector3(), fov: 32 },
       ear: new Vector3(0, 1.6, 0),
       lamp: new Vector3(sin(FACING + 0.75) * 1.15, 2.15, cos(FACING + 0.75) * 1.15),
+      near: who === 'me',
       leap: () => {},
     };
-    this.show();
+    if (who === 'me') this.showMe();
+    else this.show();
     this.look(0);
     s.rig.blendTime = 1.9;
     s.input.strike = (x, y) => (this.press = { x, y, t: 0, way: 0 });
-    for (let t = 0; t < 40 && hypot(pup.x, pup.z) > 0.12; t++) await s.director.wait(0.05);
+    for (let t = 0; t < 40 && hypot(pup.x - seat.x, pup.z - seat.z) > 0.12; t++) await s.director.wait(0.05);
     this.busy = false;
     if (!this.chase) return;
     pup.lead = null;
@@ -170,10 +194,55 @@ export class Room implements Realm {
     });
     s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
+  private showMe() {
+    const { s } = this;
+    const t = s.text.dress;
+    const hues = (k: me.Trait, id: string) => (k === 'dye' ? css(me.CLOTH[id as me.Looks['dye']][0]) : k === 'tint' ? css(me.TINTS[id as me.Looks['tint']]) : undefined);
+    s.ui.wardrobe({
+      name: t.mine,
+      rows: me.TRAITS.map((k) => ({
+        key: k,
+        name: t.my.traits[k],
+        options: me.LOOKS[k].map((id) => ({ id, name: (t.my.kinds[k] as Record<string, string>)[id], tint: hues(k, id) })),
+      })),
+      now: () => this.s.save.me!,
+      idle: () => false,
+      tall: true,
+      open: (k) => (this.closer = k === 'hair' || k === 'tint'),
+      pick: (k, id) => this.wear(me.changed(this.s.save.me!, k as me.Trait, id)),
+      acts: [
+        [t.twirl, () => (this.twirl ||= 2 * PI)],
+        [t.any, () => {
+          const now = this.s.save.me!;
+          this.wear(me.looksOf({ wear: other(me.LOOKS.wear.slice(1), now.wear), dye: other(me.LOOKS.dye, now.dye), hair: other(me.LOOKS.hair, now.hair), tint: other(me.LOOKS.tint, now.tint) }));
+        }],
+        [t.first, () => this.wear({ ...me.FIRST })],
+      ],
+      done: [t.done, () => this.close()],
+    });
+    s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
+  }
+  private wear(to: me.Looks) {
+    const { s } = this;
+    const from = s.save.me!;
+    if (me.alike(from, to)) return;
+    s.save.me = to;
+    s.persist();
+    const news = me.TRAITS.filter((k) => from[k] !== to[k]);
+    s.ui.tell(news.map((k) => (s.text.dress.my.kinds[k] as Record<string, string>)[to[k]]).join(' '));
+    void s.wardrobe().then((o) => o.dress(to)).then((ok) => {
+      if (!ok || s.realm !== this || !this.chase) return;
+      const { sound, player } = s;
+      const cloth = from.wear !== to.wear;
+      const at = { x: player.x, y: player.y + (cloth ? 0.9 : 1.55), z: player.z };
+      if (cloth) sound.play(`cloth${any(4)}`, { gain: 0.7, rate: 0.9 + random() * 0.15, at, echo: 0.2 });
+      if (cloth || from.hair !== to.hair) s.spray.burst(at, { count: 60, out: 0.7, up: 0.5, wide: cloth ? 0.42 : 0.2, size: 0.013, glow: 1, weight: 0.06, life: 1.1 });
+      sound.note('glass', [74, 77, 81, 86][me.TRAITS.indexOf(news[0])] ?? 81, { gain: 0.16, at, echo: 0.6 });
+    }).catch(console.warn);
+  }
   /** Something else than now, in every respect that can be seen. */
   private surprise() {
     const now = this.s.save.dog!;
-    const other = <T>(all: readonly T[], not: T) => all.filter((q) => q !== not)[floor(random() * (all.length - 1))];
     return looksOf({ ears: other(LOOKS.ears, now.ears), cut: other(LOOKS.cut, now.cut), coat: other(LOOKS.coat, now.coat), wear: other(LOOKS.wear, now.wear), dye: other(LOOKS.dye, now.dye) });
   }
 
@@ -228,7 +297,7 @@ export class Room implements Realm {
     };
     if (!key) s.ui.ask(null);
     else if (key === 'home') s.ui.ask([[t.back, act(() => void this.back())]]);
-    else s.ui.ask([[t.dog, act(() => void this.open())]]);
+    else s.ui.ask([[t.me, act(() => void this.open('me'))], [t.dog, act(() => void this.open('dog'))]]);
   }
 
   /** The eyes are in the water. Drawing over the picture goes round the dog. */
@@ -245,6 +314,7 @@ export class Room implements Realm {
       this.press.way += abs(input.lookX) + abs(input.lookY);
       if (this.press.way > 0.012 || this.press.t > 0.4) this.press = null;
       else if (!input.pressing) {
+        if (this.who === 'me') this.twirl ||= 2 * PI;
         const { o, d } = s.ray(this.press.x, this.press.y);
         this.press = null;
         pup.touch(o, d);
@@ -252,11 +322,20 @@ export class Room implements Realm {
     }
     if (input.lookX || this.turning > 0.2 || this.since > 9) s.ui.hint(null);
     input.lookX = input.lookY = input.zoom = 0;
-    // The visitor steps aside.
+    // The visitor steps aside, or onto the stone.
     const { player } = s;
-    if (this.since > 0.7 && hypot(player.x - ASIDE.x, player.z - ASIDE.z) > 0.05 && !this.aside) {
+    const mine = this.who === 'me';
+    if (this.since > 0.7 && !this.aside) {
       this.aside = true;
-      player.place(ASIDE.x, ASIDE.z, FACING, FLOOR.y);
+      if (mine) player.place(0, 0, FACING - 0.10, STAND.y);
+      else player.place(ASIDE.x, ASIDE.z, FACING, FLOOR.y);
+    }
+    if (mine && this.aside) {
+      const left = this.twirl;
+      this.twirl = max(0, left - dt * min(6.5, 1.2 + 3.2 * min(left, 2 * PI - left + 0.3)));
+      player.heading = FACING - 0.10 - this.twirl;
+      player.turning = left ? ((left - this.twirl) / max(dt, 1e-3)) * 1.4 : 0;
+      player.squash = left ? 0.45 * sin(this.twirl / 2) ** 2 : 0;
     }
     const a = FACING + this.round;
     // The panel covers the lower part of the picture; the dog stands above it.
@@ -265,9 +344,12 @@ export class Room implements Realm {
     this.hidden += (hidden - this.hidden) * (dt ? 1 - exp(-dt * 6) : 1);
     const covered = this.hidden;
     const upright = w < h;
-    const r = (upright ? 2.0 : 1.95) * this.far * (1 + 0.45 * covered);
-    const [x, y, z] = [pup.driven ? pup.x : 0, STAND.y + 0.31, pup.driven ? pup.z : 0];
+    this.nearness += ((this.closer ? 1 : 0) - this.nearness) * (dt ? 1 - exp(-dt * 4) : 1);
+    const n = this.nearness;
+    const r = (mine ? mix(3.5, 1.45, n) : upright ? 2.0 : 1.95) * this.far * (1 + 0.45 * covered);
+    const [x, y, z] = mine ? [0, STAND.y + mix(0.84, 1.47, n), 0] : [pup.driven ? pup.x : 0, STAND.y + 0.31, pup.driven ? pup.z : 0];
     chase.view.eye.set(x + sin(a) * cos(this.above) * r, max(FLOOR.y + 0.12, y + sin(this.above) * r), z + cos(a) * cos(this.above) * r);
+    if (mine) chase.view.fov = mix((upright ? 31 : 36) + 18 * covered, 32, n);
     const fov = ((chase.view.fov! * PI) / 360) * (upright ? 1.3 : 1);
     chase.view.at.set(x, y - Math.tan(fov) * r * covered * 0.92, z);
 

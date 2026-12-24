@@ -13,6 +13,9 @@ import { APART, ENTER, HOURS as MOMENTS, PAPERS, SPEED, head, spot as wayOf, whe
 import { BORN, LOOKS, TRAITS, looksOf } from '../src/mimei/beast/looks';
 import { partOf } from '../src/mimei/beast/young';
 import * as room from '../src/mimei/dress/place';
+import { PATTERNS, SOLID } from '../src/mimei/wear/cut';
+import * as me from '../src/mimei/wear/me';
+import { comb, skull, type Tresses } from '../src/mimei/wear/tresses';
 import { GATE, RING, SONGS, USUAL, lampAt, song, stoneAt } from '../src/mimei/song/songs';
 import { text } from '../src/mimei/ui/text';
 import { HIBIKI, IRODORI, ISLET, KOTO, MOE, NAGARE, buildWorld, gates, axisAngle, onAxis } from '../src/mimei/world/plan';
@@ -455,7 +458,7 @@ test('dressing room: the dog and the visitor find their places, and every way th
     const [a, b] = ground.resolve(x, z, room.FLOOR.y, r);
     return Math.hypot(a - x, b - z) < 0.01 && !!ground.height(x, z, room.FLOOR.y);
   };
-  for (const p of [room.START, room.ASIDE]) assert.ok(free(p.x, p.z, 0.4));
+  for (const p of [room.START, room.ASIDE, room.BESIDE]) assert.ok(free(p.x, p.z, 0.4));
   // From everywhere near the stone it can walk onto it.
   for (let a = 0; a < 6.28; a += 0.2) for (let r = 0; r < 3.2; r += 0.2) assert.ok(free(Math.sin(a) * r, Math.cos(a) * r, 0.3), `${a} ${r}`);
   // The eyes of whoever arrives have room behind them.
@@ -475,6 +478,68 @@ test('looks: whatever was remembered becomes something that can be worn, and has
       assert.deepEqual(Object.keys(kinds[k]), [...LOOKS[k]]);
     }
     assert.ok(now(BORN).length > 2);
+  }
+});
+
+test('visitor: whatever was remembered can be worn, has a name, and hair is never chosen under the hood', () => {
+  assert.deepEqual(me.looksOf('x'), me.FIRST);
+  assert.deepEqual(me.looksOf({ wear: 'dress', dye: 'red', hair: 'bob' }), { ...me.FIRST, wear: 'dress', hair: 'bob' });
+  assert.equal(me.changed(me.FIRST, 'hair', 'bob').wear, 'down');
+  assert.equal(me.changed(me.FIRST, 'dye', 'pine').wear, 'cloak');
+  assert.equal(me.changed({ ...me.FIRST, wear: 'robe' }, 'tint', 'ash').wear, 'robe');
+  for (const lang of ['ja', 'en'] as const) {
+    const { my, both } = text[lang].dress;
+    for (const k of me.TRAITS) {
+      assert.ok(my.traits[k]);
+      assert.deepEqual(Object.keys(my.kinds[k]), [...me.LOOKS[k]]);
+    }
+    assert.ok(both(me.FIRST, BORN).length > 4);
+  }
+  for (const dye of me.LOOKS.dye) assert.ok(me.CLOTH[dye]);
+});
+
+test('visitor: every piece of cloth is whole inside its box, and every garment reaches the ground', () => {
+  for (const [wear, pieces] of Object.entries(PATTERNS)) {
+    let low = 9;
+    for (const { f, from, to, stuff, tucked } of pieces) {
+      let inside = 0;
+      const n = 26;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) {
+        const [x, y, z] = [i, j, k].map((q, c) => from[c] + ((to[c] - from[c]) * q) / n);
+        const d = f(x, y, z);
+        assert.ok(Number.isFinite(d), `${wear} ${stuff}`);
+        if (d > 0) continue;
+        inside++;
+        low = Math.min(low, y);
+        // What touches the box would be cut open there.
+        assert.ok(tucked || [i, j, k].every((q) => q > 0 && q < n), `${wear} ${stuff} at ${[x, y, z].map((v) => v.toFixed(2))}`);
+      }
+      assert.ok(inside > 3, `${wear} ${stuff} is empty`);
+    }
+    if (wear !== 'down') assert.ok(low < 0.1, `${wear} shows feet`);
+  }
+});
+
+test('visitor: every hairstyle can be combed over every garment', () => {
+  // A round head with roots on its upper and hinder half.
+  const [at, tri, knot]: number[][] = [[], [], []];
+  const p = (a: number, b: number, r: number) => [Math.sin(a) * Math.cos(b) * r, Math.sin(b) * r, Math.cos(a) * Math.cos(b) * r - 0.085];
+  for (let j = 0; j <= 12; j++) for (let i = 0; i <= 24; i++) {
+    at.push(...p((i / 24) * 6.2832, (j / 12 - 0.5) * 3.1416, 0.078));
+    if (i < 24 && j < 12) tri.push(i + 25 * j, i + 1 + 25 * j, i + 26 + 25 * j);
+  }
+  for (let i = 0; i < 300; i++) for (let k = 0; k < 12; k++) {
+    const a = i * 2.4;
+    const b = 0.1 + (i / 300) * 1.3;
+    if (Math.cos(a) * Math.cos(b) > 0.75) knot.push(0, 0.08 + k * 0.001, -0.085);
+    else knot.push(...p(a, b, 0.078 + k * 0.001));
+  }
+  const own: Tresses = { knot: new Float32Array(knot), glow: new Uint8Array(3600).fill(200), knots: 12, wide: 0.002 };
+  const { far } = skull(at, tri, own);
+  for (const hair of me.LOOKS.hair) for (const wear of me.LOOKS.wear) {
+    const t = comb(hair, own, far, ([x, y, z]) => SOLID[wear](x * 1.06, 1.538 + y * 1.06, 0.066 + z * 1.06) / 1.06, 2);
+    assert.ok(t.knot.length >= 100 * t.knots * 3 && t.glow.length * 3 === t.knot.length, `${hair} ${wear}`);
+    for (const v of t.knot) assert.ok(Math.abs(v) < 0.6, `${hair} ${wear} ${v}`);
   }
 });
 

@@ -78,6 +78,24 @@ export function carve(f: Field, from: P, to: P, h: number) {
   return { pos, idx };
 }
 
+/** The same for large fields: it gives way to the picture between one slice and the next. */
+export async function surface(f: Field, from: P, to: P, h: number, wait: () => Promise<unknown>) {
+  // The grid is filled slice by slice; the surface is then found from what has been written down.
+  const n = from.map((a, i) => Math.ceil((to[i] - a) / h) + 1);
+  const grid = new Float32Array(n[0] * n[1] * n[2]);
+  let since = performance.now();
+  for (let k = 0; k < n[2]; k++) {
+    for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) grid[i + n[0] * (j + n[1] * k)] = f(from[0] + i * h, from[1] + j * h, from[2] + k * h);
+    if (performance.now() - since > 7) {
+      await wait();
+      since = performance.now();
+    }
+  }
+  const made = carve((x, y, z) => grid[Math.round((x - from[0]) / h) + n[0] * (Math.round((y - from[1]) / h) + n[1] * Math.round((z - from[2]) / h))], from, to, h);
+  await wait();
+  return made;
+}
+
 /** Strike flat faces off a rough shape: `depth` is how far the chisel goes in, `n` how often it falls. */
 export function hew(f: Field, from: P, to: P, n: number, depth: number, seed: number): Field {
   const r = mulberry(seed);

@@ -1,4 +1,5 @@
 import { looksOf, type Looks } from '../beast/looks';
+import { looksOf as mine, type Looks as Mine } from '../wear/me';
 
 /** What the museum remembers of a visitor. It never leaves the browser. */
 export interface Save {
@@ -39,6 +40,8 @@ export interface Save {
   dream?: { best: number; blows: number; runs: number };
   /** What the small dog looks like, once somebody has changed it. */
   dog?: Looks;
+  /** What the visitor wears, once they have changed. */
+  me?: Mine;
 }
 
 const KEY = 'mimei';
@@ -91,6 +94,7 @@ export function load(): Save | null {
     if (s.climb && !(s.climb.best > 0 && s.climb.dew >= 0 && s.climb.runs > 0)) delete s.climb;
     if (s.dream && !(s.dream.best > 0 && s.dream.blows >= 0 && s.dream.runs > 0)) delete s.dream;
     if (s.dog) s.dog = looksOf(s.dog);
+    if (s.me) s.me = mine(s.me);
     return s;
   } catch {
     return null;
