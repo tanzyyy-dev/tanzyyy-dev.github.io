@@ -19,11 +19,12 @@ interface Loop {
 export class Score {
   private loops = new Map<string, Loop>();
   private from = 0;
-  private mode: 'night' | 'finale' | 'day' | 'hunt' | 'deep' = 'night';
+  private mode: 'night' | 'finale' | 'day' | 'hunt' | 'deep' | 'race' = 'night';
   /** The fight: 0 is silence, 1 the drums, 2 the dance they turn into. */
   private heat = 0;
   private dance: Playing | null = null;
   private small: Playing | null = null;
+  private chase: Playing | null = null;
   /** The music of the day keeps quiet until then. */
   private hold = 0;
   private last: Playing | null = null;
@@ -62,13 +63,14 @@ export class Score {
     if (night && many > 5.5) this.sound.preload('finale', 'morning');
     const hunt = this.mode === 'hunt';
     const deep = this.mode === 'deep';
+    const race = this.mode === 'race';
     this.keep('air', deep ? 0 : this.mode === 'finale' || hunt ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
     this.keep('sea', deep ? 0 : given[4] * (this.mode === 'finale' ? 0.06 : 0.17), 5, 'sfx');
     const day = this.mode === 'day';
-    this.keep('dawn', day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, hunt ? 0.6 : deep ? 1.2 : 9);
+    this.keep('dawn', day && this.sound.now >= this.hold && (!this.last || this.sound.now - this.lastFrom > CODA) ? 0.8 : 0, hunt ? 0.6 : deep || race ? 1.2 : 9);
     this.keep('deep', deep ? 0.6 : 0, deep ? 8 : 1.5);
     this.keep('under', deep ? 0.5 : 0, deep ? 1.5 : 0.8, 'sfx');
-    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : deep ? 0.6 : 12, 'sfx');
+    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : deep || race ? 0.6 : 12, 'sfx');
   }
 
   /** Begin the last piece. */
@@ -109,6 +111,17 @@ export class Score {
     this.small = this.last = null;
     this.hold = 0;
   }
+  /** Night again, and quiet, until somebody runs. */
+  race(running: boolean) {
+    this.mode = 'race';
+    this.wait = 0;
+    this.small?.stop(1);
+    this.last?.stop(1);
+    this.small = this.last = null;
+    this.hold = 0;
+    this.chase?.stop(0.8);
+    this.chase = running ? this.sound.play('race', { loop: true, gain: 0.62, bus: 'music', echo: 0, attack: 0.02 }) : null;
+  }
   private strike(heat: number) {
     if (heat === this.heat) return;
     this.heat = heat;
@@ -129,6 +142,8 @@ export class Score {
   day(after?: number) {
     this.mode = 'day';
     this.wait = 0;
+    this.chase?.stop(2.5);
+    this.chase = null;
     this.strike(0);
     if (after !== undefined) this.hold = this.sound.now + after;
     if (this.last && this.sound.now - this.lastFrom < HUSH - 4) {

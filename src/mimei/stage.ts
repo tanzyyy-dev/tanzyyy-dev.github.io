@@ -5,7 +5,7 @@ import { Ground, type Under } from './core/ground';
 import { Input } from './core/input';
 import { noiseTexture } from './core/noise';
 import { Player } from './core/player';
-import { Rig, type Framing } from './core/rig';
+import { Rig, type Framing, type View } from './core/rig';
 import { Score } from './core/score';
 import { shared } from './core/shared';
 import { Sound } from './core/sound';
@@ -13,6 +13,7 @@ import { Trace, blank, store, type Save, type Settings } from './core/state';
 import type { Portrait } from './face/portrait';
 import type { Ui } from './ui/ui';
 import type { Text } from './ui/text';
+import type { Driven } from './beast/pup';
 import { Depths } from './world/depths';
 import { createDust } from './world/dust';
 import { Figure } from './world/figure';
@@ -20,6 +21,7 @@ import { Flora } from './world/flora';
 import { Islet } from './world/islet';
 import { Lamp, createFlames } from './world/lamp';
 import type { Collider } from './world/kit';
+import { Lanterns } from './world/lanterns';
 import { SUN } from './world/light';
 import { HIBIKI, ISLET, MOE, NAGARE, axisAngle, buildWorld, onAxis } from './world/plan';
 import { RingStones } from './world/ring';
@@ -79,6 +81,10 @@ export interface Realm {
   tap?(x: number, y: number): boolean;
   /** E or Enter, where nothing else has asked for it. */
   hand?(): boolean;
+  /** It lies under the open sky and on the open sea: both come along. */
+  outside?: boolean;
+  /** While this is set the visitor stands still, and what the hands do is done by somebody else. */
+  chase?: { view: View; ear: Vector3; lamp: Vector3; leap(): void } | null;
   /** Everything it has changed goes back at once. */
   left(): void;
 }
@@ -99,6 +105,7 @@ export class Stage {
   spray: Spray;
   wayOut: WayOut;
   depths: Depths;
+  lanterns: Lanterns;
   player: Player;
   rig: Rig;
   input: Input;
@@ -129,7 +136,7 @@ export class Stage {
   /** Somewhere outside the museum: no works, no path, and a place to come back to. */
   arena: { home: [x: number, z: number, heading: number, y: number]; leave: () => void } | null = null;
   /** Someone small who goes along and can be spoken to. */
-  companion: { group: Object3D; held: { x: number; y: number; z: number; heading: number } | null; touch(o: Vector3, d: Vector3): boolean; call(): void; crown(out: Vector3): Vector3; come(): void } | null = null;
+  companion: { group: Object3D; held: { x: number; y: number; z: number; heading: number } | null; touch(o: Vector3, d: Vector3): boolean; call(): void; crown(out: Vector3): Vector3; come(): void; driven: Driven | null } | null = null;
   /** The other world the visitor is in; the museum waits meanwhile. */
   realm: Realm | null = null;
   /** The face of the finale, for as long as it is on the stage. */
@@ -188,7 +195,8 @@ export class Stage {
     this.spray = new Spray(quality.mobile ? 500 : 1200);
     this.wayOut = new WayOut(this.ground);
     this.depths = new Depths(this);
-    this.engine.scene.add(this.spray.points, this.wayOut.group);
+    this.lanterns = new Lanterns(this);
+    this.engine.scene.add(this.spray.points, this.wayOut.group, this.lanterns.glow.points);
     this.engine.notMirrored.push(this.wayOut.group);
     this.player = new Player(this.ground);
     this.rig = new Rig(this.engine.camera, this.ground);
@@ -198,7 +206,9 @@ export class Stage {
     this.input.claims = (x, y, corner) => !this.director.playing && !!this.active && (this.active.firm || !corner) && this.active.claims(x, y);
     this.input.onTap = (x, y, twice) => this.tap(x, y, twice);
     this.input.onJump = () => {
-      if (this.walking && !this.director.playing) this.player.jump();
+      if (!this.walking || this.director.playing) return;
+      if (this.realm?.chase) this.realm.chase.leap();
+      else this.player.jump();
     };
     this.input.onKey = (code) => {
       if (this.director.playing && (code === 'Space' || code === 'Enter' || code === 'Escape')) {
@@ -208,7 +218,7 @@ export class Stage {
       }
       // The browser closes an open plan with this same key press, so it may only open afterwards.
       else if (code === 'Escape' && this.walking && !this.director.playing && !document.querySelector('dialog[open]')) setTimeout(() => this.ui.openMenu());
-      else if ((code === 'KeyE' || code === 'Enter') && !this.director.playing && !this.ui.yes() && !this.active && !this.realm?.hand?.()) this.companion?.call();
+      else if ((code === 'KeyE' || code === 'Enter') && !this.director.playing && !this.ui.yes() && !this.active && !this.realm?.chase && !this.realm?.hand?.()) this.companion?.call();
     };
     this.input.onStick = (s) => this.ui.stick(s);
     this.input.onTouch = () => this.ui.touch();
@@ -326,7 +336,7 @@ export class Stage {
       this.director.skip();
       return;
     }
-    if (!this.walking || (this.arena && !this.realm)) return;
+    if (!this.walking || (this.arena && !this.realm) || this.realm?.chase) return;
     if (twice && this.player.goal) {
       this.player.goal.run = true;
       return;
@@ -357,11 +367,12 @@ export class Stage {
     const { x, z, heading, y } = this.player.footing;
     const { engine } = this;
     const { scene } = engine;
-    const goods = [this.figure.group, this.lamp.points, this.dust.points, ...(this.companion ? [this.companion.group] : [])];
+    const goods = [this.figure.group, this.lamp.points, this.dust.points, ...(this.companion ? [this.companion.group] : []),
+      ...(r.outside ? [this.sky.dome, this.sky.stars, this.sea.mesh, this.spray.points] : [])];
     const back = this.ground.swap(r.floors, r.colliders);
     r.scene.add(...goods);
     engine.scene = r.scene;
-    engine.mirrorOn = false;
+    engine.mirrorOn = !!r.outside;
     this.realm = r;
     this.arena = {
       home: [x, z, heading, y],
@@ -495,7 +506,7 @@ export class Stage {
     // Walking is relative to where the camera looks.
     let wx = 0;
     let wz = 0;
-    if (this.walking && !this.director.playing) {
+    if (this.walking && !this.director.playing && !this.realm?.chase) {
       let fx = rig.at.x - rig.eye.x;
       let fz = rig.at.z - rig.eye.z;
       const l = Math.hypot(fx, fz) || 1;
@@ -522,8 +533,9 @@ export class Stage {
       }
     }
 
+    const chase = this.realm?.chase ?? null;
     // The lamp flies ahead to the place the visitor pointed at, and waits there.
-    this.lamp.target = player.goal && Math.hypot(player.goal.x - player.x, player.goal.z - player.z) > 1.6 ? this.goalAt : null;
+    this.lamp.target = player.goal && Math.hypot(player.goal.x - player.x, player.goal.z - player.z) > 1.6 ? this.goalAt : (chase?.lamp ?? null);
     this.lamp.press = Math.max(0, this.lamp.press - dt * 4);
     this.wind += ((this.given[4] * 0.35 + this.given[6] * 0.15) - this.wind) * (1 - Math.exp(-dt));
     const shade = p.spot === 'work' ? SHADE[p.k] : 1;
@@ -531,7 +543,7 @@ export class Stage {
     this.lamp.power += ((here?.glow ?? mix(1.1, 1.8, 1 - this.ambient)) * (1 - 0.6 * shared.uDawn.value) - this.lamp.power) * (1 - Math.exp(-dt * 2));
     rig.framing = this.realm?.framing ?? ((!this.leaving && here?.framing) || FRAMES[p.spot]);
     rig.confine = here?.confine ? (eye) => here.confine!(eye) : null;
-    if (!this.director.playing && this.walking) rig.view = null;
+    if (!this.director.playing && this.walking) rig.view = chase?.view ?? null;
     this.figure.perch(player, this.perch);
     if (!this.realm) for (const w of this.works) w.update(dt, w === here);
     this.turnAway(dt, here);
@@ -555,7 +567,7 @@ export class Stage {
     shared.uPlane.value = this.active?.k === 4 ? NAGARE.water : 0;
 
     const yaw = Math.atan2(rig.at.x - rig.eye.x, rig.at.z - rig.eye.z) + Math.PI;
-    this.sound.listen(rig.eye.clone().lerp(new Vector3(player.x, player.y + 1.6, player.z), 0.6), yaw);
+    this.sound.listen(rig.eye.clone().lerp(chase?.ear ?? new Vector3(player.x, player.y + 1.6, player.z), 0.6), yaw);
     input.flush();
     this.engine.render();
 
@@ -616,8 +628,8 @@ export class Stage {
     await this.director.scene(async () => {
       await this.fade(0, 0.5);
       this.arena?.leave();
-      // Seven is the edge of the pool, for whoever wants to go down again.
-      const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : k === 7 ? [-11.2, 11.2, Math.PI * 0.75] : this.entrance(k);
+      // Seven is the edge of the pool, for whoever wants to go down again; from eleven on, the lanterns of the plaza.
+      const [x, z, heading] = k === 0 ? [0, 11.5, Math.PI] : k === 7 ? [-11.2, 11.2, Math.PI * 0.75] : k > 10 ? Lanterns.before(k - 10) : this.entrance(k);
       this.stand(x, z, heading, 1.2);
       this.companion?.come();
       await this.fade(1, 0.8);

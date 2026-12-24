@@ -23,6 +23,8 @@ export interface Save {
   pup?: number;
   /** What has been met on the floor of the sea, one bit each; missing for whoever has never been there. */
   sea?: number;
+  /** The race of the small dog: the quickest time in seconds, how often it was run, and the way of the quickest run. */
+  race?: { best: number; runs: number; way: number[] };
 }
 
 const KEY = 'mimei';
@@ -68,6 +70,8 @@ export function load(): Save | null {
     s.awake = s.awake.filter((k, i) => Number.isInteger(k) && k > 0 && k < 7 && s.awake.indexOf(k) === i);
     if (!Array.isArray(s.when)) s.when = [];
     if (!s.at.every(Number.isFinite) || s.path.some((v) => !Number.isFinite(v))) return null;
+    const r = s.race;
+    if (r && !(r.best > 0 && r.runs > 0 && Array.isArray(r.way) && r.way.length > 5 && r.way.length % 3 === 0 && r.way.every(Number.isFinite))) delete s.race;
     return s;
   } catch {
     return null;
