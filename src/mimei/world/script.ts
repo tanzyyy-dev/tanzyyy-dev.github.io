@@ -7,7 +7,7 @@ import type { Lang, Text } from '../ui/text';
 import { START, axisAngle, onAxis } from './plan';
 import { mulberry } from './kit';
 
-const FONT = "'Mimei Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif";
+export const FONT = "'Mimei Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif";
 
 /**
  * The writing of this place. Every character of the real text always maps to

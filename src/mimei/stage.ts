@@ -204,7 +204,7 @@ export class Stage {
     this.wayOut = new WayOut(this.ground);
     this.depths = new Depths(this);
     this.lanterns = new Lanterns(this);
-    this.engine.scene.add(this.spray.points, this.wayOut.group, this.lanterns.glow.points);
+    this.engine.scene.add(this.spray.points, this.wayOut.group, this.lanterns.glow.points, this.lanterns.signs.mesh);
     this.engine.notMirrored.push(this.wayOut.group);
     this.player = new Player(this.ground);
     this.rig = new Rig(this.engine.camera, this.ground);

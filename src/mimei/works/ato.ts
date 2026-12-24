@@ -430,7 +430,7 @@ export class Ato extends Work {
         once(50, t, () => void s.unveil());
         // The music has just fallen silent.
         once(77.1, t, () => {
-          void s.sound.cue('morning', { gain: 1, bus: 'voice', echo: 0.8 });
+          void s.sound.cue('morning', { gain: 1, bus: 'voice', echo: 0.2 });
           ui.say(text.morning, 5);
         });
       });

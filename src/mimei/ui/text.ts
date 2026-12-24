@@ -6,7 +6,8 @@ export type Lang = 'ja' | 'en';
 /** Once round with the dog. */
 export interface RaceText {
   call: string;
-  touch: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
   work: WorkText;
   run: string;
   again: string;
@@ -25,7 +26,8 @@ export interface RaceText {
 /** The room in which the dog is groomed and dressed. */
 export interface DressText {
   call: string;
-  touch: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
   work: WorkText;
   dog: string;
   /** The visitor's own turn. */
@@ -57,7 +59,8 @@ export interface DressText {
 /** One night of lanterns round the plaza. */
 export interface ParadeText {
   call: string;
-  touch: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
   work: WorkText;
   move: string;
   touch1: string;
@@ -71,7 +74,8 @@ export interface ParadeText {
 /** Letters that have been spilled, and the poem they belong to. */
 export interface WordsText {
   call: string;
-  touch: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
   work: WorkText;
   start: string;
   again: string;
@@ -94,7 +98,8 @@ export interface WordsText {
 /** The tree that grows while it is climbed. */
 export interface ClimbText {
   call: string;
-  touch: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
   work: WorkText;
   start: string;
   again: string;
@@ -117,7 +122,8 @@ export interface ClimbText {
 /** The ring of stones in which the music lies. */
 export interface SongText {
   call: string;
-  touch: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
   work: WorkText;
   /** In the order of the stones. */
   songs: WorkText[];
@@ -205,6 +211,8 @@ export interface Text {
   plan: string;
   planNote: string;
   go: string;
+  /** The button at a lantern on the plaza. */
+  into: (place: string) => string;
   here: string;
   awake: string;
   asleep: string;
@@ -305,6 +313,7 @@ const ja: Text = {
   plan: '見取り図',
   planNote: '場所を選ぶと、その入口まで移動します。',
   go: '入口へ移動',
+  into: (place) => `「${place}」へ行く`,
   here: '現在地',
   awake: '目覚めている',
   asleep: '眠っている',
@@ -341,7 +350,7 @@ const ja: Text = {
   allAwake: '環には、まだひとつぶんの隙間がある。',
   toTable: '中央の石の卓へ。',
   finale: '最後のひとつは、あなた。',
-  morning: 'おはよう。',
+  morning: 'おはよう',
   figures: (n) => (n > 0 ? `砂が形になった。あと${n}つ。` : ''),
   keepWalking: '時間は、あなたが歩いた分だけ進む。',
   poemAgain: '外へ出て別の門をくぐると、別の歌になる。',
@@ -421,7 +430,7 @@ const ja: Text = {
   },
   race: {
     call: '時の灯籠が、まだ夜を覚えている。',
-    touch: '灯に触れる',
+    kind: '犬と走るレース',
     work: { title: '夜明けまでの一周', media: '十二の門、犬、海の上の夜', how: '犬を走らせて、十二の門をくぐる。ひとつくぐるたびに、朝が近づく。', returned: '' },
     run: '走る',
     again: 'もう一度走る',
@@ -438,7 +447,7 @@ const ja: Text = {
   },
   song: {
     call: '響きの灯籠が、聴いた音を覚えている。',
-    touch: '灯に触れる',
+    kind: '音楽を聴く',
     work: { title: '曲の眠る環', media: '十二の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
     songs: [
       { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
@@ -468,7 +477,7 @@ const ja: Text = {
   },
   dress: {
     call: '彩の灯籠に、布の色が映っている。',
-    touch: '灯に触れる',
+    kind: '着替えと化粧、犬の身支度',
     work: { title: '水鏡の支度部屋', media: '立っている水、七枚の布、朝の風', how: '石の台のそばで、自分と犬の身支度ができる。選んだ姿は、どこへ行ってもそのまま。', returned: '' },
     dog: '犬の身支度',
     me: '自分の身支度',
@@ -513,7 +522,7 @@ const ja: Text = {
   },
   parade: {
     call: '流れの灯籠に、小さな灯が集まっている。',
-    touch: '灯に触れる',
+    kind: '夜のパレードを見る',
     work: { title: '灯の行列', media: '和紙、竹、海から来た灯', how: 'ひと晩だけ、美術館に夜が帰ってくる。', returned: '' },
     move: '動くと、行列のそばを歩ける。',
     touch1: '小さな灯に近づくと、空へ放せる。',
@@ -525,7 +534,7 @@ const ja: Text = {
   },
   words: {
     call: '言の灯籠から、文字がこぼれている。',
-    touch: '灯に触れる',
+    kind: '文字の群れとたたかう',
     work: { title: '散らし書き', media: 'こぼれた文字、墨、三十一の音', how: '灯を投げて、散らばった文字をほどく。五つの句がそろうと、一首の歌になる。', returned: '' },
     start: '歌をほどく',
     again: 'もう一首',
@@ -551,7 +560,7 @@ const ja: Text = {
   },
   climb: {
     call: '萌の灯籠に、小さな芽が出ている。',
-    touch: '灯に触れる',
+    kind: '木登りに挑む',
     work: { title: '天つ梢', media: '伸びる木、露、朝', how: '登るほどに、木が伸びる。先を行く犬を追って、いちばん上まで。', returned: '' },
     start: '木に登る',
     again: 'もう一度登る',
@@ -611,6 +620,7 @@ const en: Text = {
   plan: 'Plan',
   planNote: 'Choose a place to be taken to its entrance.',
   go: 'Go to the entrance',
+  into: (place) => `Go to “${place}”`,
   here: 'You are here',
   awake: 'Awake',
   asleep: 'Asleep',
@@ -647,7 +657,7 @@ const en: Text = {
   allAwake: 'There is still one gap in the ring.',
   toTable: 'Go to the stone table at the centre.',
   finale: 'The last one is you.',
-  morning: 'Good morning.',
+  morning: 'Good morning',
   figures: (n) => (n > 0 ? `The sand has taken shape. ${n} more to go.` : ''),
   keepWalking: 'Time moves exactly as far as you walk.',
   poemAgain: 'Go back out and take other gates for another poem.',
@@ -727,7 +737,7 @@ const en: Text = {
   },
   race: {
     call: 'The lantern of time still remembers the night.',
-    touch: 'Touch the light',
+    kind: 'A race with the dog',
     work: { title: 'Once Round Until Daybreak', media: 'Twelve gates, a dog, night on the sea', how: 'Lead the dog through twelve gates. With every gate, morning comes closer.', returned: '' },
     run: 'Run',
     again: 'Run again',
@@ -744,7 +754,7 @@ const en: Text = {
   },
   song: {
     call: 'The lantern of sound remembers what you have heard.',
-    touch: 'Touch the light',
+    kind: 'Listen to the music',
     work: { title: 'Where the Music Sleeps', media: 'Twelve stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
     songs: [
       { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
@@ -774,7 +784,7 @@ const en: Text = {
   },
   dress: {
     call: 'The lantern of colours shimmers like dyed cloth.',
-    touch: 'Touch the light',
+    kind: 'Clothes, make-up and the dog',
     work: { title: 'Room of the Standing Water', media: 'Water that stands, seven cloths, morning wind', how: 'Beside the low stone you and the dog can both be dressed. The new looks stay wherever you go.', returned: '' },
     dog: 'Dress the dog',
     me: 'Dress yourself',
@@ -819,7 +829,7 @@ const en: Text = {
   },
   parade: {
     call: 'Small lights are gathering at the lantern of the current.',
-    touch: 'Touch the light',
+    kind: 'Watch the night parade',
     work: { title: 'Procession of Lights', media: 'Paper, bamboo, lights from the sea', how: 'For one round, night comes back to the museum.', returned: '' },
     move: 'Move to walk beside the procession.',
     touch1: 'Come close to a small light to let it rise.',
@@ -831,7 +841,7 @@ const en: Text = {
   },
   words: {
     call: 'Letters are spilling from the lantern of words.',
-    touch: 'Touch the light',
+    kind: 'Fight the swarming letters',
     work: { title: 'Scattered Writing', media: 'Spilled letters, ink, thirty-one sounds', how: 'Throw light at the scattered letters to undo them. When five lines are whole, they are a poem.', returned: '' },
     start: 'Undo a poem',
     again: 'One more poem',
@@ -857,7 +867,7 @@ const en: Text = {
   },
   climb: {
     call: 'A small shoot has come up in the lantern of growing.',
-    touch: 'Touch the light',
+    kind: 'Climb the great tree',
     work: { title: 'The Topmost Bough', media: 'A growing tree, dew, morning', how: 'The higher you climb, the higher it grows. Follow the dog to the very top.', returned: '' },
     start: 'Climb the tree',
     again: 'Climb again',

@@ -595,7 +595,7 @@ export class Hunt {
         const [word, tip] = s.text.hunt.tricks[n.trick];
         s.ui.cry(word, this.known.has(n.trick) ? '' : tip);
         this.known.add(n.trick);
-        sound.play(VOICE[n.trick], { gain: 0.85, bus: 'voice', echo: 1.3 });
+        sound.play(VOICE[n.trick], { gain: 0.85, bus: 'voice', echo: 0.5 });
         if (n.trick === 'shake') sound.play('shakeoff', { gain: 0.9, at: body.belly, reach: 24, when: sound.now + 0.12 });
         if (n.trick === 'spin') sound.play('whirl', { gain: 0.85, at: body.belly, reach: 24, when: sound.now + 0.55 });
         if (n.trick === 'fetch') sound.play('growl2', { gain: 0.6, rate: 1.15, at: body.mouth, reach: 20 });
@@ -957,7 +957,7 @@ export class Hunt {
     await s.director.wait(1.8);
     await this.command(hunt.sit);
     if (this.phase === 'won') {
-      s.sound.play('osuwari', { gain: 0.95, bus: 'voice', echo: 1.2 });
+      s.sound.play('osuwari', { gain: 0.95, bus: 'voice', echo: 0.5 });
       s.ui.cry(hunt.sit);
       await s.director.wait(0.7);
       sits = 1;
@@ -1011,7 +1011,7 @@ export class Hunt {
     this.phase = 'outro';
     this.moves = null;
     await s.director.scene(async () => {
-      s.sound.play('yoshi', { gain: 0.95, bus: 'voice', echo: 1.2 });
+      s.sound.play('yoshi', { gain: 0.95, bus: 'voice', echo: 0.5 });
       s.ui.cry(hunt.good);
       s.ui.quiet(true);
       s.ui.skippable(true);
@@ -1144,7 +1144,7 @@ export class Hunt {
         });
         once(21.9, () => {
           s.ui.say(hunt.shown, 4.2);
-          this.cue('iiko', { gain: 0.8, bus: 'voice', echo: 0.9 });
+          this.cue('iiko', { gain: 0.8, bus: 'voice', echo: 0.4 });
         });
         s.engine.fade = 1 - ramp(t, OUTRO - 0.8, OUTRO - 0.05);
       });

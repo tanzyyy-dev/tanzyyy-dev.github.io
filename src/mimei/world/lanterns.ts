@@ -1,6 +1,7 @@
 import { Glow, GLOW } from '../beast/glow';
 import type { Stage } from '../stage';
 import { PLAZA, axisAngle } from './plan';
+import { Signs } from './signs';
 
 const { sin, cos, hypot, atan2, random } = Math;
 const RADIUS = 26.2;
@@ -11,7 +12,7 @@ interface Way {
   /** Loads what lies behind it. */
   load: () => Promise<() => Promise<void>>;
   known: () => boolean;
-  text: { call: string; touch: string };
+  text: { call: string; place: string; kind: string };
 }
 
 /**
@@ -21,6 +22,8 @@ interface Way {
  */
 export class Lanterns {
   glow = new Glow(24);
+  /** Where each of them leads, written above it. */
+  signs: Signs;
   private ways: Way[];
   private near: Way | null = null;
   private told = false;
@@ -91,6 +94,7 @@ export class Lanterns {
         return () => c.enter();
       },
     }];
+    this.signs = new Signs(this.ways.map((w) => ({ at: Lanterns.at(w.k), name: w.text.place, kind: w.text.kind })));
     s.onFrame.push((dt) => this.update(dt));
   }
 
@@ -118,6 +122,7 @@ export class Lanterns {
     const { player, save } = s;
     const open = !!save.pup && save.done && !s.arena;
     glow.points.visible = open;
+    this.signs.show(open && s.walking, dt);
     if (!open || !s.walking) {
       if (this.near) this.leave();
       return;
@@ -149,7 +154,7 @@ export class Lanterns {
     else if (!s.ui.asking) {
       this.near = near;
       const w = near;
-      s.ui.ask([[w.text.touch, () => void this.enter(w)]]);
+      s.ui.ask([[s.text.into(w.text.place), () => void this.enter(w)]]);
     }
   }
   private leave() {

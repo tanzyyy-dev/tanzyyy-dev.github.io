@@ -401,7 +401,7 @@ export class Scatter implements Realm {
     const { s } = this;
     s.ui.say(s.text.tanka[n][this.poem[n]], 3.4);
     s.sound.duck('music', 0.5, 0.6);
-    void s.sound.cue(`v${n}${this.poem[n]}`, { gain: 0.95, bus: 'voice', echo: 0.7 }).then((p) => p.ended).then(() => s.realm === this && s.sound.duck('music', 1, 2));
+    void s.sound.cue(`v${n}${this.poem[n]}`, { gain: 0.95, bus: 'voice', echo: 0.25 }).then((p) => p.ended).then(() => s.realm === this && s.sound.duck('music', 1, 2));
     // What has gone out burns again.
     if (n < LINES - 1) s.sound.play('flame', { gain: 0.4, at: { x: s.player.x, y: 1, z: s.player.z } });
   }
