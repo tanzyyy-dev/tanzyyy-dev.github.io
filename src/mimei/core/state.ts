@@ -25,8 +25,10 @@ export interface Save {
   sea?: number;
   /** The race of the small dog: the quickest time in seconds, how often it was run, and the way of the quickest run. */
   race?: { best: number; runs: number; way: number[] };
-  /** The ring of eight stones: which of them have been heard, one bit each, and the piece wished for in the morning. */
+  /** The ring of stones: which of them have been heard, one bit each, and the piece wished for in the morning. */
   songs?: { heard: number; tune?: string };
+  /** How often the procession of lanterns has been seen to its end. */
+  parade?: number;
 }
 
 const KEY = 'mimei';

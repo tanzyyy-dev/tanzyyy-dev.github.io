@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, AdditiveBlending, DataTexture, GLSL3, LinearFilter, Points, RedFormat, RepeatWrapping, ShaderMaterial, UnsignedByteType, Vector3 } from 'three';
 import { GLSL, uniforms } from '../core/shared';
+import { SONGS } from './songs';
 
 const BANDS = 48;
 const ROWS = 256;
@@ -50,8 +51,8 @@ export class Waves {
         out float vPower; out vec3 vWorld;
         void main() {
           float r = position.y;
-          /* Eight stones, and between two of them the pitches rise and fall again. */
-          float x = abs(fract(position.x * ${(8 / (Math.PI * 2)).toFixed(5)}) * 2.0 - 1.0);
+          /* Between two stones the pitches rise and fall again. */
+          float x = abs(fract(position.x * ${(SONGS.length / (Math.PI * 2)).toFixed(5)}) * 2.0 - 1.0);
           float row = uHead - 1.5 - (r - ${NEAR.toFixed(1)}) * ${(RATE / SPEED).toFixed(4)};
           float v = texture(uMap, vec2(mix(0.5, ${BANDS - 0.5}, x) / ${BANDS}.0, row / ${ROWS}.0)).r;
           float far = smoothstep(${FAR.toFixed(1)}, ${(FAR * 0.45).toFixed(1)}, r);

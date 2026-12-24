@@ -50,6 +50,16 @@ export class Lanterns {
         await r.prepare();
         return () => r.enter();
       },
+    }, {
+      k: 4,
+      known: () => !!s.save.parade,
+      text: s.text.parade,
+      load: async () => {
+        const { Parade } = await import('../parade/parade');
+        const p = new Parade(s);
+        await p.prepare();
+        return () => p.enter();
+      },
     }];
     s.onFrame.push((dt) => this.update(dt));
   }

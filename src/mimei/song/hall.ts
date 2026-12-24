@@ -17,7 +17,7 @@ const any = (n: number) => 1 + floor(random() * n);
 const HOURS = 17;
 
 /**
- * Eight stones on a round floor in the night sea, and in each of them a piece
+ * Stones on a round floor in the night sea, and in each of them a piece
  * of this museum lies asleep. What sounds goes out over the water as light.
  */
 export class Hall implements Realm {
@@ -133,7 +133,7 @@ export class Hall implements Realm {
     this.loading = true;
     this.long = SONGS[i].turn;
     const p = stoneAt(i);
-    sound.note('bell', [62, 65, 69, 70, 74, 76, 77, 81][i], { gain: 0.3, at: { ...p, y: 2 }, echo: 0.8 });
+    sound.note('bell', [62, 65, 69, 70, 74, 76, 77, 81, 86][i], { gain: 0.3, at: { ...p, y: 2 }, echo: 0.8 });
     s.spray.burst({ x: p.x * 0.93, y: 2.2, z: p.z * 0.93 }, { count: 50, out: 0.9, up: 1.2, wide: 0.5, size: 0.026, glow: 1, weight: 0.1, life: 1.8 });
     s.ui.label(s.text.song.songs[i]);
     const { files, gain, once } = SONGS[i];
@@ -166,7 +166,7 @@ export class Hall implements Realm {
     this.now = -1;
     if (was >= 0) this.forget(was);
   }
-  /** Eight pieces at once would be too much for the memory of a phone. */
+  /** All pieces at once would be too much for the memory of a phone. */
   private forget(i: number) {
     this.s.sound.forget(...SONGS[i].files.filter((f) => !this.s.score.needs(f)));
   }
@@ -400,7 +400,7 @@ const SHAPES: { f: Field; from: [number, number, number]; to: [number, number, n
     // Far out stand others, much larger. Nobody knows what sleeps in them.
     f: STONE, from: [-1, -0.9, -0.65], to: [1, 3.4, 0.65], h: 0.1, cuts: [7, 0.12],
     at: () => SONGS.map((_, i) => {
-      const a = -(i / 8) * PI * 2 + PI + 0.2 * sin(i * 3);
+      const a = -(i / SONGS.length) * PI * 2 + PI + 0.2 * sin(i * 3);
       const r = 72 + 14 * sin(i * 7);
       return put(sin(a) * r, 0, cos(a) * r, a + 0.3 * sin(i * 4), 5 + sin(i * 11), 5.6 + 1.8 * sin(i * 5));
     }),

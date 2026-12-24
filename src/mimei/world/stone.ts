@@ -57,6 +57,9 @@ uniform vec4 uBobs[37];
 uniform float uBobPower;
 uniform mat4 uBobFrame;
 uniform vec2 uBobRow;
+/* A celebration: how strong, how far round the plaza it has come in radians, and its beat. */
+uniform vec3 uShow;
+uniform vec3 uShowHue[7];
 
 /* Distance to the nearest joint of a running bond, and the id of the slab. */
 vec2 joints(vec2 p, vec2 size, float shift) {
@@ -219,6 +222,19 @@ void main() {
 
   E += lampLight(vWorld, bump) * 1.0;
 
+  if (uShow.x > 0.0 && abs(N.y) < 0.75) {
+    /* Whatever stands is lit from below, from where the procession has been. */
+    float a = atan(vWorld.x, vWorld.z);
+    a = a < -0.35 ? a + 2.0 * PI : a;
+    float far = length(vWorld.xz);
+    float q = mod(a / (2.0 * PI) * 7.0 + 7.0, 7.0);
+    int i = int(q);
+    vec3 hue = mix(uShowHue[i], uShowHue[(i + 1) % 7], smoothstep(0.3, 0.7, fract(q)));
+    float up = max(0.0, vWorld.y - 0.8);
+    float wash = exp(-up * 0.115) * (0.8 + 0.2 * sin(up * 1.3 - uTime * 0.9 + a * 9.0) * uShow.z);
+    E += hue * uShow.x * uShow.z * wash * smoothstep(0.0, 0.3, uShow.y - a) * smoothstep(22.0, 25.0, far) * (0.55 + 0.45 * dot(bump, N) - 0.35 * bump.y);
+  }
+
   if (region == 4 && uBobPower > 0.0) {
     /* The bobs hang in a regular row, so only the nearest few can matter. */
     vec3 p = (uBobFrame * vec4(vWorld, 1.0)).xyz;
@@ -263,6 +279,8 @@ export function createStone(kit: Kit, lightA: Texture) {
     uBobPower: { value: 0 },
     uBobFrame: { value: null as unknown },
     uBobRow: { value: null as unknown },
+    uShow: { value: new Vector3() },
+    uShowHue: { value: [[1, 0.72, 0.42], [1, 0.5, 0.2], [1, 0.42, 0.62], [1, 0.55, 0.26], [0.3, 0.55, 1], [0.95, 0.82, 0.62], [0.42, 0.92, 0.48]].map((c) => new Vector3(...c)) },
   });
   const make = (defines: Record<string, string>) =>
     new ShaderMaterial({ glslVersion: GLSL3, uniforms: own, vertexShader: vertex, fragmentShader: fragment, defines });
