@@ -26,15 +26,16 @@ export const SONGS: Song[] = [
   { id: 'race', files: ['race'], gain: 0.84, turn: 122, dawn: 0.34, hue: [0.86, 0.78, 1.0] },
   { id: 'parade', files: ['parade'], gain: 0.75, once: true, turn: 144, dawn: 0.08, hue: [1.0, 0.68, 0.36] },
   { id: 'words', files: ['words'], gain: 0.84, turn: 145, dawn: 0.2, hue: [0.94, 0.90, 0.80] },
+  { id: 'climb', files: ['climb'], gain: 0.84, turn: 133, dawn: 0.44, hue: [1.0, 0.78, 0.82] },
 ];
 /** What sounds on the plaza in the morning as long as nobody wishes for something else. */
 export const USUAL = 'dawn';
 export const song = (id?: string) => SONGS.find((s) => s.id === id) ?? SONGS.find((s) => s.id === USUAL)!;
 
 /** The ring: floor, stones, and what lies between them. South, where one arrives, is angle 0. */
-export const RING = { r: 9.2, y: 0.9, stones: 7.2, lamps: 3.1, start: 5.75 };
+export const RING = { r: 9.5, y: 0.9, stones: 7.5, lamps: 3.1, start: 5.75 };
 /** The lantern that leads home. */
-export const GATE = { x: 0.95, z: 7.85 };
+export const GATE = { x: 0.95, z: 8.05 };
 export const stoneAt = (i: number) => {
   const a = -((i + 0.5) / SONGS.length) * Math.PI * 2;
   return { x: Math.sin(a) * RING.stones, z: Math.cos(a) * RING.stones, a };

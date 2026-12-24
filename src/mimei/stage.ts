@@ -87,6 +87,8 @@ export interface Realm {
   chase?: { view: View; ear: Vector3; lamp: Vector3; leap(): void } | null;
   /** The eyes stay where this says, while the visitor walks about in it. */
   eyes?: View | null;
+  /** The visitor has fallen into the sea; true if the realm itself brings them back. */
+  sink?(): boolean;
   /** Everything it has changed goes back at once. */
   left(): void;
 }
@@ -259,7 +261,7 @@ export class Stage {
       for (const f of this.onLand) f(impact, wet);
     };
     this.player.onSink = () => {
-      if (!this.depths.take()) void this.fetch();
+      if (!this.realm?.sink?.() && !this.depths.take()) void this.fetch();
     };
     this.settle();
   }

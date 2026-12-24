@@ -31,6 +31,8 @@ export interface Save {
   parade?: number;
   /** The scattered writing: the most letters undone in one poem, and how many poems were begun and brought to an end. */
   words?: { best: number; runs: number; whole: number };
+  /** The great tree: the quickest climb in seconds, the most dew gathered in one, and how often its top was reached. */
+  climb?: { best: number; dew: number; runs: number };
 }
 
 const KEY = 'mimei';
@@ -80,6 +82,7 @@ export function load(): Save | null {
     if (r && !(r.best > 0 && r.runs > 0 && Array.isArray(r.way) && r.way.length > 5 && r.way.length % 3 === 0 && r.way.every(Number.isFinite))) delete s.race;
     if (s.songs && !Number.isInteger(s.songs.heard)) delete s.songs;
     if (s.words && !(s.words.best >= 0 && s.words.runs > 0 && s.words.whole >= 0)) delete s.words;
+    if (s.climb && !(s.climb.best > 0 && s.climb.dew >= 0 && s.climb.runs > 0)) delete s.climb;
     return s;
   } catch {
     return null;

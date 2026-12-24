@@ -41,6 +41,10 @@ export class Player {
   limit = 9;
   /** What is left of the pace in shallow water. */
   wade = 0.62;
+  /** How well one steers in the air: with a wish to go somewhere, and without one. */
+  reins = { hold: 2.6, loose: 0.35 };
+  /** Thrown up by something springy: letting go of the key does not shorten that. */
+  private flung = false;
   /** Where a click has sent the visitor; `near` is the least distance so far, `since` the time that has passed since then. */
   goal: { x: number; z: number; since: number; near?: number; run?: boolean } | null = null;
   /** The last place where one could stand with room on all sides. */
@@ -65,7 +69,7 @@ export class Player {
     this.z = z;
     this.heading = heading;
     this.vx = this.vy = this.vz = this.speed = this.squash = 0;
-    this.air = this.sunk = false;
+    this.air = this.sunk = this.flung = false;
     this.goal = null;
     const f = this.ground.height(x, z, near, 3, 3);
     this.y = this.base = f?.y ?? near;
@@ -92,6 +96,22 @@ export class Player {
       if (!this.air) this.base = this.y;
       this.air = true;
     }
+  }
+
+  /** Something springy underfoot: up it goes, and further than one could jump. */
+  bounce(up: number) {
+    this.vy = up;
+    this.base = this.y;
+    this.air = this.flung = true;
+    this.wet = false;
+    this.wish = 0;
+  }
+  /** The floor is gone from under one's feet. */
+  drop() {
+    if (this.air) return;
+    this.vy = 0;
+    this.base = this.y;
+    this.air = true;
   }
 
   /** (wx, wz) is the wanted direction in the world with length 0..1; `held` keeps a jump rising. */
@@ -132,7 +152,7 @@ export class Player {
     const l = Math.hypot(wx, wz) || 1;
     const tx = (wx / l) * want * top;
     const tz = (wz / l) * want * top;
-    const k = 1 - Math.exp(-dt * (this.afloat ? (this.air ? 1.9 : 4.5) : this.air ? (want ? 2.6 : 0.35) : want ? 7 : 9));
+    const k = 1 - Math.exp(-dt * (this.afloat ? (this.air ? 1.9 : 4.5) : this.air ? (want ? this.reins.hold : this.reins.loose) : want ? 7 : 9));
     this.vx += (tx - this.vx) * k;
     this.vz += (tz - this.vz) * k;
 
@@ -196,7 +216,7 @@ export class Player {
 
   private fly(dt: number, held: boolean) {
     // Letting go early makes a small hop of it.
-    if (!held && this.vy > 2.4) this.vy = 2.4;
+    if (!held && !this.flung && this.vy > 2.4) this.vy = 2.4;
     const before = this.y;
     if (this.afloat) {
       // Whoever goes on swimming rises; whoever stops is let down gently.
@@ -234,7 +254,7 @@ export class Player {
     const impact = -this.vy;
     this.y = this.base = f.y;
     this.vy = 0;
-    this.air = false;
+    this.air = this.flung = false;
     this.wet = f.wet;
     this.squash = Math.min(1, impact / 5.2);
     this.onLand(impact);

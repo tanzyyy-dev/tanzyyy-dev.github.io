@@ -56,6 +56,29 @@ export interface WordsText {
   most: (n: number) => string;
 }
 
+/** The tree that grows while it is climbed. */
+export interface ClimbText {
+  call: string;
+  touch: string;
+  work: WorkText;
+  start: string;
+  again: string;
+  back: string;
+  keys: string;
+  touch1: string;
+  /** The six turns round the trunk, called out as they grow, each with something to know. */
+  turns: [name: string, tip: string][];
+  dew: (n: number) => string;
+  done: (seconds: number, dew: number, all: number) => string;
+  first: string;
+  better: string;
+  fuller: string;
+  more: string;
+  behind: (seconds: number) => string;
+  place: string;
+  best: (seconds: number, dew: number) => string;
+}
+
 /** The ring of stones in which the music lies. */
 export interface SongText {
   call: string;
@@ -166,6 +189,7 @@ export interface Text {
   song: SongText;
   parade: ParadeText;
   words: WordsText;
+  climb: ClimbText;
   stele: string[];
   unsupported: string;
   /** Loading failed, or the device took the graphics away. */
@@ -192,6 +216,14 @@ export interface DeepText {
   place: string;
   met: (n: number) => string;
 }
+
+/** Minutes only when there are any. */
+const spell = (t: number, en = false) => {
+  const s = Math.round(t * 10) / 10;
+  const m = Math.floor(s / 60);
+  const rest = (s % 60).toFixed(1);
+  return en ? `${m ? `${m} min ` : ''}${rest} s` : `${m ? `${m}分` : ''}${rest}秒`;
+};
 
 const ja: Text = {
   title: '未明',
@@ -325,7 +357,7 @@ const ja: Text = {
   song: {
     call: '響きの灯籠が、聴いた音を覚えている。',
     touch: '灯に触れる',
-    work: { title: '曲の眠る環', media: '十の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
+    work: { title: '曲の眠る環', media: '十一の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
     songs: [
       { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
       { title: '夜の明けるまで', media: '環が閉じて、朝が来るまで', how: '', returned: '' },
@@ -337,6 +369,7 @@ const ja: Text = {
       { title: '夜明けまでの一周', media: '十二の門、走る犬', how: '', returned: '' },
       { title: '灯の行列', media: '海から来て、空へ帰る灯', how: '', returned: '' },
       { title: '散らし書き', media: '墨の海、ほどけていく文字', how: '', returned: '' },
+      { title: '天つ梢', media: '伸びる木、先を行く犬', how: '', returned: '' },
     ],
     play: '耳を寄せる',
     stop: '眠らせる',
@@ -348,7 +381,7 @@ const ja: Text = {
     move: '動くと、ここへ戻る。曲は次々に替わっていく。',
     back: '美術館へ戻る',
     place: '曲の眠る環',
-    heard: (n) => `聴いた曲 ${n}／10`,
+    heard: (n) => `聴いた曲 ${n}／11`,
   },
   parade: {
     call: '流れの灯籠に、小さな灯が集まっている。',
@@ -387,6 +420,33 @@ const ja: Text = {
     behind: (n) => `いちばん多い歌まで、あと${n}文字。`,
     place: '散らし書き',
     most: (n) => `最多 ${n}文字`,
+  },
+  climb: {
+    call: '萌の灯籠に、小さな芽が出ている。',
+    touch: '灯に触れる',
+    work: { title: '天つ梢', media: '伸びる木、露、朝', how: '登るほどに、木が伸びる。先を行く犬を追って、いちばん上まで。', returned: '' },
+    start: '木に登る',
+    again: 'もう一度登る',
+    back: '美術館へ戻る',
+    keys: 'スペースキーで跳ぶ。木は右へ、右へと巻いて伸びる。Shiftキーで走る。',
+    touch1: '左の指で歩き、右下の丸で跳ぶ。木は右へ、右へと巻いて伸びる。',
+    turns: [
+      ['枝', '足もとの光の輪が、降りるところ。'],
+      ['葉', '葉は長く支えてくれない。震えたら、次へ。'],
+      ['綿毛', '近づいてくるのを待って、跳ぶ。'],
+      ['蕾', '蕾は、高く跳ね上げてくれる。'],
+      ['風', '遠い枝へは、風が吹いたら跳ぶ。'],
+      ['梢', 'これまでのすべてで、空の近くへ。'],
+    ],
+    dew: (n) => `露 ${n}`,
+    done: (t, n, all) => `いちばん上まで、${spell(t)}。集めた露は、${all}のうち${n}。`,
+    first: '露を吸ったぶんだけ、花がひらいた。',
+    better: 'いままでで、いちばん早い。',
+    fuller: 'いままでで、いちばん多く咲いた。',
+    more: '露をもっと集めると、花はもっと咲く。',
+    behind: (t) => `いちばん早い朝まで、あと${spell(t)}。`,
+    place: '天つ梢',
+    best: (t, n) => `最速 ${spell(t)}・露 ${n}`,
   },
   stele: ['夜明け前だけ', 'ここは', '開いている'],
   unsupported: 'この場所を開くには WebGL 2 に対応したブラウザが必要です。',
@@ -535,7 +595,7 @@ const en: Text = {
   song: {
     call: 'The lantern of sound remembers what you have heard.',
     touch: 'Touch the light',
-    work: { title: 'Where the Music Sleeps', media: 'Ten stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
+    work: { title: 'Where the Music Sleeps', media: 'Eleven stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
     songs: [
       { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
       { title: 'Until Daybreak', media: 'From the closing of the ring to the morning', how: '', returned: '' },
@@ -547,6 +607,7 @@ const en: Text = {
       { title: 'Once Round Until Daybreak', media: 'Twelve gates, a dog running', how: '', returned: '' },
       { title: 'Procession of Lights', media: 'Lights from the sea, on their way to the sky', how: '', returned: '' },
       { title: 'Scattered Writing', media: 'A sea of ink, letters coming undone', how: '', returned: '' },
+      { title: 'The Topmost Bough', media: 'A growing tree, a dog ahead', how: '', returned: '' },
     ],
     play: 'Listen',
     stop: 'Let it sleep',
@@ -558,7 +619,7 @@ const en: Text = {
     move: 'Move to come back. One piece follows another.',
     back: 'Back to the museum',
     place: 'Where the Music Sleeps',
-    heard: (n) => `heard ${n} of 10`,
+    heard: (n) => `heard ${n} of 11`,
   },
   parade: {
     call: 'Small lights are gathering at the lantern of the current.',
@@ -597,6 +658,33 @@ const en: Text = {
     behind: (n) => (n === 1 ? 'One letter short of your best.' : `${n} letters short of your best.`),
     place: 'Scattered Writing',
     most: (n) => (n === 1 ? 'best 1 letter' : `best ${n} letters`),
+  },
+  climb: {
+    call: 'A small shoot has come up in the lantern of growing.',
+    touch: 'Touch the light',
+    work: { title: 'The Topmost Bough', media: 'A growing tree, dew, morning', how: 'The higher you climb, the higher it grows. Follow the dog to the very top.', returned: '' },
+    start: 'Climb the tree',
+    again: 'Climb again',
+    back: 'Back to the museum',
+    keys: 'Space to jump. The tree winds to the right, always to the right. Shift to run.',
+    touch1: 'Walk with the left finger, jump with the round button. The tree winds to the right.',
+    turns: [
+      ['Branch', 'The ring of light marks where you land.'],
+      ['Leaf', 'A leaf does not carry you for long. When it trembles, go on.'],
+      ['Down', 'Wait until it drifts your way, then jump.'],
+      ['Bud', 'A bud throws you high up.'],
+      ['Wind', 'For a far branch, jump when the wind blows.'],
+      ['Treetop', 'All of it once more, close to the sky.'],
+    ],
+    dew: (n) => `Dew ${n}`,
+    done: (t, n, all) => `The top, in ${spell(t, true)}. You gathered ${n} of ${all} drops of dew.`,
+    first: 'It blossomed as much as the dew allowed.',
+    better: 'Faster than ever before.',
+    fuller: 'Fuller than it has ever blossomed.',
+    more: 'With more dew, it will blossom more.',
+    behind: (t) => `${spell(t, true)} behind your fastest morning.`,
+    place: 'The Topmost Bough',
+    best: (t, n) => `best ${spell(t, true)}, dew ${n}`,
   },
   stele: ['Open only', 'before', 'daybreak'],
   unsupported: 'This place needs a browser that supports WebGL 2.',
