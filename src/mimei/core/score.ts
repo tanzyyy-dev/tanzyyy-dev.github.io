@@ -118,7 +118,7 @@ export class Score {
     this.hold = 0;
   }
   /** Night again, and quiet, until somebody runs. */
-  race(running: boolean) {
+  race(running: boolean, piece: 'race' | 'words' = 'race') {
     this.mode = 'race';
     this.wait = 0;
     this.small?.stop(1);
@@ -128,8 +128,8 @@ export class Score {
     this.chase?.stop(0.8);
     this.chase = null;
     if (!running) return;
-    void this.sound.load('race').then((b) => {
-      if (b && this.mode === 'race' && !this.chase) this.chase = this.sound.play('race', { loop: true, gain: 0.62, bus: 'music', echo: 0, attack: 0.02 });
+    void this.sound.load(piece).then((b) => {
+      if (b && this.mode === 'race' && !this.chase) this.chase = this.sound.play(piece, { loop: true, gain: 0.62, bus: 'music', echo: 0, attack: 0.02 });
     });
   }
   /** Only the sea: whoever is here chooses what else there is to hear. */

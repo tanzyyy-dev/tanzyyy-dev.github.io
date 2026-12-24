@@ -25,6 +25,7 @@ export const SONGS: Song[] = [
   { id: 'deep', files: ['deep'], gain: 0.84, turn: 144, dawn: 0, hue: [0.34, 0.86, 0.96] },
   { id: 'race', files: ['race'], gain: 0.84, turn: 122, dawn: 0.34, hue: [0.86, 0.78, 1.0] },
   { id: 'parade', files: ['parade'], gain: 0.75, once: true, turn: 144, dawn: 0.08, hue: [1.0, 0.68, 0.36] },
+  { id: 'words', files: ['words'], gain: 0.84, turn: 145, dawn: 0.2, hue: [0.94, 0.90, 0.80] },
 ];
 /** What sounds on the plaza in the morning as long as nobody wishes for something else. */
 export const USUAL = 'dawn';

@@ -23,11 +23,11 @@ const FIRE = 'const vec3 FIRE = vec3(1.0, 0.40, 0.11);';
 
 /* ------------------------------------------------------ marks on the water */
 
-const KIND = { paw: 0, word: 1, drop: 2, spin: 3, lane: 4 };
+export const KIND = { paw: 0, word: 1, drop: 2, spin: 3, lane: 4 };
 const MOST = 40;
 
 /** Where something is about to come down: an outline from the beginning, filled as the moment comes closer. */
-class Marks {
+export class Marks {
   mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage);
   private look = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage);
@@ -121,7 +121,7 @@ const ROWS = 6;
 const WAVES = 8;
 
 /** Rings of water that run outwards; as high as they look, and low enough to jump. */
-class Walls {
+export class Walls {
   mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private at = new InstancedBufferAttribute(new Float32Array(WAVES * 4), 4).setUsage(DynamicDrawUsage);
   private n = 0;
