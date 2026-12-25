@@ -33,10 +33,17 @@ export function block(p: P, c: P, h: P, r: number) {
   return hypot(max(q[0], 0), max(q[1], 0), max(q[2], 0)) + min(max(q[0], q[1], q[2]), 0) - r;
 }
 
+/** The twelve edges of a cell, from and to. */
+const EDGES = Array.from({ length: 12 }, (_, e) => {
+  const [b, c] = [e & 1, (e >> 1) & 1];
+  const o = [[0, b, c], [b, 0, c], [b, c, 0]][e >> 2];
+  return [...o, ...o.map((v, i) => (i === e >> 2 ? 1 : v))];
+});
 /** Naive surface nets: one vertex per crossed cell, one quad per crossed edge. */
 export function carve(f: Field, from: P, to: P, h: number) {
   const n = from.map((a, i) => Math.ceil((to[i] - a) / h) + 1);
   const [nx, ny, nz] = n;
+  const sheet = nx * ny;
   const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   const v = new Float32Array(nx * ny * nz);
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[at(i, j, k)] = f(from[0] + i * h, from[1] + j * h, from[2] + k * h);
@@ -44,24 +51,24 @@ export function carve(f: Field, from: P, to: P, h: number) {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    // Nearly everywhere there is no surface: nothing may be made there, or a phone chokes on what is thrown away.
+    const q = at(i, j, k);
+    const inner = v[q] < 0;
+    if (inner === v[q + 1] < 0 && inner === v[q + nx] < 0 && inner === v[q + nx + 1] < 0
+      && inner === v[q + sheet] < 0 && inner === v[q + sheet + 1] < 0 && inner === v[q + sheet + nx] < 0 && inner === v[q + sheet + nx + 1] < 0) continue;
     let [x, y, z, m] = [0, 0, 0, 0];
-    for (let e = 0; e < 12; e++) {
-      const axis = e >> 2;
-      const [b, c] = [e & 1, (e >> 1) & 1];
-      const o = axis === 0 ? [0, b, c] : axis === 1 ? [b, 0, c] : [b, c, 0];
-      const p = [...o];
-      p[axis] = 1;
-      const va = v[at(i + o[0], j + o[1], k + o[2])];
-      const vb = v[at(i + p[0], j + p[1], k + p[2])];
+    for (const [ox, oy, oz, px, py, pz] of EDGES) {
+      const va = v[at(i + ox, j + oy, k + oz)];
+      const vb = v[at(i + px, j + py, k + pz)];
       if (va < 0 === vb < 0) continue;
       const t = va / (va - vb);
-      x += o[0] + (p[0] - o[0]) * t;
-      y += o[1] + (p[1] - o[1]) * t;
-      z += o[2] + (p[2] - o[2]) * t;
+      x += ox + (px - ox) * t;
+      y += oy + (py - oy) * t;
+      z += oz + (pz - oz) * t;
       m++;
     }
     if (!m) continue;
-    cell[at(i, j, k)] = pos.length / 3;
+    cell[q] = pos.length / 3;
     pos.push(from[0] + (i + x / m) * h, from[1] + (j + y / m) * h, from[2] + (k + z / m) * h);
   }
   const quad = (a: number, b: number, c: number, d: number, flip: boolean) => {

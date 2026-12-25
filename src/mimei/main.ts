@@ -1,5 +1,5 @@
 import { ImageBitmapLoader, LinearFilter, NoColorSpace, Texture, Vector3 } from 'three';
-import { Watch } from './core/device';
+import { Watch, device, tablet } from './core/device';
 import { detectQuality } from './core/engine';
 import { shared } from './core/shared';
 import { again, evening, forget, load, loadSettings, storeSettings } from './core/state';
@@ -63,7 +63,7 @@ const ui = new Ui(t, {
   quality(q) {
     settings.quality = q;
     storeSettings(settings);
-    watch.chosen();
+    watch.chosen(q === 'high');
     chosen = true;
     applyQuality();
   },
@@ -146,6 +146,8 @@ async function boot() {
   ui.progress(0.5);
   await new Promise((r) => setTimeout(r));
   stage = new Stage(canvas, quality, light, ui, t, settings, saved);
+  stage.fine = () => !watch.tooHeavy && (settings.quality === 'high' || !tablet(device()));
+  stage.bearing = (on) => watch.bearing(on);
   // Letters are painted onto stone, so the typeface has to be there first.
   await Promise.race([document.fonts?.load("40px 'Mimei Mincho'", t.title), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   stage.engine.scene.add(createInscriptions(t, lang));

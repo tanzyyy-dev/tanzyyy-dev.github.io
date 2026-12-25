@@ -10,7 +10,7 @@ import { Score } from './core/score';
 import { shared } from './core/shared';
 import { Sound } from './core/sound';
 import { Trace, blank, store, type Save, type Settings } from './core/state';
-import type { Portrait } from './face/portrait';
+import type { Finale } from './face/scene';
 import type { Ui } from './ui/ui';
 import type { Text } from './ui/text';
 import type { Driven } from './beast/pup';
@@ -151,7 +151,10 @@ export class Stage {
   /** The other world the visitor is in; the museum waits meanwhile. */
   realm: Realm | null = null;
   /** The face of the finale, for as long as it is on the stage. */
-  portrait: Portrait | null = null;
+  portrait: Finale | null = null;
+  /** Whether the finale can have its fine portrait here, and who is told that it is there. */
+  fine = () => true;
+  bearing: (on: boolean) => void = () => {};
   onStep: ((x: number, z: number, wet: boolean) => void)[] = [];
   onLand: ((impact: number, wet: boolean) => void)[] = [];
   onFrame: ((dt: number) => void)[] = [];

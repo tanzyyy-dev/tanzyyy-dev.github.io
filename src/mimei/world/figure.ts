@@ -55,7 +55,11 @@ export interface Face {
   mould(form: Form | undefined): void;
   /** The hair that shows under the hood has its own colour as well. */
   dye?(hair: readonly number[]): void;
+  /** In the finale she does what she is told. */
+  act?(part: Act | null): void;
 }
+/** Head down in radians, eyes open and smile from 0 to 1, whether she looks at whoever is looking, and the height from which on the sun is on her. */
+export interface Act { nod: number; open: number; smile: number; meet: number; veil: number }
 
 export const shape = /* glsl */ `
 uniform vec4 uGait;   /* phase, speed, breath time, wetness */
@@ -184,8 +188,9 @@ export class Figure {
     uMix: { value: [new Vector3(), new Vector3(), new Vector3()] },
     uTone: { value: new Vector3(1, 1, 1) },
     uVeil: { value: new Vector2(0, 0) },
-    uBrow: { value: [new Vector4(), new Vector4()] },
-    uBrowInk: { value: new Vector4() },
+    /* A Vector4 ends with 1 by itself, and that would take her brows away. */
+    uBrow: { value: [new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0)] },
+    uBrowInk: { value: new Vector4(0, 0, 0, 0) },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
   });
@@ -349,6 +354,9 @@ export class Figure {
   get moves(): Record<string, IUniform> {
     return this.own;
   }
+  get faced() {
+    return !!this.face;
+  }
   /** Make-up, and the look on her face. */
   paint(me: Looks) {
     this.own.uPaint.value.fromArray(painted(me));
@@ -374,6 +382,11 @@ export class Figure {
     this.form = form;
     // The head that is not seen is shaped when it is put on.
     (this.worn === 'hood' ? this.face : this.outfit)?.mould(form);
+  }
+  private acting = false;
+  act(part: Act | null) {
+    this.acting = !!part;
+    this.face?.act?.(part);
   }
   private held = false;
   /** Before a mirror a look is kept; elsewhere it is only how she greets whoever comes near. */
@@ -418,7 +431,7 @@ export class Figure {
 
   /** Dissolve the figure when the camera has to pass through it. */
   show(v: number) {
-    if (this.own.uFace.value === 2) v = 1;
+    if (this.own.uFace.value === 2 || this.acting) v = 1;
     this.own.uShow.value = v;
     this.mesh.visible = v > 0.01 && this.worn !== 'none';
   }
