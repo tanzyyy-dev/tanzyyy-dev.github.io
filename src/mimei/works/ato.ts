@@ -427,10 +427,14 @@ export class Ato extends Work {
         once(29.5, t, () => s.sound.play('lock', { gain: 0.55, bus: 'music' }));
         once(47, t, () => ui.day(true));
         // From up here nobody sees it being put on.
-        once(50, t, () => void s.unveil());
+        once(50, t, () => {
+          void s.unveil();
+          void s.flock();
+        });
+        once(75.4, t, () => void s.flock().then((b) => b?.greet()));
         // The music has just fallen silent.
         once(77.1, t, () => {
-          void s.sound.cue('morning', { gain: 1, bus: 'voice', echo: 0.8 });
+          void s.sound.cue('sparrows', { gain: 0.8, echo: 0.25 });
           ui.say(text.morning, 5);
         });
       });

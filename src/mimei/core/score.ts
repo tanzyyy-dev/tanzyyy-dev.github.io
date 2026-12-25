@@ -70,7 +70,7 @@ export class Score {
     const tuned = (name: string) => (open && this.tune.files.includes(name) ? this.tune.gain * 0.95 : 0);
     const many = given.reduce((a, b) => a + b, 0);
     PARTS.forEach((name, i) => this.keep(name, night ? given[i + 1] * (0.86 - 0.05 * many) : tuned(name), night ? 6 : away ? 1.2 : 3));
-    if (night && many > 5.5) this.sound.preload('finale', 'morning');
+    if (night && many > 5.5) this.sound.preload('finale', 'sparrows');
     this.keep('air', deep ? 0 : this.mode === 'finale' || hunt ? 0.04 : 0.1 + 0.08 * given[4], 4, 'sfx');
     this.keep('sea', deep ? 0 : given[4] * (this.mode === 'finale' ? 0.06 : 0.17), 5, 'sfx');
     for (const { files } of SONGS) if (files.length === 1 && files[0] !== 'deep') this.keep(files[0], tuned(files[0]), hunt ? 0.6 : away ? 1.2 : 9);

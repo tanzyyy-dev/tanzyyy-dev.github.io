@@ -22,8 +22,8 @@ const ramp = (t: number, a: number, b: number) => ease(clamp((t - a) / (b - a)))
 
 /** What each knot has swallowed, in the order in which they come undone: echo, time, flow, words, life, and colour last of all. */
 const HOLDS = [1, 3, 4, 5, 6, 2];
-/** The voice it remembers. */
-const VOICE: Record<Trick, string> = { paw: 'ote', paws: 'okawari', fetch: 'totte', speak: 'hoero', shake: 'buru', spin: 'maware', howl: 'utatte', leap: 'tonde', stay: 'mate' };
+/** What is heard when it begins a trick. */
+const ART: Record<Trick, string> = { paw: 'artpaw', paws: 'artpaws', fetch: 'artfetch', speak: 'artspeak', shake: 'artshake', spin: 'artspin', howl: 'arthowl', leap: 'artleap', stay: 'artstay' };
 /** Where the beast sits and where the visitor stands when it begins. */
 const [BX, BZ] = [ARENA.x, ARENA.z + 9];
 const [MX, MZ] = [ARENA.x, ARENA.z - 9];
@@ -128,7 +128,7 @@ export class Hunt {
       s.sound.preload('growl1', 'growl2', 'bark1', 'bark2', 'bark3', 'howl1', 'howl2', 'slam1', 'slam2', 'stomp1', 'stomp2', 'stomp3', 'rush1', 'rush2', 'block1', 'block2');
       s.sound.preload('whirl', 'shakeoff', 'hiss1', 'hiss2', 'hiss3', 'clink1', 'clink2', 'clink3', 'crack1', 'crack2', 'hurt', 'bite1', 'bite2', 'bite3', 'pant', 'whine1', 'whine2', 'whine3');
       s.sound.preload('yap1', 'yap2', 'yap3', 'munch', 'shakesmall', 'heap', 'ignite', 'puff', 'cast1', 'cast2', 'touch1', 'touch2', 'touch3');
-      s.sound.preload('ote', 'okawari', 'totte', 'hoero', 'buru', 'maware', 'utatte', 'osuwari', 'yoshi', 'iiko');
+      s.sound.preload('artpaw', 'artpaws', 'artfetch', 'artspeak', 'artshake', 'artspin', 'arthowl');
       await s.engine.gl.compileAsync(body.group, s.engine.camera, s.engine.scene).catch(() => {});
       await s.engine.gl.compileAsync(fx.group, s.engine.camera, s.engine.scene).catch(() => {});
     })());
@@ -159,7 +159,7 @@ export class Hunt {
     s.arena = { home: [x, z, heading, y], leave: () => this.leave() };
     s.input.release();
     s.persist();
-    if (dream) s.sound.preload('dream', 'tonde', 'mate', 'rise', 'returned', 'release', 'sigh', 'touch1', 'touch2', 'touch3');
+    if (dream) s.sound.preload('dream', 'artleap', 'artstay', 'rise', 'returned', 'release', 'sigh', 'touch1', 'touch2', 'touch3');
     else s.sound.preload('battle1', 'battle2', 'small', 'rise', 'returned', 'leap', 'release');
     // Everything about it is loud; so that it does not deafen, all of it is turned down together.
     s.sound.duck('sfx', 0.55, 0.3);
@@ -595,7 +595,7 @@ export class Hunt {
         const [word, tip] = s.text.hunt.tricks[n.trick];
         s.ui.cry(word, this.known.has(n.trick) ? '' : tip);
         this.known.add(n.trick);
-        sound.play(VOICE[n.trick], { gain: 0.85, bus: 'voice', echo: 1.3 });
+        sound.play(ART[n.trick], { gain: 0.9, echo: 0.6 });
         if (n.trick === 'shake') sound.play('shakeoff', { gain: 0.9, at: body.belly, reach: 24, when: sound.now + 0.12 });
         if (n.trick === 'spin') sound.play('whirl', { gain: 0.85, at: body.belly, reach: 24, when: sound.now + 0.55 });
         if (n.trick === 'fetch') sound.play('growl2', { gain: 0.6, rate: 1.15, at: body.mouth, reach: 20 });
@@ -957,7 +957,6 @@ export class Hunt {
     await s.director.wait(1.8);
     await this.command(hunt.sit);
     if (this.phase === 'won') {
-      s.sound.play('osuwari', { gain: 0.95, bus: 'voice', echo: 1.2 });
       s.ui.cry(hunt.sit);
       await s.director.wait(0.7);
       sits = 1;
@@ -1011,7 +1010,6 @@ export class Hunt {
     this.phase = 'outro';
     this.moves = null;
     await s.director.scene(async () => {
-      s.sound.play('yoshi', { gain: 0.95, bus: 'voice', echo: 1.2 });
       s.ui.cry(hunt.good);
       s.ui.quiet(true);
       s.ui.skippable(true);
@@ -1142,10 +1140,7 @@ export class Hunt {
           this.cue('munch', { gain: 0.5, at: { x: pup.x, y: 0.4, z: pup.z }, reach: 9, echo: 0.4 });
           s.spray.burst({ x: pup.x, y: 0.34, z: pup.z - 0.3 }, { count: 26, out: 0.7, up: 0.9, size: 0.018, glow: 1, life: 0.7, weight: 0.5 });
         });
-        once(21.9, () => {
-          s.ui.say(hunt.shown, 4.2);
-          this.cue('iiko', { gain: 0.8, bus: 'voice', echo: 0.9 });
-        });
+        once(21.9, () => s.ui.say(hunt.shown, 4.2));
         s.engine.fade = 1 - ramp(t, OUTRO - 0.8, OUTRO - 0.05);
       });
       s.save.pup = (s.save.pup ?? 0) + 1;
