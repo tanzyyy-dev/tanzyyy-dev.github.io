@@ -11,7 +11,7 @@ import { Score } from './core/score';
 import { shared } from './core/shared';
 import { Sound } from './core/sound';
 import { Trace, blank, store, type Save, type Settings } from './core/state';
-import type { Watch } from './core/watch';
+import type { Trial, Watch } from './core/watch';
 import type { Finale } from './face/scene';
 import type { Ui } from './ui/ui';
 import type { Text } from './ui/text';
@@ -156,8 +156,6 @@ export class Stage {
   portrait: Finale | null = null;
   /** How the finale is shown on this device. */
   ending: () => Ending = () => 'portrait';
-  /** Writes down what comes next, so that it is known where a visit was cut off. */
-  watch: Watch | null = null;
   onStep: ((x: number, z: number, wet: boolean) => void)[] = [];
   onLand: ((impact: number, wet: boolean) => void)[] = [];
   onFrame: ((dt: number) => void)[] = [];
@@ -170,6 +168,8 @@ export class Stage {
     public text: Text,
     public settings: Settings,
     save: Save | null,
+    /** It has to be there from the first moment: what has failed here before is not even begun. */
+    public watch: Watch | null = null,
   ) {
     this.engine = new Engine(canvas, quality);
     shared.uNoise.value = noiseTexture();
@@ -303,6 +303,10 @@ export class Stage {
     this.apply();
   }
 
+  /** May this be drawn on this device? */
+  trusts(item: Trial) {
+    return !this.watch || this.watch.trusts(item);
+  }
   /** Something is about to be done. */
   step(name: string) {
     this.watch?.step(name);
@@ -311,7 +315,7 @@ export class Stage {
 
   /** The visitor has a face again. If it does not arrive, or was too much here once, the hood stays dark. */
   async unveil(part = 'face') {
-    if (off.has('face') || this.figure.faced || (this.watch?.faceFell && this.watch.wish !== 'gentle')) return;
+    if (off.has('face') || this.figure.faced || !this.trusts('face') || (this.watch?.faceFell && this.watch.wish !== 'gentle')) return;
     try {
       this.step(`${part}:load`);
       const { Small } = await import('./face/small');
@@ -329,8 +333,8 @@ export class Stage {
   }
 
   /** The birds of the morning; without them it is only quieter. */
-  flock() {
-    if (off.has('birds')) return Promise.resolve(null);
+  flock(trial = false) {
+    if (off.has('birds') || !(trial || this.trusts('birds'))) return Promise.resolve(null);
     return (this.birds ??= import('./world/birds').then(({ Birds }) => new Birds(this)).catch(() => {
       this.birds = null;
       return null;
@@ -343,7 +347,7 @@ export class Stage {
     const { me } = this.save;
     if (!me) return;
     this.figure.paint(me);
-    if (alike(me, FIRST, WORN)) return;
+    if (alike(me, FIRST, WORN) || !this.trusts('looks')) return;
     try {
       await (await this.wardrobe()).dress(me);
     } catch (e) {

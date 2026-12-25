@@ -303,6 +303,8 @@ export interface Text {
     light: string; still: string; walk: string; again: string; over: string;
     report: string; reportNote: string; copy: string; copied: string;
     ending: string; endings: { auto: string; gentle: string; still: string };
+    /** The trial of a device that may not bear everything. */
+    rest: string; trial: string; trialNote: string; trying: (item: string, n: number, of: number) => string; items: Record<string, string>; passed: string; partly: string; enter: string;
   };
   noScript: string;
   tanka: string[][];
@@ -675,6 +677,11 @@ const ja: Text = {
     light: '軽い表示で開く', still: '終幕を絵で見る', walk: '朝を歩く', again: 'もう一度開く', over: '夜が明けました。',
     report: '動作の記録', reportNote: '不具合を調べるための記録です。この端末の中だけに残ります。', copy: 'コピーする', copied: 'コピーしました',
     ending: '終幕の見せ方', endings: { auto: '自動', gentle: '立体', still: '絵' },
+    rest: '続きを歩く前に、ブラウザを一度終了してください。',
+    trial: 'この端末で試す', trialNote: 'この端末では、顔、鳥、服、手を、試験に通るまで立体で描きません。試すと、ブラウザ全体の表示が乱れることがあります。始める前に、ほかのページで入力中のものを保存してください。',
+    trying: (item, n, of) => `${item}を描いています(${n}/${of})`,
+    items: { birds: '鳥', face: '顔', looks: '服と髪', body: '手とひざ', skin: '肌', hair: '髪', eyes: '目', lashes: 'まつげ', mouth: '口', hood: '頭巾' },
+    passed: 'すべて描けました。次からは立体で見られます。', partly: '描けないものがありました。それは、これからも立体では描きません。', enter: '美術館を開く',
   },
   noScript: 'この場所を歩くには JavaScript を有効にしてください。',
   tanka: [
@@ -1028,6 +1035,11 @@ const en: Text = {
     light: 'Open in light quality', still: 'See the finale in pictures', walk: 'Walk in the morning', again: 'Open it again', over: 'The night has ended.',
     report: 'Technical record', reportNote: 'A record for finding faults. It stays on this device.', copy: 'Copy', copied: 'Copied',
     ending: 'How the finale is shown', endings: { auto: 'Automatic', gentle: 'Moving', still: 'Pictures' },
+    rest: 'Please quit the browser once before you walk on.',
+    trial: 'Test this device', trialNote: 'On this device the face, birds, clothes and hands are not drawn in three dimensions before a test has been passed. The test may disturb the pictures of the whole browser. Save whatever you are writing in other pages before you begin.',
+    trying: (item, n, of) => `Drawing ${item} (${n}/${of})`,
+    items: { birds: 'the birds', face: 'the face', looks: 'clothes and hair', body: 'hands and knees', skin: 'the skin', hair: 'the hair', eyes: 'the eyes', lashes: 'the lashes', mouth: 'the mouth', hood: 'the hood' },
+    passed: 'Everything was drawn. From now on you will see it in three dimensions.', partly: 'Something could not be drawn. It will not be shown in three dimensions here.', enter: 'Open the museum',
   },
   noScript: 'Please enable JavaScript to walk through this place.',
   tanka: [

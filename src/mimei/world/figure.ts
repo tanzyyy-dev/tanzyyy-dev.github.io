@@ -460,9 +460,11 @@ export class Figure {
     if (this.face) this.face.group.visible = !on && this.worn === 'hood';
   }
 
+  /** All of it is drawn, however near the eyes are. */
+  solid = false;
   /** Dissolve the figure when the camera has to pass through it. */
   show(v: number) {
-    if (this.own.uFace.value === 2 || this.acting) v = 1;
+    if (this.own.uFace.value === 2 || this.acting || this.solid) v = 1;
     this.own.uShow.value = v;
     this.mesh.visible = v > 0.01 && this.worn !== 'none';
   }

@@ -35,10 +35,10 @@ export class Hands {
     const g = new BufferGeometry();
     g.setIndex(new BufferAttribute(f.tri as Uint32Array, 1));
     g.setAttribute('position', new BufferAttribute(f.at as Float32Array, 3));
-    g.setAttribute('normal', new BufferAttribute(f.normal as Int8Array, 3, true));
+    g.setAttribute('normal', new BufferAttribute(Float32Array.from(f.normal, (v) => v / 127), 3));
     g.setAttribute('aBone', new BufferAttribute(f.bone as Uint8Array, 4));
     g.setAttribute('aShare', new BufferAttribute(f.share as Uint8Array, 4, true));
-    g.setAttribute('aTone', new BufferAttribute(f.tone as Uint8Array, 2, true));
+    g.setAttribute('aTone', new BufferAttribute(Float32Array.from(f.tone, (v) => v / 255), 2));
     for (const side of [FrontSide, BackSide]) {
       const bones = Array.from({ length: 4 + meta.bones.length }, () => new Matrix4());
       this.bones.push(bones);

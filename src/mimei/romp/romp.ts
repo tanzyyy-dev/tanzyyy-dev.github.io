@@ -480,7 +480,7 @@ export class Romp implements Realm {
     this.since += dt;
     // Whoever is quick was here before the dog was made.
     if (pup && !pup.driven && !s.director.playing) this.unleash(pup);
-    if (pup && !this.growing && s.engine.fade > 0.9) void this.grow(pup);
+    if (pup && !this.growing && s.trusts('body') && s.engine.fade > 0.9) void this.grow(pup);
     if (this.chase && hypot(s.input.move.x, s.input.move.y) > 0.3 && s.walking && !s.director.playing) {
       if (this.close) this.part();
       else this.walk();

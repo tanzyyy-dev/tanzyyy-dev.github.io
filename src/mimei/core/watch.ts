@@ -3,6 +3,11 @@ const [MINUTE, DAY] = [60e3, 24 * 3600e3];
 
 /** A visit that did not end by itself. */
 export interface Fall { at: number; step: string; lost: boolean; build: string }
+/** What a device of doubt has to have drawn once, without harm, before the museum uses it there. */
+export const TRIALS = ['birds', 'face', 'looks', 'body'] as const;
+/** The face in pieces, in the order of `Small`, for finding out which of them it is. */
+export const PIECES = ['skin', 'hair', 'eyes', 'lashes', 'mouth', 'hood'] as const;
+export type Trial = (typeof TRIALS)[number];
 interface Kept {
   /** The step a visit on the screen has come to; null once it was left in an orderly manner. */
   open: string | null;
@@ -12,6 +17,9 @@ interface Kept {
   /** Carefully until somebody chooses otherwise. */
   forgiven: number;
   finale: 'gentle' | 'still' | null;
+  tried: Record<string, 'ok' | 'bad'>;
+  /** When the face was drawn here without harm: what fell before that no longer counts. */
+  passed: number;
 }
 /** What was seen of one visit. */
 export interface Log { build: string; from: number; steps: [step: string, ms: number][]; facts: Record<string, string>; lost: boolean }
@@ -23,7 +31,7 @@ export interface Log { build: string; from: number; steps: [step: string, ms: nu
  * orderly manner. Whoever finds a mark did not get beyond that step.
  */
 export class Watch {
-  private kept: Kept = { open: null, risk: false, falls: [], forgiven: 0, finale: null };
+  private kept: Kept = { open: null, risk: false, falls: [], forgiven: 0, finale: null, tried: {}, passed: 0 };
   readonly log: Log;
   /** What the visit before this one saw, if it was cut off. */
   readonly before: Log | null;
@@ -31,6 +39,8 @@ export class Watch {
   readonly fallen: boolean;
   /** Opened carefully: something was cut off within a day. */
   readonly careful: boolean;
+  /** Here the face has brought the whole browser down: nothing of the kind is drawn before a trial. */
+  doubt = false;
   private step_ = 'start';
   private seen_ = false;
   private over = false;
@@ -41,6 +51,7 @@ export class Watch {
     if (kept) {
       Object.assign(this.kept, kept);
       if (!Array.isArray(this.kept.falls)) this.kept.falls = [];
+      if (!this.kept.tried || typeof this.kept.tried !== 'object') this.kept.tried = {};
     }
     const last = this.read<Log>('mimei-log');
     // Marks of earlier builds: where they fell they did not say, but it was in the finale if the portrait was there.
@@ -52,7 +63,7 @@ export class Watch {
     else if (old.length) this.note(old.some((k) => k === 'mimei-heavy' || k === 'mimei-load') || strict ? 'finale' : 'before', false);
     this.kept.open = null;
     this.kept.risk = false;
-    this.careful = this.kept.falls.some((f) => f.at > this.kept.forgiven && this.now() - f.at < DAY && this.now() >= f.at);
+    this.careful = this.kept.falls.some((f) => !f.step.startsWith('trial:') && f.at > this.kept.forgiven && this.now() - f.at < DAY && this.now() >= f.at);
     if (last && Array.isArray(last.steps) && (this.fallen || last.lost)) this.write('mimei-log-before', last);
     this.before = this.read<Log>('mimei-log-before');
     this.log = { build, from: this.now(), steps: [], facts: {}, lost: false };
@@ -100,6 +111,8 @@ export class Watch {
     this.write('mimei-log', this.log);
   }
   private note(step: string, lost: boolean) {
+    const item = /^trial:(.+)/.exec(step)?.[1];
+    if (item && this.kept.tried[item] !== 'ok') this.kept.tried[item] = 'bad';
     this.kept.falls = [...this.kept.falls, { at: this.now(), step, lost, build: this.build }].slice(-12);
   }
 
@@ -110,14 +123,41 @@ export class Watch {
   get falls(): readonly Fall[] {
     return this.kept.falls;
   }
-  /** The finale was cut off here once. That is not forgotten after a day: it would be again. */
+  /** How often the finale was cut off here. That is not forgotten after a day: it would be again. */
+  get finales() {
+    return this.kept.falls.filter((f) => f.at > this.kept.passed && f.step.startsWith('finale')).length;
+  }
   get finaleFell() {
-    return this.kept.falls.some((f) => f.step.startsWith('finale'));
+    return this.finales > 0;
   }
   /** Something about the face was too much, also outside the finale. */
   get faceFell() {
-    return this.kept.falls.some((f) => f.step.includes('face'));
+    return this.kept.falls.some((f) => f.at > this.kept.passed && f.step.includes('face') && !f.step.startsWith('trial:'));
   }
+  trusts(item: Trial) {
+    return !this.doubt || this.kept.tried[item] === 'ok';
+  }
+  get tried(): Readonly<Record<string, 'ok' | 'bad'>> {
+    return this.kept.tried;
+  }
+  /** It was drawn, and the browser is still well. */
+  pass(item: string) {
+    this.kept.tried[item] = 'ok';
+    if (item === 'face') this.kept.passed = this.now();
+    this.save();
+  }
+  /** What is still to be tried: of a face that failed its pieces, the hood first, and nothing that is worn with it. */
+  get due(): string[] {
+    const { tried } = this.kept;
+    const all = ['birds', ...(tried.face === 'bad' ? [...PIECES].reverse() : ['face', 'looks', 'body'])];
+    return all.filter((k) => !tried[k]);
+  }
+  /** Everything that failed may be tried once more. */
+  anew() {
+    for (const k of Object.keys(this.kept.tried)) if (this.kept.tried[k] === 'bad' || PIECES.some((p) => p === k)) delete this.kept.tried[k];
+    this.save();
+  }
+
   /** The visitor has chosen a quality and knows better. */
   chosen() {
     this.kept.forgiven = this.now();
@@ -126,10 +166,9 @@ export class Watch {
   get wish() {
     return this.kept.finale;
   }
-  /** How the finale is to be shown from now on. To try the moving one again is to forget how it ended. */
+  /** How the finale is to be shown from now on. What has happened stays written down, whatever is chosen. */
   set wish(w: Kept['finale']) {
     this.kept.finale = w;
-    if (w === 'gentle') this.kept.falls = this.kept.falls.filter((f) => !f.step.includes('face') && !f.step.startsWith('finale'));
     this.save();
   }
 

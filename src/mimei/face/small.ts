@@ -2,6 +2,7 @@ import {
   BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
+import { gpu } from '../core/gpu';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
 import type { Act } from '../world/figure';
@@ -12,7 +13,7 @@ import { cowl, loadCowl } from './cowl';
 import { Glance, turning, type Lids } from './glance';
 import { mould, normals, pushed, ways, type Mould } from './mould';
 import { bytes, decode } from './packed';
-import { carry, EYES, light } from './worn';
+import { carry, EYES, light, still } from './worn';
 
 interface Data extends Lids { knots: number }
 
@@ -103,8 +104,9 @@ export class Small {
     g.setAttribute('normal', new BufferAttribute(normals(f.at, f.normal, 1 / 127, null), 3));
     g.setAttribute('aShut', new BufferAttribute(Float32Array.from(f.shut), 3));
     g.setAttribute('aSmile', new BufferAttribute(Float32Array.from(f.smile), 3));
-    g.setAttribute('aUv', new BufferAttribute(f.uv as Uint16Array, 2, true));
-    g.setAttribute('aTone', new BufferAttribute(f.tone as Uint8Array, 2, true));
+    g.setAttribute('aUv', new BufferAttribute(Float32Array.from(f.uv, (v) => v / 65535), 2));
+    g.setAttribute('aTone', new BufferAttribute(Float32Array.from(f.tone, (v) => v / 255), 2));
+    still(g);
     return new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: { ...u, uSkin: { value: this.skin } },
       vertexShader: /* glsl */ `
@@ -270,6 +272,7 @@ export class Small {
     for (const name of ['aShut', 'aSmile']) g.setAttribute(name, new BufferAttribute(new Float32Array(n * 3), 3));
     g.setAttribute('aUv', new BufferAttribute(new Float32Array(n * 2), 2));
     g.setAttribute('aTone', new BufferAttribute(new Float32Array(tone), 2));
+    still(g);
     const cap = new Mesh(g, face.material);
     this.back = { mesh: cap, at };
     cap.frustumCulled = false;
@@ -329,7 +332,7 @@ export class Small {
   private shine(u: Record<string, IUniform>): ShaderMaterialParameters {
     return {
       // The edges of single hairs are finer than a pixel: they cover a part of it.
-      glslVersion: GLSL3, side: DoubleSide, uniforms: u, alphaToCoverage: true,
+      glslVersion: GLSL3, side: DoubleSide, uniforms: u, alphaToCoverage: gpu.samples,
       vertexShader: /* glsl */ `
         ${carry}
         uniform float uWide, uOpen;
@@ -368,7 +371,7 @@ export class Small {
           cover = mix(cover, thick, smoothstep(0.6, 1.4, px));
           /* What lies deep is a dense mass: nothing shines through it but at its ends. */
           cover = max(cover, smoothstep(0.80, 0.55, vInfo.z) * smoothstep(0.88, 0.70, vInfo.y));
-          if (cover < 0.04) discard;
+          if (cover < ${gpu.samples ? '0.04' : '0.42'}) discard;
           vec3 T = normalize(vT), V = normalize(cameraPosition - vWorld), N = normalize(vN);
           float streak = 0.5 * texture(uNoise, vec2(vInfo.w * 7.3 + vInfo.x * 0.035, vInfo.y * 0.12 + vInfo.w)).r + 0.5 * mix(own, 0.5, smoothstep(0.5, 1.3, px));
           vec3 base = uHair * (0.35 + 1.3 * streak);
