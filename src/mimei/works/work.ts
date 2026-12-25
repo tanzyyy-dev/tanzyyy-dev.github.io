@@ -41,6 +41,8 @@ export abstract class Work {
   confine?(eye: Vector3): void;
   /** Swap to simpler drawing for the reflection. */
   mirror?(on: boolean): void;
+  /** Give back what is not needed until somebody comes near again. */
+  giveBack?(): void;
   /** Write what should survive a reload. */
   remember?(save: Save): void;
 }

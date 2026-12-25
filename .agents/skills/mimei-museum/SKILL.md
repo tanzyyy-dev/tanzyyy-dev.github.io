@@ -17,7 +17,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 - `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `parade/` the procession of paper lanterns; `words/` the scattered writing, a fight against swarms of spilled letters; `climb/` the tree that grows while it is climbed; `dress/` the room in which looks are changed; `romp/` the meadow on which the dog runs loose; `wear/` what the visitor can wear instead of the hooded cloak; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
-- `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `og*.jpg` for shared links, `CREDITS.txt`.
+- `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `still/` pictures of the finale, `og*.jpg` for shared links, `CREDITS.txt`.
 
 ## Rules that are easy to break
 
@@ -36,7 +36,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - Respect reduced motion through `settings.calm`; long camera flights need a still version, as the finale has.
 - Write Japanese lines through `clauses()` so that they only turn after commas and stops.
 - Starting over reloads the page. Do not try to reset the running world.
-- `entrance/` and `og*.jpg` are photographs of the running museum. Take new ones when its look changes.
+- `entrance/`, `still/` and `og*.jpg` are photographs of the running museum. Take new ones when its look changes. The visitor's way is drawn over picture 2 of `still/`: it is taken without the way, and its camera goes into `SEEN` in `ui/still.ts`.
 - Colour is absent until work 2 has woken. New shaders must end in `develop()` so that they follow this; only the fire of the beast is added after it.
 - Light along the edge of something folded follows the shape underneath, as `vBody` does for the cloak in `world/figure.ts`, never the folds: the side of a fold is thinner than a pixel, breaks into dots when it is lit and looks like holes. Judge the visitor from behind while walking, in an enlarged picture at a pixel ratio of 1.
 
@@ -103,6 +103,18 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - `ui.wardrobe()` is the panel for choosing. It covers the lower part of the picture: whoever shows something above it asks `ui.covered`.
 - `shared.uDeep` turns `atmosphere()`, fog and sky into water for every shader. Whatever is shown in both worlds must take its surroundings from these functions.
 
+## Sparing the graphics card
+
+A phone or tablet of Apple may lose the pictures of its whole browser when a page asks too much. There, stability comes before looks.
+
+- `core/gpu.ts` decides what the card is asked to do: `levelOf` (full, light, compat, safe) and the single traits in `gpu`. Read `gpu.half`, `gpu.mips` and the others instead of asking for the device, and give everything new that needs one of them a way without it. A device of Apple never gets `full`, `light`, the portrait or more pixels, whatever is chosen or written in the address.
+- `gpu` is settled before the world is built, but after the modules are read: a shader text that depends on it is made in a function, never in a constant.
+- Without half floats light is stored bent in eight bits. `coat()` does so for every `ShaderMaterial` through its `out vec4`; the passes read and write with `LOAD` and `STORE`; a material that draws data and no light is wrapped in `plain()`.
+- Never write `flat` in a shader: it has brought down whole browsers on iPads. Only the portrait's own files may (tested).
+- `core/watch.ts` writes every step down before it is taken (`stage.step`), and the mark goes only when the museum is left in an orderly manner. Put a step before anything heavy that is new. After a fall nothing is drawn before the visitor asks for it, and no other WebGL context is made to find out what is wrong.
+- What has been learnt of a fault stands in the plan and on the title page under the technical record. `?gpu=compat|safe`, `?finale=gentle|still`, `?off=` and `?on=` with the names of traits and of `SCENES` leave out one part at a time; `?diag` opens the record.
+- Playing well in Playwright's WebKit does not prove that an iPad bears it. Say which of the two was checked.
+
 ## Verification
 
 - `/mimei/#morning` opens the museum in the morning with the small dog; like `#dawn` it changes nothing in a remembered visit, so nothing met there is kept.
@@ -111,8 +123,8 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - Run `npm test`, `npx tsc --noEmit` and `npm run build`; compare the built portfolio pages with the previous build to show they are unchanged.
 - Changes to pictures, movement or sound need a real browser with a GPU: play the changed work to its awakening at desktop size and as a phone in portrait. Report sound as measured, not as heard, when nobody listened.
 - The title of a work, a spoken line, a hint or a button, a called word and the jump button can all be on the screen at once. After changing one of them, or the start screen, see that they stay apart in both languages at desktop widths, on tablets (641 to 1240 px) and on phones. A phone shows less than its screen: test what the bars of the browser leave, from 360 x 560 to 430 x 740 upright and from 640 x 310 to 950 x 390 sideways, there also with the `safe-area-inset` of a camera notch.
-- `core/device.ts` decides who gets the light picture: every phone and every tablet, whatever the size of its screen. An iPad reports itself as a Mac; never tell devices apart by screen size alone. Anything new and heavy needs its lighter form for `quality.mobile`.
-- The finale has two faces that play the same `moment` (`face/scene.ts`): the fine `Portrait`, and `Gentle`, the walking face, for tablets and for any device that was cut off with the portrait there (`Watch.bearing`). Change the scene for both and look at both. Nothing heavy may be fetched or built before the visitor has pressed start: whatever closes the page there closes it at every opening.
+- `core/device.ts` decides who gets the light picture: every phone and every tablet, whatever the size of its screen. Look at changes to shaders, light and glow with `?gpu=compat` as well. An iPad reports itself as a Mac; never tell devices apart by screen size alone. Anything new and heavy needs its lighter form for `quality.mobile`.
+- The finale has two faces that play the same `moment` (`face/scene.ts`): the fine `Portrait`, and `Gentle`, the walking face, for tablets, phones of Apple and any device that was cut off before. A third way, `ui/still.ts`, tells it in pictures without the graphics card; it has to end with the same save, seal and words. Change the scene for both and look at both. Nothing heavy may be fetched or built before the visitor has pressed start: whatever closes the page there closes it at every opening.
 - Playwright's WebKit is the nearest thing to an iPad: measure its page with `footprint -p <pid>` over a whole run, not only the arrays that are kept. Small arrays made per cell or per point in `carve` and its fields add up to hundreds of megabytes there.
 - Heights in the overlay are written with `--vh`. Plain `vh` counts the bars of a phone's browser as free space, and no desktop emulation shows the difference.
 - After changes to starting, saving or the overlay, also check a first visit from the shore without reloading, leaving and coming back inside a work, coming back in the morning (the seal is offered at the table and the finale does not play again), the plan on its first opening, a connection that drops, and a lost WebGL context.

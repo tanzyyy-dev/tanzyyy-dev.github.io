@@ -110,9 +110,9 @@ export class Glance {
         ${carry}
         uniform vec3 uBalls[2]; uniform vec3 uEye;
         in float aEye;
-        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL; flat out int vEye; flat out vec3 vFace;
+        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL; out float vWhich; out vec3 vFace;
         void main() {
-          vEye = int(aEye + 0.5);
+          int vEye = int(aEye + 0.5); vWhich = aEye;
           float t = uEye.y * (vEye == 0 ? 1.0 : -1.0), c = cos(t), s = sin(t);
           vec3 q = position * ${BALL.toFixed(4)} * uEye.x;
           float more = (q.x * c + q.y * s) * (uEye.z - 1.0);
@@ -125,9 +125,10 @@ export class Glance {
       fragmentShader: /* glsl */ `
         ${light}
         uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec3 uEye;
-        in vec3 vL; flat in int vEye; flat in vec3 vFace;
+        in vec3 vL; in float vWhich; in vec3 vFace;
         void main() {
           dissolve();
+          int vEye = int(vWhich + 0.5);
           vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
           float side = vEye == 0 ? 1.0 : -1.0;
           vec3 gaze = normalize(uGaze + vec3(uAim[vEye], 0.0));

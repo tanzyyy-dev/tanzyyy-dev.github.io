@@ -20,6 +20,10 @@ export interface UiActions {
   quality(q: Settings['quality']): void;
   menu(open: boolean): void;
   leave(href: string): void;
+  /** What is known about this device and this visit, line by line. */
+  report(): string;
+  /** How the finale is to be shown; null leaves it to the museum. */
+  ending(way: 'gentle' | 'still' | null): void;
   /** The button for jumping goes down or up. */
   jump(down: boolean): void;
 }
@@ -61,6 +65,7 @@ export class Ui {
   private veil = $<HTMLElement>('#veil');
   private menu = $<HTMLDialogElement>('#menu');
   private sealBox = $<HTMLDialogElement>('#seal');
+  private reportBox = $<HTMLDialogElement>('#report');
   private bar = $<HTMLElement>('#bar');
   private taking = $<HTMLButtonElement>('#take-seal');
   private box = $<HTMLElement>('#ask');
@@ -87,6 +92,20 @@ export class Ui {
         act.menu(false);
         // The next key belongs to the world again, not to the button that opened this.
         $<HTMLElement>('#world').focus({ preventScroll: true });
+      });
+    }
+    for (const b of document.querySelectorAll('[data-report]')) b.addEventListener('click', () => this.openReport());
+    this.reportBox.addEventListener('click', (e) => (e.target as Element).closest('[data-close]') && this.reportBox.close());
+    const copy = $<HTMLButtonElement>('#copy');
+    copy.addEventListener('click', () => {
+      const pre = $<HTMLElement>('pre', this.reportBox);
+      void navigator.clipboard?.writeText(pre.textContent ?? '').then(() => (copy.textContent = text.aid.copied)).catch(() => getSelection()?.selectAllChildren(pre));
+    });
+    for (const r of document.querySelectorAll<HTMLInputElement>('input[name=ending]')) {
+      r.addEventListener('change', () => {
+        if (!r.checked) return;
+        act.ending(r.value === 'auto' ? null : (r.value as 'gentle' | 'still'));
+        $('pre', this.reportBox).textContent = act.report();
       });
     }
     const jump = $<HTMLButtonElement>('#jump');
@@ -142,6 +161,39 @@ export class Ui {
   }
   progress(t: number) {
     this.bar.style.transform = `scaleX(${t})`;
+  }
+  openReport(ending?: 'gentle' | 'still' | null) {
+    $('pre', this.reportBox).textContent = this.act.report();
+    if (ending !== undefined) this.showEnding(ending);
+    if (!this.reportBox.open) this.reportBox.showModal();
+  }
+  showEnding(ending: 'gentle' | 'still' | null) {
+    for (const r of document.querySelectorAll<HTMLInputElement>('input[name=ending]')) r.checked = r.value === (ending ?? 'auto');
+  }
+  /** Something else than the world is offered; none of it needs the graphics card. */
+  gate(why: string, options: [name: string, fn: () => void][]) {
+    this.broken(why);
+    for (const q of ['#start', '#afresh']) $<HTMLElement>(q).hidden = true;
+    const box = $<HTMLElement>('#choices');
+    box.replaceChildren(...options.map(([name, fn]) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+      b.addEventListener('click', () => {
+        box.replaceChildren();
+        fn();
+      });
+      return b;
+    }));
+    box.querySelector('button')?.focus({ preventScroll: true });
+  }
+  /** The title gives way to whatever comes. */
+  wait() {
+    this.veil.dataset.state = 'loading';
+    $<HTMLElement>('#start').hidden = false;
+    $('.doors small').textContent = this.text.sound;
+  }
+  aside() {
+    this.veil.dataset.state = 'gone';
+    this.veil.setAttribute('inert', '');
   }
   /** Everything is loaded: offer the way in. */
   ready(resumable: boolean) {
@@ -506,10 +558,6 @@ export class Ui {
     return this.dressBox.hidden ? 0 : window.innerHeight - this.dressBox.offsetTop;
   }
 
-  /** WebGL is missing. */
-  fail() {
-    this.veil.dataset.state = 'failed';
-  }
   /** Something was cut off on the way: say what, and offer to open the page again. */
   broken(why: string) {
     delete document.body.dataset.walking;

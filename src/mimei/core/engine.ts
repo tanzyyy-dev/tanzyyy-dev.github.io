@@ -1,9 +1,9 @@
 import {
   BufferAttribute, BufferGeometry, Camera, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace,
   Matrix4, Mesh, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer,
-  WebGLRenderTarget, type Texture, type Object3D,
+  UnsignedByteType, WebGLRenderTarget, type Texture, type Object3D,
 } from 'three';
-import { device, handheld } from './device';
+import { gpu, ground, plain, store, type Level } from './gpu';
 import { shared } from './shared';
 
 export interface Quality {
@@ -17,13 +17,15 @@ export interface Quality {
   stars: number;
 }
 
-/** `careful`: the last visit was cut off, so ask for less than ever. */
-export function detectQuality(careful = false): Quality {
-  if (careful) return { mobile: true, megapixels: 0.7, maxRatio: 2, samples: 0, mirror: 0.35, dust: 900, stars: 1100 };
-  const mobile = handheld(device());
-  return mobile
-    ? { mobile, megapixels: 1.15, maxRatio: 2, samples: 2, mirror: 0.42, dust: 1400, stars: 1100 }
-    : { mobile, megapixels: 2.9, maxRatio: 2, samples: 4, mirror: 0.5, dust: 3600, stars: 2400 };
+export function qualityOf(level: Level): Quality {
+  if (level === 'full') return { mobile: false, megapixels: 2.9, maxRatio: 2, samples: 4, mirror: 0.5, dust: 3600, stars: 2400 };
+  if (level === 'safe') return { mobile: true, megapixels: 0.45, maxRatio: 1, samples: 0, mirror: 0.2, dust: 400, stars: 400 };
+  return { mobile: true, megapixels: 0.7, maxRatio: 1.25, samples: 0, mirror: 0.25, dust: 800, stars: 600 };
+}
+/** How much more or less may be drawn than that: a device that can lose its pictures never gets more. */
+export function share(wish: 'auto' | 'high' | 'low', level: Level) {
+  if (wish === 'low') return level === 'safe' ? 0.7 : 0.45;
+  return wish === 'high' && (level === 'full' || level === 'light') ? 1.5 : 1;
 }
 
 const fullscreen = (() => {
@@ -44,6 +46,7 @@ export class Pass {
     this.material = new ShaderMaterial({
       glslVersion: GLSL3, vertexShader: passVertex, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false,
     });
+    plain(this.material);
     const mesh = new Mesh(fullscreen, this.material);
     mesh.frustumCulled = false;
     this.scene.add(mesh);
@@ -58,7 +61,7 @@ const down = /* glsl */ `
 precision highp float;
 uniform sampler2D uMap; uniform vec2 uTexel; uniform float uFirst;
 in vec2 vUv; out vec4 o;
-vec3 s(vec2 d) { return min(texture(uMap, vUv + d * uTexel).rgb, vec3(24.0)); }
+vec3 s(vec2 d) { return min(LOAD(texture(uMap, vUv + d * uTexel).rgb), vec3(24.0)); }
 void main() {
   vec3 c = s(vec2(0.0)) * 4.0 + s(vec2(-1.0)) + s(vec2(1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0));
   c /= 8.0;
@@ -66,19 +69,20 @@ void main() {
     float l = max(c.r, max(c.g, c.b));
     c *= smoothstep(0.62, 1.7, l);
   }
-  o = vec4(c, 1.0);
+  o = vec4(STORE(c), 1.0);
 }`;
 const up = /* glsl */ `
 precision highp float;
 uniform sampler2D uMap; uniform sampler2D uAdd; uniform vec2 uTexel; uniform float uMixing;
 in vec2 vUv; out vec4 o;
+vec3 s(vec2 d) { return LOAD(texture(uMap, vUv + d * uTexel).rgb); }
 void main() {
   vec3 c = vec3(0.0);
-  c += texture(uMap, vUv + vec2(-2.0, 0.0) * uTexel).rgb + texture(uMap, vUv + vec2(2.0, 0.0) * uTexel).rgb;
-  c += texture(uMap, vUv + vec2(0.0, -2.0) * uTexel).rgb + texture(uMap, vUv + vec2(0.0, 2.0) * uTexel).rgb;
-  c += 2.0 * (texture(uMap, vUv + vec2(-1.0, 1.0) * uTexel).rgb + texture(uMap, vUv + vec2(1.0, 1.0) * uTexel).rgb);
-  c += 2.0 * (texture(uMap, vUv + vec2(-1.0, -1.0) * uTexel).rgb + texture(uMap, vUv + vec2(1.0, -1.0) * uTexel).rgb);
-  o = vec4(texture(uAdd, vUv).rgb + c / 12.0 * uMixing, 1.0);
+  c += s(vec2(-2.0, 0.0)) + s(vec2(2.0, 0.0));
+  c += s(vec2(0.0, -2.0)) + s(vec2(0.0, 2.0));
+  c += 2.0 * (s(vec2(-1.0, 1.0)) + s(vec2(1.0, 1.0)));
+  c += 2.0 * (s(vec2(-1.0, -1.0)) + s(vec2(1.0, -1.0)));
+  o = vec4(STORE(LOAD(texture(uAdd, vUv).rgb) + c / 12.0 * uMixing), 1.0);
 }`;
 const rays = /* glsl */ `
 precision highp float;
@@ -91,12 +95,12 @@ void main() {
   vec2 p = vUv + d * h(gl_FragCoord.xy);
   vec3 c = vec3(0.0); float w = 1.0, t = 0.0;
   for (int i = 0; i < 26; i++) {
-    vec3 s = texture(uMap, p).rgb;
+    vec3 s = LOAD(texture(uMap, p).rgb);
     float l = max(s.r, max(s.g, s.b));
     c += min(s, vec3(6.0)) * smoothstep(1.9, 4.6, l) * smoothstep(uReach, uReach * 0.6, length((p - uSun) * vec2(uAspect, 1.0))) * w; t += w;
     w *= 0.955; p += d;
   }
-  o = vec4(c / t, 1.0);
+  o = vec4(STORE(c / t), 1.0);
 }`;
 const composite = /* glsl */ `
 precision highp float;
@@ -112,13 +116,13 @@ vec3 curve(vec3 x) {
 }
 void main() {
   vec2 q = vUv - 0.5;
-  vec3 c = texture(uMap, vUv).rgb;
-  c += texture(uBloom, vUv).rgb * uBloomPower;
+  vec3 c = LOAD(texture(uMap, vUv).rgb);
+  if (uBloomPower > 0.0) c += LOAD(texture(uBloom, vUv).rgb) * uBloomPower;
   if (uRayPower > 0.0) {
     /* The march is sown unevenly; its neighbours together make it smooth. */
     vec2 e = 1.0 / vec2(textureSize(uRays, 0));
-    vec3 s = texture(uRays, vUv).rgb * 2.0;
-    for (int i = 0; i < 8; i++) s += texture(uRays, vUv + e * (i < 4 ? 1.1 : 2.3) * vec2(cos(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)), sin(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)))).rgb;
+    vec3 s = LOAD(texture(uRays, vUv).rgb) * 2.0;
+    for (int i = 0; i < 8; i++) s += LOAD(texture(uRays, vUv + e * (i < 4 ? 1.1 : 2.3) * vec2(cos(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)), sin(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)))).rgb);
     c += s * 0.1 * uRayPower;
   }
   float aspect = uResolution.x / uResolution.y;
@@ -160,32 +164,35 @@ export class Engine {
   grain = 0.032;
   scale = 1;
   drawCalls = 0;
+  /** Nothing is drawn: something else is shown over the world, or there is no picture any more. */
+  resting = false;
   private levels: { a: WebGLRenderTarget; b: WebGLRenderTarget }[] = [];
   private raysTarget: WebGLRenderTarget;
-  private downPass = new Pass(down, { uMap: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } });
-  private upPass = new Pass(up, { uMap: { value: null }, uAdd: { value: null }, uTexel: { value: new Vector2() }, uMixing: { value: 1 } });
-  private raysPass = new Pass(rays, { uMap: { value: null }, uSun: { value: new Vector2() }, uSeed: { value: 0 }, uReach: { value: 9 }, uAspect: { value: 1 } });
+  private downPass = new Pass(down, { uMap: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } }, store());
+  private upPass = new Pass(up, { uMap: { value: null }, uAdd: { value: null }, uTexel: { value: new Vector2() }, uMixing: { value: 1 } }, store());
+  private raysPass = new Pass(rays, { uMap: { value: null }, uSun: { value: new Vector2() }, uSeed: { value: 0 }, uReach: { value: 9 }, uAspect: { value: 1 } }, store());
   private outPass: Pass;
   private frames: number[] = [];
   private settled = 0;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality;
-    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
+    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: gpu.half ? 'high-performance' : 'default' });
     this.gl.outputColorSpace = LinearSRGBColorSpace;
     this.gl.toneMapping = NoToneMapping;
     this.gl.autoClear = false;
     this.gl.info.autoReset = false;
-    const hdr = { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: false };
-    this.main = new WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: true, samples: quality.samples });
-    this.mirror = new WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: true, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, samples: quality.mobile ? 0 : 4 });
-    for (let i = 0; i < 5; i++) this.levels.push({ a: new WebGLRenderTarget(4, 4, hdr), b: new WebGLRenderTarget(4, 4, hdr) });
+    const hdr = { type: gpu.half ? HalfFloatType : UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: false };
+    this.main = new WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: true, samples: gpu.samples ? quality.samples : 0 });
+    this.mirror = new WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: true, minFilter: gpu.mips ? LinearMipmapLinearFilter : LinearFilter, generateMipmaps: gpu.mips, samples: quality.mobile || !gpu.samples ? 0 : 4 });
+    // Shafts are drawn from the first of them.
+    for (let i = 0; i < (gpu.bloom ? 5 : gpu.rays ? 1 : 0); i++) this.levels.push({ a: new WebGLRenderTarget(4, 4, hdr), b: new WebGLRenderTarget(4, 4, hdr) });
     this.raysTarget = new WebGLRenderTarget(4, 4, hdr);
     this.outPass = new Pass(composite, {
       uMap: { value: null }, uBloom: { value: null }, uRays: { value: null }, uBloomPower: { value: 1 }, uRayPower: { value: 0 },
       uExposure: { value: 1 }, uFade: { value: 1 }, uFadeColor: { value: this.fadeColor }, uGrain: { value: 0 }, uTime: shared.uTime,
       uResolution: shared.uResolution, uContrast: { value: 0 },
-    });
+    }, store());
     this.camera.matrixAutoUpdate = true;
     this.mirrorCamera.matrixAutoUpdate = false;
   }
@@ -254,10 +261,12 @@ export class Engine {
   }
 
   render() {
+    if (this.resting) return;
     const { gl } = this;
+    ground.value = shared.uDeep.value > 0.5 ? 0.02 : 0.04 + 0.46 * shared.uDawn.value * (1 - 0.9 * shared.uEclipse.value.x);
     gl.info.reset();
     this.camera.updateMatrixWorld();
-    if (this.mirrorOn) this.renderMirror(shared.uPlane.value);
+    if (this.mirrorOn && gpu.mirror) this.renderMirror(shared.uPlane.value);
     gl.setRenderTarget(this.main);
     gl.clear(true, true, false);
     gl.render(this.scene, this.camera);
@@ -274,8 +283,8 @@ export class Engine {
       source = l.a.texture;
       size = new Vector2(l.a.width, l.a.height);
     });
-    let last: Texture = this.levels[this.levels.length - 1].a.texture;
-    for (let i = this.levels.length - 2; i >= 0; i--) {
+    let last: Texture | null = gpu.bloom ? this.levels[this.levels.length - 1].a.texture : null;
+    for (let i = gpu.bloom ? this.levels.length - 2 : -1; i >= 0; i--) {
       const u = this.upPass.material.uniforms;
       const from = this.levels[i + 1].a;
       u.uMap.value = last;
@@ -289,7 +298,7 @@ export class Engine {
     // Shafts between the stones, only while the sun is up and in view.
     let rayPower = 0;
     const dawn = shared.uDawn.value;
-    if (dawn > 0.4) {
+    if (dawn > 0.4 && gpu.rays) {
       const s = new Vector4(...shared.uSunDir.value.toArray(), 0).applyMatrix4(this.camera.matrixWorldInverse).applyMatrix4(this.camera.projectionMatrix);
       if (s.w > 0) {
         const p = new Vector2((s.x / s.w) * 0.5 + 0.5, (s.y / s.w) * 0.5 + 0.5);
@@ -310,13 +319,26 @@ export class Engine {
     o.uMap.value = this.main.texture;
     o.uBloom.value = last;
     o.uRays.value = this.raysTarget.texture;
-    o.uBloomPower.value = this.bloom * 0.3;
+    o.uBloomPower.value = gpu.bloom ? this.bloom * 0.3 : 0;
     o.uRayPower.value = rayPower * 0.5;
     o.uExposure.value = this.exposure;
     o.uFade.value = this.fade;
     o.uGrain.value = this.grain;
     o.uContrast.value = this.contrast;
     this.outPass.render(gl, null);
+  }
+
+  /** What it holds at the moment, for whoever looks for a fault. */
+  facts(): Record<string, string> {
+    const { memory, render, programs } = this.gl.info;
+    const kind = gpu.half ? 'RGBA16F' : 'RGBA8';
+    const list = [['main', this.main] as const, ...(gpu.mirror ? [['mirror', this.mirror] as const] : []), ...this.levels.flatMap((l, i) => [[`a${i}`, l.a] as const, [`b${i}`, l.b] as const]), ...(gpu.rays ? [['rays', this.raysTarget] as const] : [])];
+    return {
+      targets: list.map(([n, t]) => `${n} ${t.width}x${t.height}`).join(', '),
+      format: `${kind}, samples ${this.main.samples}`,
+      canvas: `${this.gl.domElement.width}x${this.gl.domElement.height}`,
+      memory: `geometries ${memory.geometries}, textures ${memory.textures}, programs ${programs?.length ?? 0}, calls ${render.calls}, triangles ${render.triangles}`,
+    };
   }
 
   /** Warm the shader cache before the curtain rises. */

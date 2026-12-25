@@ -5,6 +5,7 @@ import {
 import { clamp } from '../core/director';
 import type { View } from '../core/rig';
 import { Pass } from '../core/engine';
+import { gpu, plain, softly } from '../core/gpu';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Playing } from '../core/sound';
 import type { Save } from '../core/state';
@@ -84,9 +85,10 @@ const index = (w: number) => 1.375 + 0.036 / (w * w);
 
 /* ------------------------------------------------------------ the glass */
 
-const glassFragment = /* glsl */ `
+const glassFragment = () => /* glsl */ `
 ${GLSL}
 uniform sampler2D uSpectrum; uniform sampler2D uWall; uniform float uSpectrumPower; uniform mat4 uRoom;
+${softly()}
 uniform vec3 uPlanes[6]; uniform vec3 uDiscs[2]; uniform vec4 uShape; /* planes, discs, height, glow */ uniform float uSolid;
 uniform vec4 uTop;
 centroid in vec3 vWorld; centroid in vec3 vN; centroid in vec2 vEdge; out vec4 outColor;
@@ -94,7 +96,7 @@ centroid in vec3 vWorld; centroid in vec3 vN; centroid in vec2 vEdge; out vec4 o
 const vec2 room = vec2(${HX.toFixed(2)}, ${HZ.toFixed(2)});
 const float tall = ${(IRODORI.h).toFixed(2)};
 
-vec3 floorLight(vec2 p, float lod) { return textureLod(uSpectrum, p / ${SPAN.toFixed(1)} + 0.5, lod).rgb * uSpectrumPower; }
+vec3 floorLight(vec2 p, float lod) { return softly(p / ${SPAN.toFixed(1)} + 0.5, lod) * uSpectrumPower; }
 vec3 wallLight(float u, float y) { return texture(uWall, vec2(u / ${AROUND.toFixed(1)}, 0.5)).rgb * uSpectrumPower * smoothstep(8.1, 6.6, y); }
 
 /* The hall as seen by a ray inside it; it is only a box, so this is exact. */
@@ -224,6 +226,9 @@ export class Irodori extends Work {
   private camera = new Camera();
   private frame: WebGLRenderTarget;
   private exposure: WebGLRenderTarget;
+  /** A small copy of it, where there are no mipmaps. */
+  private soft: WebGLRenderTarget | null = null;
+  private softPass: Pass | null = null;
   private blend: Pass;
   private wall = new Float32Array(BINS * 3);
   private wallNew = new Float32Array(BINS * 3);
@@ -252,7 +257,12 @@ export class Irodori extends Work {
     this.rays = s.quality.mobile ? 520 : 1500;
     const target = { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, magFilter: LinearFilter };
     this.frame = new WebGLRenderTarget(size, size, { ...target, minFilter: LinearFilter, generateMipmaps: false });
-    this.exposure = new WebGLRenderTarget(size, size, { ...target, minFilter: LinearMipmapLinearFilter, generateMipmaps: true });
+    this.exposure = new WebGLRenderTarget(size, size, { ...target, minFilter: gpu.mips ? LinearMipmapLinearFilter : LinearFilter, generateMipmaps: gpu.mips });
+    if (!gpu.mips) {
+      this.soft = new WebGLRenderTarget(40, 40, { ...target, minFilter: LinearFilter, generateMipmaps: false });
+      this.softPass = new Pass(`precision highp float; uniform sampler2D uMap; in vec2 vUv; out vec4 o;
+void main() { vec3 c = vec3(0.0); for (int i = 0; i < 64; i++) c += texture(uMap, vUv + (vec2(float(i % 8), float(i / 8)) - 3.5) / 320.0).rgb; o = vec4(c / 64.0, 1.0); }`, { uMap: { value: this.exposure.texture } });
+    }
     this.wallTex = new DataTexture(new Uint16Array(BINS * 4), BINS, 1, RGBAFormat, HalfFloatType);
     this.wallTex.minFilter = this.wallTex.magFilter = LinearFilter;
 
@@ -267,6 +277,7 @@ export class Irodori extends Work {
     this.color = new BufferAttribute(new Float32Array(max * 6), 3).setUsage(DynamicDrawUsage);
     g.setAttribute('aPlace', this.place);
     g.setAttribute('aColor', this.color);
+    plain(this.lines.material as ShaderMaterial);
     this.lines.frustumCulled = false;
     this.scene.add(this.lines);
     this.blend = new Pass(`precision highp float; uniform sampler2D uMap; in vec2 vUv; out vec4 o; void main() { o = vec4(texture(uMap, vUv).rgb, 1.0); }`, { uMap: { value: this.frame.texture } });
@@ -278,6 +289,7 @@ export class Irodori extends Work {
 
     const u = s.stone.uniforms;
     u.uSpectrum.value = this.exposure.texture;
+    u.uSoft.value = this.soft?.texture ?? null;
     u.uWall.value = this.wallTex;
     u.uSpectrumFrame.value = this.room;
     const d = s.dust.uniforms;
@@ -382,14 +394,14 @@ export class Irodori extends Work {
     const material = new ShaderMaterial({
       glslVersion: GLSL3,
       uniforms: uniforms({
-        uSpectrum: { value: this.exposure.texture }, uWall: { value: this.wallTex }, uSpectrumPower: this.s.stone.uniforms.uSpectrumPower,
+        uSpectrum: { value: this.exposure.texture }, uSoft: { value: this.soft?.texture ?? null }, uWall: { value: this.wallTex }, uSpectrumPower: this.s.stone.uniforms.uSpectrumPower,
         uRoom: { value: this.room }, uShape: { value: new Vector4(planes.length, discs.length, p.h, 0) }, uTop: { value: new Vector4() }, uSolid: { value: 1 },
         uPlanes: { value: Array.from({ length: 6 }, () => new Vector3()) }, uDiscs: { value: Array.from({ length: 2 }, () => new Vector3()) },
       }),
       vertexShader: /* glsl */ `
         in vec2 aEdge; centroid out vec3 vWorld; centroid out vec3 vN; centroid out vec2 vEdge;
         void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = mat3(modelMatrix) * normal; vEdge = aEdge; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: glassFragment,
+      fragmentShader: glassFragment(),
     });
     const mesh = new Mesh(g, material);
     const [wx, wz] = onAxis(K, p.x, IRODORI.z + p.z);
@@ -587,6 +599,14 @@ export class Irodori extends Work {
     this.place.needsUpdate = this.color.needsUpdate = true;
   }
 
+  /** Its pictures are given back to the graphics card, and develop anew when somebody comes near. */
+  giveBack() {
+    this.frame.dispose();
+    this.exposure.dispose();
+    this.soft?.dispose();
+    this.weight = 0;
+  }
+
   private expose(alpha: number) {
     const { gl } = this.s.engine;
     gl.setRenderTarget(this.frame);
@@ -594,6 +614,7 @@ export class Irodori extends Work {
     gl.render(this.scene, this.camera);
     this.blend.material.blendAlpha = alpha;
     this.blend.render(gl, this.exposure);
+    if (this.soft) this.softPass?.render(gl, this.soft);
     const data = this.wallTex.image.data as Uint16Array;
     let lit = 0;
     for (let i = 0; i < BINS; i++) {

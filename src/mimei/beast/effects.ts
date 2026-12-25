@@ -45,7 +45,7 @@ export class Marks {
       vertexShader: /* glsl */ `
         in vec4 aAt; /* x, z, radius, how far the moment has come (0 to 1) */
         in vec4 aLook; /* kind, strength, angle, length */
-        out vec2 vQ; out vec4 vLook; out float vT; out vec3 vWorld; flat out float vR;
+        out vec2 vQ; out vec4 vLook; out float vT; out vec3 vWorld; out float vR;
         void main() {
           bool lane = aLook.x > 3.5 && aLook.x < 4.5;
           vec2 p = lane ? vec2(position.x * aAt.z, (position.z * 0.5 + 0.5) * aLook.w) : position.xz * aAt.z * 1.3;
@@ -57,7 +57,7 @@ export class Marks {
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
-        in vec2 vQ; in vec4 vLook; in float vT; in vec3 vWorld; flat in float vR; out vec4 outColor;
+        in vec2 vQ; in vec4 vLook; in float vT; in vec3 vWorld; in float vR; out vec4 outColor;
         ${FIRE}
         float pads(vec2 p) {
           float d = length((p - vec2(0.0, -0.24)) / vec2(0.46, 0.38)) - 1.0;
