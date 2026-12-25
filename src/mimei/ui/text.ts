@@ -1,5 +1,5 @@
 import type { Looks, Trait } from '../beast/looks';
-import type { Looks as MyLooks, Measure, Part, Trait as MyTrait } from '../wear/me';
+import type { Looks as MyLooks, Measure, Pad, Part, Trait as MyTrait } from '../wear/me';
 import type { Mixer } from './ui';
 
 export type Lang = 'ja' | 'en';
@@ -46,7 +46,10 @@ export interface DressText {
   /** The panel for the shape of the face, and the way back to the first one. */
   form: string;
   formless: string;
-  my: { parts: Record<Part, string>; measures: Record<Measure, string>; traits: Record<MyTrait, string>; kinds: { [K in MyTrait]: Record<MyLooks[K], string> } };
+  /** Only the part that is being changed goes back, and how parts are chosen. */
+  partless: string;
+  shaping: string;
+  my: { parts: Record<Part, string>; pads: Record<Pad, string>; measures: Record<Measure, string>; traits: Record<MyTrait, string>; kinds: { [K in MyTrait]: Record<MyLooks[K], string> } };
   back: string;
   done: string;
   trick: string;
@@ -515,14 +518,17 @@ const ja: Text = {
     mixer: { hue: '色合い', depth: '鮮やかさ', light: '明るさ', pick: '色を選ぶ', back: '色見本' },
     form: '顔立ち',
     formless: 'もとの顔立ち',
+    partless: 'ここだけ戻す',
+    shaping: '顔に触れると、その部分を変えられる。',
     my: {
       parts: { outline: '輪郭', brow: '眉', eye: '目', nose: '鼻', mouth: '口' },
+      pads: { whole: '全体', cheek: '頬', jaw: 'えら', chin: 'あご', place: '位置', size: '大きさ' },
       measures: {
-        wide: '顔の幅', cheek: '頬のふくらみ', jaw: 'えら', chin: 'あごの長さ', point: 'あごの細さ',
-        browY: '高さ', browX: '間隔', browTilt: '傾き', browThick: '太さ',
-        eyeSize: '大きさ', eyeOpen: '開き', eyeX: '間隔', eyeY: '高さ', eyeTilt: '傾き',
-        noseZ: '高さ', bridge: '鼻筋', noseWide: '小鼻の幅', noseLong: '長さ', noseUp: '鼻先の向き',
-        mouthWide: '大きさ', lips: '唇の厚み', mouthY: '高さ', corner: '口角', mouthZ: '前後',
+        wide: '幅', long: '長さ', cheek: 'ふくらみ', cheekY: '高さ', jaw: '張り', jawY: '高さ', point: '幅', chin: '長さ',
+        browX: '間隔', browY: '高さ', browLong: '長さ', browThick: '太さ', browArch: '山', browTilt: '傾き',
+        eyeX: '間隔', eyeY: '高さ', eyeWide: '横幅', eyeOpen: '縦幅', eyeSize: '全体の大きさ', eyeTilt: '傾き',
+        noseX: '左右', noseLong: '高さ', noseWide: '横幅', noseTall: '縦幅', noseZ: '鼻の高さ', bridge: '鼻筋', noseUp: '鼻先の向き',
+        mouthX: '左右', mouthY: '高さ', mouthWide: '横幅', lips: '厚み', lipTop: '上唇と下唇', corner: '口角', mouthZ: '前後',
       },
       traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', brows: '眉', lashes: 'まつ毛', cheeks: '頬', mark: '文様', mood: '表情' },
       kinds: {
@@ -851,14 +857,17 @@ const en: Text = {
     mixer: { hue: 'Hue', depth: 'Depth', light: 'Light', pick: 'Pick a colour', back: 'Swatches' },
     form: 'Features',
     formless: 'My own face',
+    partless: 'Reset part',
+    shaping: 'Touch a part of the face to change it.',
     my: {
       parts: { outline: 'Outline', brow: 'Brows', eye: 'Eyes', nose: 'Nose', mouth: 'Mouth' },
+      pads: { whole: 'Whole', cheek: 'Cheeks', jaw: 'Jaw', chin: 'Chin', place: 'Place', size: 'Size' },
       measures: {
-        wide: 'Width', cheek: 'Cheeks', jaw: 'Jaw', chin: 'Chin length', point: 'Chin taper',
-        browY: 'Height', browX: 'Spacing', browTilt: 'Slant', browThick: 'Thickness',
-        eyeSize: 'Size', eyeOpen: 'Opening', eyeX: 'Spacing', eyeY: 'Height', eyeTilt: 'Slant',
-        noseZ: 'Projection', bridge: 'Bridge', noseWide: 'Width', noseLong: 'Length', noseUp: 'Tip',
-        mouthWide: 'Size', lips: 'Lip fullness', mouthY: 'Height', corner: 'Corners', mouthZ: 'Projection',
+        wide: 'Width', long: 'Length', cheek: 'Fullness', cheekY: 'Height', jaw: 'Breadth', jawY: 'Height', point: 'Width', chin: 'Length',
+        browX: 'Spacing', browY: 'Height', browLong: 'Length', browThick: 'Weight', browArch: 'Arch', browTilt: 'Slant',
+        eyeX: 'Spacing', eyeY: 'Height', eyeWide: 'Width', eyeOpen: 'Opening', eyeSize: 'Overall size', eyeTilt: 'Slant',
+        noseX: 'Sideways', noseLong: 'Height', noseWide: 'Width', noseTall: 'Tallness', noseZ: 'Projection', bridge: 'Bridge', noseUp: 'Tip',
+        mouthX: 'Sideways', mouthY: 'Height', mouthWide: 'Width', lips: 'Fullness', lipTop: 'Upper or lower', corner: 'Corners', mouthZ: 'Projection',
       },
       traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', brows: 'Brows', lashes: 'Lashes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look' },
       kinds: {

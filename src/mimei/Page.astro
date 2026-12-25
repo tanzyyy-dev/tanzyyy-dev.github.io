@@ -235,8 +235,26 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   #wardrobe .mixer input:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
   #wardrobe .mixer button { font-size: 14px; }
   /* A mark in the middle, where every one of these begins. */
-  #wardrobe .shaper { padding: 0 2px; grid-template-columns: repeat(auto-fit, minmax(230px, 270px)); --ramp: linear-gradient(90deg, transparent calc(50% - 1px), rgb(236 235 230 / 0.9) 0, rgb(236 235 230 / 0.9) calc(50% + 1px), transparent 0), rgb(236 235 230 / 0.16); }
-  #wardrobe .shaper label { grid-template-columns: 6.2em minmax(0, 1fr); }
+  #wardrobe .shaper { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 34px; max-width: 1080px; padding: 0 2px; --ramp: linear-gradient(90deg, transparent calc(50% - 1px), rgb(236 235 230 / 0.9) 0, rgb(236 235 230 / 0.9) calc(50% + 1px), transparent 0), rgb(236 235 230 / 0.16); }
+  #wardrobe .pads { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; }
+  #wardrobe .bars { flex: 0 1 330px; display: grid; align-content: center; }
+  #wardrobe .bars label { grid-template-columns: 6.6em minmax(0, 1fr); }
+  #wardrobe .bars input[type='range'] { height: 36px; }
+  #wardrobe .pad { display: flex; align-items: center; gap: 12px; }
+  #wardrobe .field {
+    position: relative; flex: none; width: 108px; height: 108px; border: 1px solid rgb(236 235 230 / 0.5); border-radius: 4px; cursor: crosshair; touch-action: none;
+    background: linear-gradient(90deg, transparent calc(50% - 0.5px), rgb(236 235 230 / 0.4) 0, rgb(236 235 230 / 0.4) calc(50% + 0.5px), transparent 0), linear-gradient(transparent calc(50% - 0.5px), rgb(236 235 230 / 0.4) 0, rgb(236 235 230 / 0.4) calc(50% + 0.5px), transparent 0), rgb(236 235 230 / 0.1);
+  }
+  #wardrobe .field:has(:focus-visible) { outline: 1px solid var(--ink); outline-offset: 3px; }
+  #wardrobe .field i { position: absolute; width: 22px; height: 22px; margin: -11px; border: 2px solid #ecebe6; border-radius: 50%; background: rgb(11 12 14 / 0.35); box-shadow: 0 0 4px rgb(0 0 0 / 0.6); pointer-events: none; }
+  #wardrobe .pad b { display: block; font-size: 15px; font-weight: 400; line-height: 1.7; }
+  #wardrobe .pad span { display: flex; align-items: center; gap: 7px; font-size: 13px; line-height: 1.7; white-space: nowrap; color: rgb(236 235 230 / 0.85); }
+  /* An arrow with two heads, lying or standing. */
+  #wardrobe .pad span::before { content: ''; flex: none; width: 13px; height: 9px; background: currentColor; clip-path: polygon(0 50%, 32% 0, 32% 42%, 68% 42%, 68% 0, 100% 50%, 68% 100%, 68% 58%, 32% 58%, 32% 100%); }
+  #wardrobe .pad .upwards::before { rotate: 90deg; }
+  #wardrobe[data-parts='1'] .tabs { gap: 6px; padding-bottom: 6px; }
+  #wardrobe[data-parts='1'] .tabs button:not(.door) { min-width: 54px; font-size: 16px; color: var(--ink); border: 1px solid rgb(236 235 230 / 0.4); background: rgb(11 12 14 / 0.4); }
+  #wardrobe[data-parts='1'] .tabs button[aria-pressed='true'] { border-color: var(--ink); background: rgb(236 235 230 / 0.92); color: #17191d; }
   #wardrobe .tabs .door { margin-left: 8px; text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
   #wardrobe .acts button { font-size: 14px; }
   #wardrobe .acts .done { color: var(--ink); text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
@@ -357,6 +375,12 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     .columns { grid-template-columns: 1fr; gap: 26px; }
     #plan svg { max-height: 58dvh; }
   }
+  @media (min-width: 641px) and (max-width: 1000px) {
+    /* Four squares side by side: the panel keeps its height, and the face its place. */
+    #wardrobe .pads { gap: 8px 14px; }
+    #wardrobe .pad { gap: 9px; }
+    #wardrobe .field { width: 90px; height: 90px; }
+  }
   @media (max-width: 640px), (max-height: 480px) {
     #label { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); width: auto; right: 24px; font-size: 14px; }
     #label b { font-size: 20px; }
@@ -378,9 +402,20 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     #wardrobe .mixer label { grid-column: 1; grid-template-columns: 4.4em minmax(0, 1fr); }
     #wardrobe .mixer input[type='color'] { grid-area: 1 / 2 / 3 / 3; width: 64px; height: 64px; }
     #wardrobe .mixer button { grid-area: 3 / 2; }
-    #wardrobe .shaper { grid-template-columns: minmax(0, 1fr); }
-    #wardrobe .shaper label { grid-template-columns: 6.6em minmax(0, 1fr); }
-    #wardrobe .shaper input[type='range'] { height: 38px; }
+    #wardrobe .shaper { gap: 4px; }
+    #wardrobe .pads { display: grid; grid-template-columns: repeat(2, auto); gap: 8px clamp(8px, 4vw, 20px); }
+    #wardrobe .pad { gap: clamp(6px, 2.2vw, 10px); }
+    #wardrobe .pad span { gap: 5px; font-size: 12px; }
+    #wardrobe .field { width: min(92px, 21.5vw); height: min(92px, 21.5vw); }
+    #wardrobe[data-parts='1'] .tabs { gap: 5px; }
+    #wardrobe[data-parts='1'] .tabs button:not(.door) { min-width: 42px; padding: 0 9px; font-size: 15px; }
+    #wardrobe[data-parts='1'] :is(.tabs .door, .acts button) { margin: 0; padding: 0 7px; }
+    /* The words that explain it would lie on the chin that is being shaped. */
+    body:has(#wardrobe[data-parts='1']:not([hidden])) #hint { bottom: auto; top: calc(env(safe-area-inset-top) + 60px); }
+    #wardrobe .bars { flex: 1 1 100%; }
+    #wardrobe .bars label { grid-column: auto; grid-template-columns: 6.6em minmax(0, 1fr); }
+    #wardrobe .bars input[type='range'] { height: 34px; }
+    #wardrobe .acts { flex-wrap: wrap; justify-content: center; }
     [data-lang='ja'] #cry b { font-size: min(9 * var(--vh), 76px, var(--room) / 5); line-height: 76px; }
     [data-lang='ja'] #cry > span { margin-right: 8px; }
     [data-lang='ja'] #hint[data-beside='1'] { padding-right: 139px; }

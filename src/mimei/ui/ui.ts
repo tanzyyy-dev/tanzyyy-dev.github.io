@@ -27,7 +27,7 @@ export interface UiActions {
 /** What can be worn, in rows of one kind each. */
 export interface Wardrobe {
   name: string;
-  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void; mix?: Mix; sliders?: Slider[] }[];
+  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void; mix?: Mix; pads?: Pad[]; sliders?: Slider[] }[];
   now(): Record<string, string>;
   /** A row that has no effect at the moment. One with `go` leads to another panel instead. */
   idle(key: string): boolean;
@@ -42,6 +42,8 @@ export interface Wardrobe {
 }
 /** Something between -100 and 100, in the middle at first. */
 export interface Slider { name: string; now(): number; set(v: number): void; done(): void }
+/** Two of them on one square: across and upwards. */
+export interface Pad { name: string; x: Slider; y: Slider }
 export interface Mixer { hue: string; depth: string; light: string; pick: string; back: string }
 /** A colour of one's own, as #rrggbb: the option that stands for it, and what happens while and after it is changed. */
 export interface Mix { id: string; now(): string; set(hex: string): void; done(): void }
@@ -415,6 +417,7 @@ export class Ui {
    */
   wardrobe(w: Wardrobe | null) {
     const box = this.dressBox;
+    this.turnTo = null;
     document.body.dataset.dressing = w ? (w.tall ? 'tall' : '1') : '0';
     box.hidden = !w;
     if (!w) {
@@ -435,6 +438,8 @@ export class Ui {
       return d;
     };
     box.setAttribute('aria-label', w.name);
+    // Where parts are chosen, the tabs look like something to press: only one of them can be seen at work.
+    box.dataset.parts = w.rows.some((r) => r.sliders) ? '1' : '0';
     const [tabs, options, acts] = [group('tabs', w.name), group('options', ''), group('acts', w.name)];
     let row = w.rows[0];
     const paint = () => {
@@ -451,7 +456,7 @@ export class Ui {
       w.open?.(row.key);
       options.setAttribute('aria-label', row.name);
       mixing = !!row.mix && !!w.mixer && !ready && w.now()[row.key] === row.mix.id;
-      if (row.sliders) options.replaceChildren(shaper(row.sliders));
+      if (row.sliders) options.replaceChildren(shaper(row.pads ?? [], row.sliders));
       else if (mixing) options.replaceChildren(mixer(row.mix!, w.mixer!, button(w.mixer!.back, () => {
         turn(row, true);
         options.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -476,6 +481,10 @@ export class Ui {
       options.scrollLeft = 0;
       options.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     };
+    this.turnTo = (key) => {
+      const to = w.rows.find((r) => r.key === key && !r.go);
+      if (to && to !== row) turn(to);
+    };
     tabs.append(...w.rows.map((r) => button(r.name, r.go ?? (() => turn(r)), r.go ? 'door' : '')));
     acts.append(...w.acts.map(([name, fn]) => button(name, () => {
       fn();
@@ -490,6 +499,8 @@ export class Ui {
     turn(row);
     if (inside) tabs.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
+  /** Opens another row of what is on the screen, as its tab would. */
+  turnTo: ((key: string) => void) | null = null;
   /** Pixels of the lower edge of the picture that are covered by it. */
   get covered() {
     return this.dressBox.hidden ? 0 : window.innerHeight - this.dressBox.offsetTop;
@@ -520,9 +531,13 @@ export class Ui {
 }
 
 /** Sliders that start in the middle, and find it again. */
-function shaper(all: Slider[]) {
+function shaper(pads: Pad[], all: Slider[]) {
   const box = Object.assign(document.createElement('div'), { className: 'mixer shaper' });
-  box.append(...all.map((s) => {
+  const [squares, bars] = ['pads', 'bars'].map((className) => Object.assign(document.createElement('div'), { className }));
+  squares.append(...pads.map(square));
+  if (pads.length) box.append(squares);
+  if (all.length) box.append(bars);
+  bars.append(...all.map((s) => {
     const q = Object.assign(document.createElement('input'), { type: 'range', min: '-100', max: '100', step: '1', value: String(s.now()) });
     let held = false;
     q.addEventListener('pointerdown', () => (held = true));
@@ -540,6 +555,61 @@ function shaper(all: Slider[]) {
     return label;
   }));
   box.addEventListener('keydown', (e) => e.target instanceof HTMLInputElement && e.key !== 'Escape' && e.stopPropagation());
+  return box;
+}
+
+/** A point on a square. For the keys, and for whoever cannot see it, it is two sliders one after the other. */
+function square(p: Pad) {
+  const box = Object.assign(document.createElement('div'), { className: 'pad' });
+  const field = Object.assign(document.createElement('div'), { className: 'field' });
+  const dot = document.createElement('i');
+  const paint = () => {
+    dot.style.left = `${50 + p.x.now() / 2}%`;
+    dot.style.top = `${50 - p.y.now() / 2}%`;
+  };
+  const inputs = [p.x, p.y].map((s) => {
+    const q = Object.assign(document.createElement('input'), { type: 'range', min: '-100', max: '100', step: '1', value: String(s.now()), className: 'unseen' });
+    q.setAttribute('aria-label', `${p.name} ${s.name}`);
+    q.addEventListener('input', () => {
+      s.set(Number(q.value));
+      paint();
+    });
+    q.addEventListener('change', () => s.done());
+    return q;
+  });
+  const put = (e: PointerEvent) => {
+    const r = field.getBoundingClientRect();
+    const to = (v: number) => {
+      const n = Math.max(-100, Math.min(100, Math.round(v * 100)));
+      return Math.abs(n) < 7 ? 0 : n;
+    };
+    // The point stays under the finger; its middle can reach the edge.
+    const at = [to(((e.clientX - r.left) / r.width) * 2 - 1), to(1 - ((e.clientY - r.top) / r.height) * 2)];
+    [p.x, p.y].forEach((s, i) => {
+      if (s.now() !== at[i]) s.set(at[i]);
+      inputs[i].value = String(at[i]);
+    });
+    paint();
+  };
+  let held = false;
+  field.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    held = true;
+    field.setPointerCapture(e.pointerId);
+    put(e);
+  });
+  field.addEventListener('pointermove', (e) => held && put(e));
+  for (const end of ['pointerup', 'pointercancel'] as const) field.addEventListener(end, () => {
+    if (held) p.x.done();
+    held = false;
+  });
+  field.append(dot, ...inputs);
+  const words = document.createElement('div');
+  words.setAttribute('aria-hidden', 'true');
+  const line = (tag: string, text: string, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+  words.append(line('b', p.name), line('span', p.x.name, 'across'), line('span', p.y.name, 'upwards'));
+  box.append(field, words);
+  paint();
   return box;
 }
 

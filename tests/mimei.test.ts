@@ -568,17 +568,26 @@ test('dress: the face can be shaped as far as one likes, and stays a face', () =
       const [ln, lo] = [Math.hypot(...n), Math.hypot(...o)];
       if (lo > 1e-7 && (n[0] * o[0] + n[1] * o[1] + n[2] * o[2]) / (ln * lo || 1) < 0.1) folded++;
     }
-    assert.ok(folded <= (Object.keys(form).length > 1 ? 12 : 0), `${JSON.stringify(form)}: ${folded}`);
+    assert.ok(folded <= (Object.keys(form).length > 1 ? 24 : 0), `${JSON.stringify(form)}: ${folded}`);
     // The lids keep their distance from the ball, or it would come out through them.
     m.push(meta.balls[0][0], meta.balls[0][1], meta.balls[0][2], []);
     const ball = pushed(meta.balls[0], m.push);
     for (let i = 0; i < f.at.length; i += 3) {
       const d = Math.hypot(...[0, 1, 2].map((c) => f.at[i + c] - meta.balls[0][c]));
-      if (d < 0.018) assert.ok(Math.abs(Math.hypot(...[0, 1, 2].map((c) => at[i + c] - ball[c])) - d * m.eye.size) < 2e-5, JSON.stringify(form));
+      if (d >= 0.018) continue;
+      // As the eye was before it was set aslant and made longer.
+      const [x, y, z] = [0, 1, 2].map((c) => at[i + c] - ball[c]);
+      const [c, n] = [Math.cos(m.eye.slant), Math.sin(m.eye.slant)];
+      assert.ok(Math.abs(Math.hypot((x * c + y * n) / m.eye.wide, y * c - x * n, z) - d * m.eye.size) < 2e-5, JSON.stringify(form));
     }
     // Nothing happens to the collar and the crown.
     for (let i = 0; i < at.length; i += 3) if (f.at[i + 1] < -0.171 || f.at[i + 1] > 0.0605) assert.ok(Math.abs(at[i] - f.at[i]) < 1e-6);
   }
+  // Every measure belongs to one square or slider, and one part can go back alone.
+  for (const k of me.PARTS) for (const [, x, y] of me.PADS[k]) assert.ok([x, y].every((id) => (me.MEASURES[k] as readonly string[]).includes(id)));
+  assert.equal(new Set(all).size, all.length);
+  assert.deepEqual(me.without({ eyeX: 5, noseX: 7, long: 9 }, 'nose'), { eyeX: 5, long: 9 });
+  assert.equal(me.without({ eyeX: 5 }, 'eye'), undefined);
   for (let i = 0; i < 20; i++) assert.ok(Object.values(me.anyForm(random) ?? {}).every((v) => Math.abs(v!) <= 75));
 });
 

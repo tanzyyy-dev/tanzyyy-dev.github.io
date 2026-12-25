@@ -26,12 +26,22 @@ export const hued = (t: Trait): t is Hued => (HUED as readonly Trait[]).includes
 export type Looks = Chosen & { mix?: Partial<Record<Hued, string>>; form?: Form };
 /** What can be changed in the shape of her face, each from -100 to 100; 0, or nothing at all, is the face she came back with. */
 export const MEASURES = {
-  outline: ['wide', 'cheek', 'jaw', 'chin', 'point'],
-  brow: ['browY', 'browX', 'browTilt', 'browThick'],
-  eye: ['eyeSize', 'eyeOpen', 'eyeX', 'eyeY', 'eyeTilt'],
-  nose: ['noseZ', 'bridge', 'noseWide', 'noseLong', 'noseUp'],
-  mouth: ['mouthWide', 'lips', 'mouthY', 'corner', 'mouthZ'],
+  outline: ['wide', 'long', 'cheek', 'cheekY', 'jaw', 'jawY', 'point', 'chin'],
+  brow: ['browX', 'browY', 'browLong', 'browThick', 'browArch', 'browTilt'],
+  eye: ['eyeX', 'eyeY', 'eyeWide', 'eyeOpen', 'eyeSize', 'eyeTilt'],
+  nose: ['noseX', 'noseLong', 'noseWide', 'noseTall', 'noseZ', 'bridge', 'noseUp'],
+  mouth: ['mouthX', 'mouthY', 'mouthWide', 'lips', 'lipTop', 'corner', 'mouthZ'],
 } as const;
+/** What is changed across and upwards at once, with one finger on a square; `turned` measures grow to the left or downwards. The others have a slider each. */
+export const PADS = {
+  outline: [['whole', 'wide', 'long'], ['cheek', 'cheek', 'cheekY'], ['jaw', 'jaw', 'jawY'], ['chin', 'point', 'chin']],
+  brow: [['place', 'browX', 'browY'], ['size', 'browLong', 'browThick']],
+  eye: [['place', 'eyeX', 'eyeY'], ['size', 'eyeWide', 'eyeOpen']],
+  nose: [['place', 'noseX', 'noseLong'], ['size', 'noseWide', 'noseTall']],
+  mouth: [['place', 'mouthX', 'mouthY'], ['size', 'mouthWide', 'lips']],
+} as const satisfies Record<keyof typeof MEASURES, readonly (readonly [string, string, string])[]>;
+export type Pad = (typeof PADS)[Part][number][0];
+export const turned: readonly Measure[] = ['point', 'noseLong'];
 export type Part = keyof typeof MEASURES;
 export type Measure = (typeof MEASURES)[Part][number];
 export type Form = Partial<Record<Measure, number>>;
@@ -43,8 +53,10 @@ export function formOf(raw: unknown): Form | undefined {
   const own = ALL.map((k) => [k, typeof r[k] === 'number' && Number.isFinite(r[k]) ? Math.round(Math.min(100, Math.max(-100, r[k] as number))) : 0] as const).filter(([, v]) => v);
   return own.length ? Object.fromEntries(own) : undefined;
 }
-/** Another face, not too far from hers. */
-export const anyForm = (random = Math.random) => formOf(Object.fromEntries(ALL.map((k) => [k, (random() + random() - 1) * 75])));
+/** Another face, not too far from hers, and with nose and mouth in the middle. */
+export const anyForm = (random = Math.random) => formOf(Object.fromEntries(ALL.map((k) => [k, k === 'noseX' || k === 'mouthX' ? 0 : (random() + random() - 1) * 70])));
+/** The same face with one part of it as it was at first. */
+export const without = (form: Form | undefined, part: Part) => formOf(Object.fromEntries(Object.entries(form ?? {}).filter(([k]) => !(MEASURES[part] as readonly string[]).includes(k))));
 export const TRAITS = Object.keys(LOOKS) as Trait[];
 /** What is chosen together: things to wear, and things to paint. */
 export const WORN = ['wear', 'dye', 'hair', 'tint'] as const;
