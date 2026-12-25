@@ -4,7 +4,8 @@ import {
 import type { View } from '../core/rig';
 import { clamp, ease, easeInOut, mix } from '../core/director';
 import { GLSL, uniforms } from '../core/shared';
-import type { Portrait } from '../face/portrait';
+import { Gentle } from '../face/gentle';
+import type { Finale } from '../face/scene';
 import type { Stage } from '../stage';
 import type { Lang } from '../ui/text';
 import { drawSeal } from '../ui/seal';
@@ -62,7 +63,7 @@ export class Ato extends Work {
   private offered = false;
   private lastPoint = 0;
   /** The face that returns in the finale, once it has arrived. */
-  private portrait: Portrait | null = null;
+  private portrait: Finale | null = null;
   private asked = false;
   private view: View = { eye: new Vector3(), at: new Vector3(), fov: 42 };
   private bearing = NaN;
@@ -340,10 +341,17 @@ export class Ato extends Work {
       this.lastPoint = p.i;
     }
 
-    // While the visitor walks to the table, the face is already on its way.
-    if (!this.asked && !this.awake && s.save.awake.length === 6 && !s.director.playing) {
+    // While the visitor walks to the table, the face is already on its way; never behind the door, or a device
+    // that cannot bear it could not even be opened again.
+    if (!this.asked && s.walking && !this.awake && s.save.awake.length === 6 && !s.director.playing) {
       this.asked = true;
-      void import('../face/portrait').then((m) => m.Portrait.load(s)).then((p) => (this.awake ? p.leave() : (this.portrait = p))).catch((e) => console.warn(e));
+      if (s.fine()) {
+        s.bearing(true);
+        void import('../face/portrait').then((m) => m.Portrait.load(s)).then((p) => (this.awake ? this.release(p) : (this.portrait = p))).catch((e) => {
+          s.bearing(false);
+          console.warn(e);
+        });
+      } else this.portrait = new Gentle(s);
     }
     if (here && !this.awake && !this.closing && s.save.awake.length === 6 && r < 3.2 && s.walking && !s.director.playing) void this.finale();
   }
@@ -353,6 +361,11 @@ export class Ato extends Work {
     const e = this.s.rig.eye;
     const l = Math.hypot(e.x, e.z) || 1;
     return new Vector3((e.x / l) * 0.5, h, (e.z / l) * 0.5);
+  }
+
+  private release(face: Finale) {
+    face.leave();
+    this.s.bearing(false);
   }
 
   /** The night ends. */
@@ -386,7 +399,7 @@ export class Ato extends Work {
       const { ground, grown } = this;
       ground.mesh.visible = true;
       // Whether there is a face is decided in the dark before it: a late one leaves the flight as it is.
-      let face: Portrait | null = null;
+      let face: Finale | null = null;
       const cue = new Set<number>();
       const once = (n: number, now: number, fn: () => void) => {
         if (now >= n && !cue.has(n)) {
@@ -397,14 +410,15 @@ export class Ato extends Work {
       const LENGTH = 86;
       await s.director.to(LENGTH, (q) => {
         const t = q * LENGTH;
-        if (t < FACE - 1.2) face = this.portrait;
+        // The gentle one has no other face than the one that is put on in the air.
+        if (t < FACE - 1.2) face = this.portrait instanceof Gentle && !s.figure.faced ? null : this.portrait;
         s.dawn(clamp((t - 30) / 38));
         const back = FACE + (face?.length ?? 0);
         if (face && t >= FACE && t < back) s.engine.fade = face.play(t - FACE, view);
         else {
           s.engine.fade = flight(t, view) * (face ? ease(clamp(Math.max(FACE - 0.1 - t, t - back))) : 1);
           if (t >= back && this.portrait) {
-            this.portrait.leave();
+            this.release(this.portrait);
             this.portrait = null;
           }
         }

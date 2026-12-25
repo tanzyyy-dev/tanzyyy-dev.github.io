@@ -4,6 +4,7 @@ import {
 import { clamp, mix } from '../core/director';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
+import type { Act } from '../world/figure';
 import type { Form, Fringe, Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
@@ -53,7 +54,7 @@ export class Small {
   readonly locks: Tresses;
   private tresses: Mesh<BufferGeometry, ShaderMaterial> | null = null;
   readonly tint = new Vector3(0.0100, 0.0068, 0.0054);
-  private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: new Vector2() }, uSmile: { value: 0.1 }, uBrows: { value: new Vector3() }, uMouth: { value: new Vector3() }, uGap: { value: new Vector4(0, -0.0690, 0.0135, 0.0195) }, uCorner: { value: 0 } };
+  private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: new Vector2() }, uSmile: { value: 0.1 }, uBrows: { value: new Vector3() }, uMouth: { value: new Vector3() }, uGap: { value: new Vector4(0, -0.0690, 0.0135, 0.0195) }, uCorner: { value: 0 }, uDusk: { value: 0 } };
 
   /** The whole head for whoever takes the hood down, or only what a hood shows. */
   static async load(whole = false) {
@@ -409,7 +410,16 @@ export class Small {
     }));
   }
 
+  private part: Act | null = null;
+  act(part: Act | null) {
+    // She is found as the scene begins, without having to get there.
+    if (part && !this.part) this.head.set(0, -part.nod);
+    this.part = part;
+    this.own.uDusk.value = part?.veil ?? 0;
+  }
+
   update(dt: number, time: number, p: Player, eye: Vector3) {
+    const { part } = this;
     // Whoever comes round to the front and is near is looked at, and after a moment smiled at; but nobody is stared at.
     const [s, c] = [Math.sin(p.heading), Math.cos(p.heading)];
     const { to } = this;
@@ -437,6 +447,7 @@ export class Small {
     if (p.speed >= 0.6) this.look = 'far';
     // Before the mirror she looks at herself.
     if (this.posing && sees) this.look = 'viewer';
+    if (part) [this.look, this.aside, this.turn] = [part.meet > 0.3 ? 'viewer' : 'far', 0, 1];
     const drift = Math.sin(time * 0.37) * 0.05 + Math.sin(time * 0.83 + 1) * 0.03;
     let [round, up] = this.look === 'viewer' ? viewer : [this.aside + drift, 0];
     if (this.look === 'dog') {
@@ -457,7 +468,8 @@ export class Small {
     this.much += (wish - this.much) * k(this.posing ? 5 : 2.2);
     const { much } = this;
     if (mien) up = mix(up, up + (mien.look ?? 0) * 2, much);
-    const [hx, hy] = [this.posing ? clamp(round * 0.80, -0.55, 0.55) : clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72 + much * (mien?.nod ?? 0), -0.24, 0.20)];
+    let [hx, hy] = [this.posing ? clamp(round * 0.80, -0.55, 0.55) : clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72 + much * (mien?.nod ?? 0), -0.24, 0.20)];
+    if (part) [hx, hy] = [hx * 0.35 * part.meet, -part.nod];
     this.head.x += (hx + Math.sin(time * 0.61) * 0.012 + Math.sin(time * 0.29 + 2) * 0.014 - this.head.x) * k(2.4);
     this.head.y += (hy + Math.sin(time * 1.5 - 0.6) * 0.007 + Math.sin(time * 0.43) * 0.010 - this.head.y) * k(2.2);
     // Eyes are never quite still.
@@ -486,6 +498,7 @@ export class Small {
     this.fresh += ((warm > 0.5 ? 0 : 1) - this.fresh) * k(warm > 0.5 ? 0.35 : 0.8);
     const glad = this.look === 'dog' ? 0.52 : mix(0.28, 0.5 + 0.28 * this.fresh, warm);
     this.smile += (mix(glad, mien?.smile ?? 0, much) + 0.05 * Math.sin(time * 0.47) - this.smile) * k(1.5);
+    if (part) this.smile = 0.1 + 0.72 * part.smile;
 
     this.next -= dt;
     if (this.next < 0) {
@@ -495,9 +508,9 @@ export class Small {
     // Whoever is about to nod off blinks slowly.
     const heavy = (mien?.heavy ?? 0) * much;
     this.shut = Math.min(1, this.shut + dt / (0.32 + 1.1 * heavy));
-    const b = this.shut < 0.3 ? this.shut / 0.3 : 1 - (this.shut - 0.3) / 0.7;
+    const b = part ? 0 : this.shut < 0.3 ? this.shut / 0.3 : 1 - (this.shut - 0.3) / 0.7;
     this.resting -= dt;
-    this.held += ((this.resting > 0 ? 1 : 0) - this.held) * k(5);
+    this.held = part ? 1 - part.open : this.held + ((this.resting > 0 ? 1 : 0) - this.held) * k(5);
     // The lids go with the eyes: up with them and down with them.
     const wide = OPEN - (this.form?.eye.open ?? 0) - this.gaze.y * 0.9;
     const shut = Math.max(b * b * (3 - 2 * b), this.held);

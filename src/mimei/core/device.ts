@@ -16,6 +16,9 @@ export interface Device {
  */
 export const handheld = ({ coarse, fingers, agent }: Device) => coarse || /iPhone|iPad|iPod|Android/.test(agent) || (/Macintosh/.test(agent) && fingers > 1);
 
+/** Of those the ones that are no phones. They draw more, but close a page as early. */
+export const tablet = (d: Device) => handheld(d) && !/iPhone|iPod|Android.*Mobile/.test(d.agent);
+
 export const device = (): Device => ({ coarse: matchMedia('(pointer: coarse)').matches, fingers: navigator.maxTouchPoints || 0, agent: navigator.userAgent });
 
 const DAY = 24 * 3600e3;
@@ -31,10 +34,14 @@ type Shelf = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export class Watch {
   private open = 'mimei-open';
   private fell = 'mimei-fell';
+  private load = 'mimei-load';
+  private heavy = 'mimei-heavy';
   readonly careful: boolean;
   private over = false;
   constructor(private shelf: Shelf | null, private now = () => Date.now()) {
-    if (this.get(this.open)) this.put(this.fell, String(this.now()));
+    if (this.get(this.open)) this.note();
+    this.put(this.open, null);
+    this.put(this.load, null);
     const since = this.now() - Number(this.get(this.fell) ?? NaN);
     this.careful = since >= 0 && since < DAY;
     if (!this.careful) this.put(this.fell, null);
@@ -47,10 +54,23 @@ export class Watch {
   fall() {
     this.over = true;
     this.put(this.open, null);
-    this.put(this.fell, String(this.now()));
+    this.note();
   }
-  chosen() {
+  private note() {
+    this.put(this.fell, String(this.now()));
+    if (this.get(this.load)) this.put(this.heavy, '1');
+  }
+  chosen(high = false) {
     this.put(this.fell, null);
+    if (high) this.put(this.heavy, null);
+  }
+  /** The heaviest thing of all, the fine portrait of the finale, is there or not. */
+  bearing(on: boolean) {
+    this.put(this.load, on ? '1' : null);
+  }
+  /** It was too much once, and that is not forgotten after a day: it would be again. */
+  get tooHeavy() {
+    return this.careful || !!this.get(this.heavy);
   }
   private get(k: string) {
     try {
