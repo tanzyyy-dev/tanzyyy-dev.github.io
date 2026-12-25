@@ -17,6 +17,61 @@ export const PAINT = /* glsl */ `
     skin = mix(skin, mix(max(skin, broad), broad, 0.45), on);
     skin *= mix(vec3(1.0), uTone, smoothstep(0.035, 0.12, dot(skin, vec3(0.3, 0.59, 0.11))));
   }
+  uniform vec4 uBrow[2];  /* from, to, begins, peaks; ends, at, half, kind: see BROWS */
+  uniform vec4 uBrowInk;  /* its colour, and whether anything is done at all */
+  /* The skin next to a brow, as it would be without one. */
+  vec3 beside(vec2 q, float lod) {
+    vec3 c = textureLod(uSkin, q / 1024.0, lod).rgb;
+    c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.80) * vec3(1.0, 1.0, 1.04);
+    return c * uTone;
+  }
+  /* Single hairs, all lying one way: a from the beginning of the brow, b down from its middle. */
+  float strands(float a, float b, float lean) {
+    float s = (a * sin(lean) + b * cos(lean)) / 2.3, l = a * cos(lean) - b * sin(lean), most = 0.0;
+    for (int i = 0; i < 2; i++) {
+      float k = s + 0.5 * float(i), id = floor(k) + 57.0 * float(i), v = l / 17.0 + hash12(vec2(id, 3.0)), n = fract(v);
+      float bent = fract(k) - 0.5 + 0.22 * (n - 0.5);
+      most = max(most, smoothstep(0.42, 0.10, abs(bent) + 0.22 * n) * smoothstep(0.0, 0.12, n) * (0.55 + 0.45 * hash12(vec2(id, floor(v)))));
+    }
+    return most;
+  }
+  void brows(vec2 uv, inout vec3 skin) {
+    if (uBrowInk.w <= 0.0) return;
+    vec2 p = uv * 1024.0, m = vec2(abs(p.x - 511.5), p.y);
+    if (m.x > 190.0 || m.y < 200.0 || m.y > 318.0) return;
+    float px = max(length(dFdx(p)), length(dFdy(p)));
+    float hand = p.x < 511.5 ? -1.0 : 1.0;
+    /* Her own brow is whatever is darker here than the skin above and below it. */
+    float low = m.x < 70.0 ? mix(314.0, 294.0, smoothstep(44.0, 70.0, m.x)) : mix(294.0, 287.0, smoothstep(70.0, 105.0, m.x));
+    vec3 plain = mix(beside(vec2(511.5 + hand * m.x, 238.0), 3.0), beside(vec2(511.5 + hand * m.x, low), 2.0), smoothstep(244.0, low, m.y));
+    float here = smoothstep(24.0, 32.0, m.x) * smoothstep(184.0, 172.0, m.x) * smoothstep(240.0, 247.0, m.y) * smoothstep(low + 1.0, low - 5.0, m.y);
+    float dark = 1.0 - dot(textureLod(uSkin, uv, 0.0).rgb * uTone, vec3(0.3, 0.59, 0.11)) / max(dot(plain, vec3(0.3, 0.59, 0.11)), 1e-3);
+    if (uBrow[1].w < 0.5) {
+      skin = mix(skin, mix(plain, uBrowInk.rgb * (1.30 - 0.55 * dark), clamp(1.08 * dark, 0.0, 0.95)), here * smoothstep(0.03, 0.14, dark));
+      return;
+    }
+    skin = mix(skin, plain, here * smoothstep(-0.02, 0.07, dark));
+    float a = m.x - uBrow[0].x, t = a / (uBrow[0].y - uBrow[0].x), half_ = uBrow[1].z, at = uBrow[1].y;
+    if (uBrow[1].w > 1.5) {
+      /* High on the forehead, dabbed on with a finger. */
+      vec2 q = vec2((t - 0.5) * 2.0, (m.y - mix(uBrow[0].z, uBrow[1].x, t)) / half_);
+      skin = mix(skin, uBrowInk.rgb, 0.80 * smoothstep(1.15, 0.35, length(q)));
+      return;
+    }
+    if (t < -0.05 || t > 1.05) return;
+    float mid = t < at ? mix(uBrow[0].z, uBrow[0].w, sin(1.5708 * clamp(t / at, 0.0, 1.0))) : mix(uBrow[0].w, uBrow[1].x, pow((t - at) / (1.0 - at), 1.7));
+    float b = m.y - mid, thick = half_ * mix(0.80, 1.0, smoothstep(0.0, 0.22, t)) * mix(1.0, 0.22, smoothstep(0.42, 1.0, t));
+    float off = abs(b) / thick;
+    float inner = smoothstep(0.42, 0.14, t), outer = smoothstep(0.45, 0.80, t);
+    /* Upwards at the nose, then along the brow; those from above and from below meet at its end. */
+    float upper = smoothstep(0.5, -0.5, b / thick);
+    float hairs = mix(mix(strands(a, b, 0.52), strands(a, b, 0.16), upper), strands(a, b, 1.02), inner);
+    hairs = mix(hairs, mix(strands(a, b, 0.10), strands(a, b, -0.30), upper), outer);
+    hairs = mix(hairs, 0.42, smoothstep(0.9, 2.4, px));
+    float body = smoothstep(1.30, 0.50, off) * smoothstep(-0.03, 0.20, t) * smoothstep(1.03, 0.90, t);
+    float loose_ = smoothstep(1.75, 0.9, off) * smoothstep(-0.05, 0.08, t) * smoothstep(1.05, 0.92, t);
+    skin = mix(skin, uBrowInk.rgb, clamp(body * (0.40 + 0.46 * hairs) + 0.30 * loose_ * hairs, 0.0, 0.92));
+  }
   float inkEdge(float d, float px) { return smoothstep(px, -px, d); }
   float petal(vec2 q, float n, float turn) { float a = atan(q.x, -q.y) + turn, k = 6.2831853 / n; return abs(mod(a + 0.5 * k, k) - 0.5 * k); }
   /* e: from the middle of the eye, outwards and down; the result is how far outside the lids. */

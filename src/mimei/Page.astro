@@ -369,6 +369,8 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     #hint[data-beside='1'] { text-align: left; font-size: clamp(12px, 3.7vw, 14px); }
     #cry { --top: calc(env(safe-area-inset-top) + 62px + max(100px, var(--title, 0px) + 14px)); --below: calc(env(safe-area-inset-bottom) + 178px); right: calc(env(safe-area-inset-right) + 20px); }
     [data-lang='ja'] #cry { max-height: none; }
+    /* All headings are seen at once: one beyond the edge would never be looked for. */
+    #wardrobe .tabs { flex-wrap: wrap; justify-content: center; }
     #wardrobe .mixer { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
     #wardrobe .mixer label { grid-column: 1; grid-template-columns: 4.4em minmax(0, 1fr); }
     #wardrobe .mixer input[type='color'] { grid-area: 1 / 2 / 3 / 3; width: 64px; height: 64px; }

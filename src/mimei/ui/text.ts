@@ -511,7 +511,7 @@ const ja: Text = {
     first: 'もとの姿',
     mixer: { hue: '色合い', depth: '鮮やかさ', light: '明るさ', pick: '色を選ぶ', back: '色見本' },
     my: {
-      traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', cheeks: '頬', mark: '文様', mood: '表情' },
+      traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', brows: '眉', lashes: 'まつ毛', cheeks: '頬', mark: '文様', mood: '表情' },
       kinds: {
         wear: { cloak: 'いつもの外套', down: 'フードを下ろす', robe: '長衣', haori: '羽織と袴', dress: 'ドレス' },
         dye: { night: '夜', indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り', mixed: '色を作る' },
@@ -520,6 +520,8 @@ const ja: Text = {
         base: { bare: '素肌', even: '整え肌', dewy: '艶肌', porcelain: '白磁', petal: '桜肌', honey: '蜂蜜', amber: '琥珀', umber: '栗皮', mixed: '色を作る' },
         lips: { bare: 'なし', cherry: '桜', red: '紅', grape: '葡萄', beetle: '玉虫', coral: '珊瑚', rose: '薔薇', nude: '肌色', mixed: '色を作る' },
         eyes: { bare: 'なし', wisteria: '藤', vermilion: '朱', gold: '金', ink: '墨', petal: '花びら', smoke: '煙', celadon: '青磁', mixed: '色を作る' },
+        brows: { own: '自然', straight: '平行', arch: '弓なり', thick: '太め', thin: '細め', droop: '下がり', sharp: '上がり', court: '麿眉' },
+        lashes: { own: '自然', long: '長め', full: '濃いめ', cat: '目尻長め', tuft: '束', doll: '人形', snow: '雪' },
         cheeks: { bare: 'なし', peach: '桃', evening: '夕映え', freckles: 'そばかす', tipsy: 'ほろ酔い', glow: '真珠', mixed: '色を作る' },
         mark: { none: 'なし', blossom: '花', moon: '月', ring: '環', stars: '星', waves: '波', mole: '泣きぼくろ' },
         mood: { calm: '自然', smile: '微笑み', laugh: '笑顔', wink: '片目', wonder: '驚き', wistful: '憂い', sulk: 'すねる', drowsy: 'まどろみ' },
@@ -835,7 +837,7 @@ const en: Text = {
     first: 'As I came',
     mixer: { hue: 'Hue', depth: 'Depth', light: 'Light', pick: 'Pick a colour', back: 'Swatches' },
     my: {
-      traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look' },
+      traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', brows: 'Brows', lashes: 'Lashes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look' },
       kinds: {
         wear: { cloak: 'The old cloak', down: 'Hood down', robe: 'Long robe', haori: 'Haori and hakama', dress: 'Dress' },
         dye: { night: 'Night', indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed', mixed: 'Mix my own' },
@@ -844,6 +846,8 @@ const en: Text = {
         base: { bare: 'Bare', even: 'Even', dewy: 'Dewy', porcelain: 'Porcelain', petal: 'Petal', honey: 'Honey', amber: 'Amber', umber: 'Umber', mixed: 'Mix my own' },
         lips: { bare: 'Bare', cherry: 'Cherry', red: 'Red', grape: 'Grape', beetle: 'Jewel beetle', coral: 'Coral', rose: 'Rose', nude: 'Nude', mixed: 'Mix my own' },
         eyes: { bare: 'Bare', wisteria: 'Wisteria', vermilion: 'Vermilion', gold: 'Gold', ink: 'Ink', petal: 'Petal', smoke: 'Smoke', celadon: 'Celadon', mixed: 'Mix my own' },
+        brows: { own: 'Natural', straight: 'Straight', arch: 'Arched', thick: 'Bold', thin: 'Slender', droop: 'Drooping', sharp: 'Rising', court: 'Court dabs' },
+        lashes: { own: 'Natural', long: 'Long', full: 'Full', cat: 'Long corners', tuft: 'Tufts', doll: 'Doll', snow: 'Snow' },
         cheeks: { bare: 'Bare', peach: 'Peach', evening: 'Evening', freckles: 'Freckles', tipsy: 'Tipsy', glow: 'Pearl', mixed: 'Mix my own' },
         mark: { none: 'None', blossom: 'Blossom', moon: 'Moon', ring: 'Ring', stars: 'Stars', waves: 'Waves', mole: 'Beauty mark' },
         mood: { calm: 'Natural', smile: 'Smile', laugh: 'Beam', wink: 'Wink', wonder: 'Wonder', wistful: 'Wistful', sulk: 'Sulk', drowsy: 'Drowsy' },

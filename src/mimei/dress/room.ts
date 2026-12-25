@@ -234,8 +234,8 @@ export class Room implements Realm {
     const { s } = this;
     const to = me.looksOf({ ...s.save.me!, [k]: me.MIXED, mix: { ...s.save.me!.mix, [k]: hex } });
     s.save.me = to;
+    if (k !== 'dye') s.figure.paint(to);
     if (k === 'dye' || k === 'tint') void s.wardrobe().then((o) => o.dress(s.save.me!)).catch(console.warn);
-    else s.figure.paint(to);
   }
   private mixDog(hex: string) {
     const { s, pup } = this;

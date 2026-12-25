@@ -11,6 +11,8 @@ export const LOOKS = {
   base: ['bare', 'even', 'dewy', 'porcelain', 'petal', 'honey', 'amber', 'umber', MIXED],
   lips: ['bare', 'cherry', 'red', 'grape', 'beetle', 'coral', 'rose', 'nude', MIXED],
   eyes: ['bare', 'wisteria', 'vermilion', 'gold', 'ink', 'petal', 'smoke', 'celadon', MIXED],
+  brows: ['own', 'straight', 'arch', 'thick', 'thin', 'droop', 'sharp', 'court'],
+  lashes: ['own', 'long', 'full', 'cat', 'tuft', 'doll', 'snow'],
   cheeks: ['bare', 'peach', 'evening', 'freckles', 'tipsy', 'glow', MIXED],
   mark: ['none', 'blossom', 'moon', 'ring', 'stars', 'waves', 'mole'],
   mood: ['calm', 'smile', 'laugh', 'wink', 'wonder', 'wistful', 'sulk', 'drowsy'],
@@ -25,15 +27,15 @@ export type Looks = Chosen & { mix?: Partial<Record<Hued, string>> };
 export const TRAITS = Object.keys(LOOKS) as Trait[];
 /** What is chosen together: things to wear, and things to paint. */
 export const WORN = ['wear', 'dye', 'hair', 'tint'] as const;
-export const PAINTED = ['base', 'lips', 'eyes', 'cheeks', 'mark'] as const;
+export const PAINTED = ['base', 'lips', 'eyes', 'brows', 'lashes', 'cheeks', 'mark'] as const;
 /** How she likes to look at people. */
 export const FELT = ['mood'] as const;
 /** What is drawn on the skin, in the order of the shader. */
 const DRAWN = ['lips', 'eyes', 'cheeks', 'mark'] as const;
 
 /** As one came through the night. */
-export const FIRST: Looks = { wear: 'cloak', dye: 'night', hair: 'own', tint: 'black', base: 'bare', lips: 'bare', eyes: 'bare', cheeks: 'bare', mark: 'none', mood: 'calm' };
-export const BARE = { base: 'bare', lips: 'bare', eyes: 'bare', cheeks: 'bare', mark: 'none' } as const;
+export const FIRST: Looks = { wear: 'cloak', dye: 'night', hair: 'own', tint: 'black', base: 'bare', lips: 'bare', eyes: 'bare', brows: 'own', lashes: 'own', cheeks: 'bare', mark: 'none', mood: 'calm' };
+export const BARE = { base: 'bare', lips: 'bare', eyes: 'bare', brows: 'own', lashes: 'own', cheeks: 'bare', mark: 'none' } as const;
 
 /** Whatever was remembered, with everything unknown put right. */
 export function looksOf(raw: unknown): Looks {
@@ -66,6 +68,37 @@ export const BASES: Record<Exclude<Looks['base'], typeof MIXED>, { tone: Tone; c
   honey: { tone: [0.94, 0.84, 0.68], cover: 1, dew: 0.25 },
   amber: { tone: [0.66, 0.53, 0.40], cover: 1, dew: 0.35 },
   umber: { tone: [0.35, 0.265, 0.205], cover: 1, dew: 0.45 },
+};
+/**
+ * Brows, in 1024ths of the skin picture: where they begin and end, counted from the middle of the face; the height of
+ * their beginning, their highest point and their end; how far along that point is; half their thickness; 1: hairs, 2: only colour.
+ * The face falls away to the side: what is to look level has to rise there.
+ */
+export const BROWS: Record<Exclude<Looks['brows'], 'own'>, [from: number, to: number, begins: number, peaks: number, ends: number, at: number, half: number, kind: 1 | 2]> = {
+  straight: [35, 166, 287, 269, 260, 0.70, 9.5, 1],
+  arch: [38, 172, 286, 248, 268, 0.62, 8.5, 1],
+  thick: [32, 170, 288, 262, 263, 0.66, 14, 1],
+  thin: [40, 176, 284, 252, 268, 0.58, 5.2, 1],
+  droop: [40, 166, 266, 262, 279, 0.30, 8.5, 1],
+  sharp: [36, 178, 294, 249, 246, 0.86, 9.5, 1],
+  court: [54, 124, 231, 221, 219, 0.5, 15, 2],
+};
+/** How her lashes differ from those she was born with. */
+export interface Fringe {
+  /** Length above and below, as multiples; how much more of it in the middle and at the temple. */
+  long: number; under: number; middle?: number; temple?: number;
+  /** How far they are curled up, how closely they stick together in tufts, how thick they are. */
+  curl?: number; tuft?: number; thick: number;
+  tone?: Tone;
+}
+export const LASHES: Record<Looks['lashes'], Fringe | null> = {
+  own: null,
+  long: { long: 1.55, under: 1.15, curl: 0.35, thick: 1.15 },
+  full: { long: 1.25, under: 1.25, curl: 0.20, thick: 2.1 },
+  cat: { long: 0.95, under: 1, temple: 0.95, curl: 0.25, thick: 1.5 },
+  tuft: { long: 1.25, under: 1.5, curl: 0.20, tuft: 0.72, thick: 1.5 },
+  doll: { long: 1.05, under: 2.1, middle: 0.75, curl: 0.55, thick: 1.6 },
+  snow: { long: 1.25, under: 1.2, curl: 0.30, thick: 1.35, tone: [0.62, 0.64, 0.68] },
 };
 /** What makes up a look on her face: amounts of the movements in `moods.bin`, how far each lid is shut (less than 0: opened wide), and where head and eyes go. */
 export interface Mien { smile: number; joy?: number; raise?: number; worry?: number; down?: number; pout?: number; gape?: number; lids?: [her_left: number, her_right: number]; cast?: number; heavy?: number; nod?: number; look?: number }
@@ -121,4 +154,19 @@ const DEEP: Tone = [0.115, 0.068, 0.046];
 export function baseOf(l: Looks) {
   const c = mixed(l, 'base');
   return c ? { tone: c.map((v, i) => Math.hypot(v, DEEP[i]) / SKIN[i]) as Tone, cover: 1, dew: 0.25 } : (BASES[l.base as keyof typeof BASES] ?? BASES.bare);
+}
+const light = ([r, g, b]: Tone) => 0.3 * r + 0.59 * g + 0.11 * b;
+/** Brows have the colour of the hair, a little softer than black and always to be told from the skin. */
+export function browOf(l: Looks): Tone {
+  const hair = tintOf(l);
+  const skin = light(baseOf(l).tone.map((v, i) => v * SKIN[i]) as Tone);
+  // Like the skin it would be lost on it: such hair is darkened there, dark and white hair stays what it is.
+  const near = light(hair) / skin;
+  const own = near < 1 ? Math.max(0, 1 - near / 0.55) : Math.min(1, (near - 1) / 0.7);
+  return hair.map((v, i) => v * (0.5 + 0.45 * own) + [0.021, 0.014, 0.011][i]) as Tone;
+}
+/** Shape and colour for the shader. Her own brows under her own hair are left as they are. */
+export function browsOf(l: Looks) {
+  const shape = l.brows === 'own' ? null : BROWS[l.brows];
+  return { shape: shape ?? [0, 0, 0, 0, 0, 0, 0, 0], tone: browOf(l), on: shape || l.tint !== 'black' ? 1 : 0 };
 }

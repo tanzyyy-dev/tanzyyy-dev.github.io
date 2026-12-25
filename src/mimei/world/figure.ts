@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
-import { FIRST, MIENS, baseOf, mixed, painted, type Looks, type Mien } from '../wear/me';
+import { FIRST, LASHES, MIENS, baseOf, browsOf, mixed, painted, tintOf, type Fringe, type Looks, type Mien } from '../wear/me';
 import type { Outfit } from '../wear/outfit';
 
 /**
@@ -51,6 +51,9 @@ export interface Face {
   rest(seconds: number): void;
   /** The look on it. */
   feel(mien: Mien | null, held: boolean): void;
+  fringe(kind: Fringe | null): void;
+  /** The hair that shows under the hood has its own colour as well. */
+  dye?(hair: readonly number[]): void;
 }
 
 export const shape = /* glsl */ `
@@ -180,6 +183,8 @@ export class Figure {
     uMix: { value: [new Vector3(), new Vector3(), new Vector3()] },
     uTone: { value: new Vector3(1, 1, 1) },
     uVeil: { value: new Vector2(0, 0) },
+    uBrow: { value: [new Vector4(), new Vector4()] },
+    uBrowInk: { value: new Vector4() },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
   });
@@ -350,10 +355,17 @@ export class Figure {
     const { tone, cover, dew } = baseOf(me);
     this.own.uTone.value.set(...tone);
     this.own.uVeil.value.set(cover, dew);
+    const { shape, tone: ink, on } = browsOf(me);
+    this.own.uBrow.value.forEach((v, i) => v.fromArray(shape, i * 4));
+    this.own.uBrowInk.value.set(...ink, on);
+    this.lashes = me.lashes;
+    this.hair = tintOf(me);
     this.mood = me.mood;
     this.feel();
   }
   private mood = FIRST.mood;
+  private lashes = FIRST.lashes;
+  private hair = tintOf(FIRST);
   private held = false;
   /** Before a mirror a look is kept; elsewhere it is only how she greets whoever comes near. */
   pose(held: boolean) {
@@ -361,7 +373,11 @@ export class Figure {
     this.feel();
   }
   private feel() {
-    for (const f of [this.face, this.outfit]) f?.feel(MIENS[this.mood], this.held);
+    this.face?.dye?.(this.hair);
+    for (const f of [this.face, this.outfit]) {
+      f?.feel(MIENS[this.mood], this.held);
+      f?.fringe(LASHES[this.lashes]);
+    }
   }
   rest(seconds: number) {
     if (this.worn === 'hood') this.face?.rest(seconds);
