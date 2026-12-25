@@ -27,7 +27,7 @@ export interface UiActions {
 /** What can be worn, in rows of one kind each. */
 export interface Wardrobe {
   name: string;
-  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void; mix?: Mix }[];
+  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void; mix?: Mix; sliders?: Slider[] }[];
   now(): Record<string, string>;
   /** A row that has no effect at the moment. One with `go` leads to another panel instead. */
   idle(key: string): boolean;
@@ -40,6 +40,8 @@ export interface Wardrobe {
   done: [name: string, fn: () => void];
   mixer?: Mixer;
 }
+/** Something between -100 and 100, in the middle at first. */
+export interface Slider { name: string; now(): number; set(v: number): void; done(): void }
 export interface Mixer { hue: string; depth: string; light: string; pick: string; back: string }
 /** A colour of one's own, as #rrggbb: the option that stands for it, and what happens while and after it is changed. */
 export interface Mix { id: string; now(): string; set(hex: string): void; done(): void }
@@ -441,7 +443,7 @@ export class Ui {
         if (!w.rows[i].go) b.setAttribute('aria-pressed', String(w.rows[i] === row));
         (b as HTMLButtonElement).disabled = w.idle(w.rows[i].key);
       });
-      if (!mixing) [...options.children].forEach((b, i) => b.setAttribute('aria-pressed', String(row.options[i].id === now[row.key])));
+      if (!mixing && !row.sliders) [...options.children].forEach((b, i) => b.setAttribute('aria-pressed', String(row.options[i].id === now[row.key])));
     };
     let mixing = false;
     const turn = (to: Wardrobe['rows'][number], ready = false) => {
@@ -449,7 +451,8 @@ export class Ui {
       w.open?.(row.key);
       options.setAttribute('aria-label', row.name);
       mixing = !!row.mix && !!w.mixer && !ready && w.now()[row.key] === row.mix.id;
-      if (mixing) options.replaceChildren(mixer(row.mix!, w.mixer!, button(w.mixer!.back, () => {
+      if (row.sliders) options.replaceChildren(shaper(row.sliders));
+      else if (mixing) options.replaceChildren(mixer(row.mix!, w.mixer!, button(w.mixer!.back, () => {
         turn(row, true);
         options.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
       })));
@@ -478,7 +481,7 @@ export class Ui {
       fn();
       if (w.idle(row.key)) turn(w.rows[0]);
       // What was mixed may have been laid aside, or the other way round.
-      else if (mixing) turn(row);
+      else if (mixing || row.sliders) turn(row);
       paint();
     })), button(w.done[0], w.done[1], 'done'));
     // One panel may lead to another: the keys stay in it.
@@ -514,6 +517,30 @@ export class Ui {
     this.ready(false);
     $('#start').textContent = this.text.reopen;
   }
+}
+
+/** Sliders that start in the middle, and find it again. */
+function shaper(all: Slider[]) {
+  const box = Object.assign(document.createElement('div'), { className: 'mixer shaper' });
+  box.append(...all.map((s) => {
+    const q = Object.assign(document.createElement('input'), { type: 'range', min: '-100', max: '100', step: '1', value: String(s.now()) });
+    let held = false;
+    q.addEventListener('pointerdown', () => (held = true));
+    q.addEventListener('input', () => {
+      // Under a finger the middle holds on a little; the keys go through it step by step.
+      if (held && Math.abs(Number(q.value)) < 6) q.value = '0';
+      s.set(Number(q.value));
+    });
+    q.addEventListener('change', () => {
+      held = false;
+      s.done();
+    });
+    const label = Object.assign(document.createElement('label'), { textContent: s.name });
+    label.append(q);
+    return label;
+  }));
+  box.addEventListener('keydown', (e) => e.target instanceof HTMLInputElement && e.key !== 'Escape' && e.stopPropagation());
+  return box;
 }
 
 /** Three sliders and the colour itself, which opens whatever the device has for choosing one. */

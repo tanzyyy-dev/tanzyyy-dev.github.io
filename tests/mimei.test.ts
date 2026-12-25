@@ -7,6 +7,8 @@ import { Player } from '../src/mimei/core/player';
 import { LOOPS } from '../src/mimei/core/sound';
 import { evening, load } from '../src/mimei/core/state';
 import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
+import { mould, pushed } from '../src/mimei/face/mould';
+import { decode } from '../src/mimei/face/packed';
 import { moment } from '../src/mimei/face/portrait';
 import { EVERY, GATES, HALF, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, paved, pilot, spot, trail, type Happening } from '../src/mimei/race/course';
 import { APART, ENTER, HOURS as MOMENTS, PAPERS, SPEED, head, spot as wayOf, where } from '../src/mimei/parade/line';
@@ -536,6 +538,48 @@ test('visitor: a mixed colour begins with the one there is, is kept, and is put 
   assert.ok(!me.alike({ ...red, mix: { lips: '#112233' } }, red));
   assert.ok(me.alike({ ...me.FIRST, mix: { lips: '#112233' } }, me.FIRST));
   assert.deepEqual(me.painted(red), [me.LOOKS.lips.length - 1, 0, 0, 0]);
+});
+
+test('dress: the face can be shaped as far as one likes, and stays a face', () => {
+  assert.equal(me.FIRST.form, undefined);
+  assert.equal(mould(undefined), null);
+  assert.equal(me.formOf({ wide: 0, nose: 5, jaw: 'x', chin: NaN }), undefined);
+  assert.deepEqual(me.looksOf({ form: { wide: 400, chin: -12.4, other: 3 } }).form, { wide: 100, chin: -12 });
+  assert.deepEqual(me.changed(me.looksOf({ form: { chin: 9 } }), 'lips', 'red').form, { chin: 9 });
+  const b = zlib.gunzipSync(fs.readFileSync('public/mimei/face/whole.bin'));
+  const { meta, f } = decode<{ balls: number[][] }>(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer);
+  const all = Object.values(me.MEASURES).flat();
+  const side = (at: ArrayLike<number>, i: number) => {
+    const [p, q, r] = [0, 1, 2].map((k) => f.tri[i + k] * 3);
+    const [u, v] = [[0, 1, 2].map((c) => at[q + c] - at[p + c]), [0, 1, 2].map((c) => at[r + c] - at[p + c])];
+    return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  };
+  // One measure at a time, everything at once, and chance: the skin is never folded over.
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const forms: me.Form[] = all.flatMap((k) => [{ [k]: 100 }, { [k]: -100 }]);
+  for (let i = 0; i < 40; i++) forms.push(Object.fromEntries(all.map((k) => [k, random() < 0.5 ? -100 : 100])));
+  for (const form of forms) {
+    const m = mould(form)!;
+    const at = pushed(f.at, m.push);
+    let folded = 0;
+    for (let i = 0; i < f.tri.length; i += 3) {
+      const [n, o] = [side(at, i), side(f.at, i)];
+      const [ln, lo] = [Math.hypot(...n), Math.hypot(...o)];
+      if (lo > 1e-7 && (n[0] * o[0] + n[1] * o[1] + n[2] * o[2]) / (ln * lo || 1) < 0.1) folded++;
+    }
+    assert.ok(folded <= (Object.keys(form).length > 1 ? 12 : 0), `${JSON.stringify(form)}: ${folded}`);
+    // The lids keep their distance from the ball, or it would come out through them.
+    m.push(meta.balls[0][0], meta.balls[0][1], meta.balls[0][2], []);
+    const ball = pushed(meta.balls[0], m.push);
+    for (let i = 0; i < f.at.length; i += 3) {
+      const d = Math.hypot(...[0, 1, 2].map((c) => f.at[i + c] - meta.balls[0][c]));
+      if (d < 0.018) assert.ok(Math.abs(Math.hypot(...[0, 1, 2].map((c) => at[i + c] - ball[c])) - d * m.eye.size) < 2e-5, JSON.stringify(form));
+    }
+    // Nothing happens to the collar and the crown.
+    for (let i = 0; i < at.length; i += 3) if (f.at[i + 1] < -0.171 || f.at[i + 1] > 0.0605) assert.ok(Math.abs(at[i] - f.at[i]) < 1e-6);
+  }
+  for (let i = 0; i < 20; i++) assert.ok(Object.values(me.anyForm(random) ?? {}).every((v) => Math.abs(v!) <= 75));
 });
 
 test('dress: brows follow the hair and are never lost on the skin, lashes are not', () => {

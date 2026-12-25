@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
-import { FIRST, LASHES, MIENS, baseOf, browsOf, mixed, painted, tintOf, type Fringe, type Looks, type Mien } from '../wear/me';
+import { FIRST, LASHES, MIENS, baseOf, browsOf, mixed, painted, tintOf, type Form, type Fringe, type Looks, type Mien } from '../wear/me';
 import type { Outfit } from '../wear/outfit';
 
 /**
@@ -52,6 +52,7 @@ export interface Face {
   /** The look on it. */
   feel(mien: Mien | null, held: boolean): void;
   fringe(kind: Fringe | null): void;
+  mould(form: Form | undefined): void;
   /** The hair that shows under the hood has its own colour as well. */
   dye?(hair: readonly number[]): void;
 }
@@ -360,12 +361,20 @@ export class Figure {
     this.own.uBrowInk.value.set(...ink, on);
     this.lashes = me.lashes;
     this.hair = tintOf(me);
+    this.form = me.form;
     this.mood = me.mood;
     this.feel();
   }
   private mood = FIRST.mood;
   private lashes = FIRST.lashes;
   private hair = tintOf(FIRST);
+  private form: Form | undefined;
+  /** The shape of the face alone, while it is being changed. */
+  mould(form: Form | undefined) {
+    this.form = form;
+    // The head that is not seen is shaped when it is put on.
+    (this.worn === 'hood' ? this.face : this.outfit)?.mould(form);
+  }
   private held = false;
   /** Before a mirror a look is kept; elsewhere it is only how she greets whoever comes near. */
   pose(held: boolean) {
@@ -374,6 +383,7 @@ export class Figure {
   }
   private feel() {
     this.face?.dye?.(this.hair);
+    this.mould(this.form);
     for (const f of [this.face, this.outfit]) {
       f?.feel(MIENS[this.mood], this.held);
       f?.fringe(LASHES[this.lashes]);
@@ -393,6 +403,7 @@ export class Figure {
   /** How much of the cloak is worn, and in what colours. */
   don(worn: 'hood' | 'cloak' | 'none', wool: readonly number[], lining: readonly number[]) {
     this.worn = worn;
+    this.mould(this.form);
     const [uWool, uLining] = [this.own.uWool.value, this.own.uLining.value];
     uWool.set(wool[0] / 0.102, wool[1] / 0.105, wool[2] / 0.131);
     uLining.set(lining[0] / 0.42, lining[1] / 0.085, lining[2] / 0.045);

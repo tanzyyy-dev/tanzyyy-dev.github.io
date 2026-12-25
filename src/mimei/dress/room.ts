@@ -200,7 +200,8 @@ export class Room implements Realm {
     });
     s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
-  private showMe(face = false) {
+  private showMe(page: 'clothes' | 'face' | 'form' = 'clothes') {
+    const face = page === 'face';
     const { s } = this;
     const t = s.text.dress;
     const now = () => this.s.save.me!;
@@ -210,12 +211,36 @@ export class Room implements Realm {
       options: me.LOOKS[k].map((id) => ({ id: id as string, name: (t.my.kinds[k] as Record<string, string>)[id], tint: css(me.HUES[k]?.[id]) })),
       mix: me.hued(k) ? { id: me.MIXED, now: () => now().mix?.[k] ?? '#808080', set: (hex: string) => this.mix(k, hex), done: () => s.persist() } : undefined,
     });
-    const door = (name: string, to: boolean) => ({ key: '', name, options: [], go: () => this.showMe(to) });
+    const door = (name: string, to: 'clothes' | 'face' | 'form') => ({ key: '', name, options: [], go: () => this.showMe(to) });
     const any = (all: readonly me.Trait[]) => this.wear(me.looksOf({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>((k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k]).filter((id) => id !== me.MIXED), now()[k])])) }));
-    this.closer = face ? 2 : 0;
+    this.closer = page === 'clothes' ? 0 : 2;
+    if (page === 'form') {
+      s.ui.wardrobe({
+        name: t.form,
+        rows: [
+          ...me.PARTS.map((k) => ({
+            key: k as string,
+            name: t.my.parts[k],
+            options: [],
+            sliders: me.MEASURES[k].map((id) => ({ name: t.my.measures[id], now: () => now().form?.[id] ?? 0, set: (v: number) => this.reshape({ ...now().form, [id]: v }), done: () => s.persist() })),
+          })),
+          door(t.face, 'face'), door(t.clothes, 'clothes'),
+        ],
+        now: () => ({}),
+        idle: () => false,
+        tall: true,
+        pick: () => {},
+        acts: [
+          [t.any, () => (this.reshape(me.anyForm()), s.persist())],
+          [t.formless, () => (this.reshape(undefined), s.persist())],
+        ],
+        done: [t.done, () => this.close()],
+      });
+      return;
+    }
     s.ui.wardrobe({
       name: face ? t.face : t.mine,
-      rows: face ? [...me.PAINTED.map(row), ...me.FELT.map(row), door(t.clothes, false)] : [...me.WORN.map(row), door(t.face, true)],
+      rows: face ? [...me.PAINTED.map(row), ...me.FELT.map(row), door(t.clothes, 'clothes'), door(t.form, 'form')] : [...me.WORN.map(row), door(t.face, 'face'), door(t.form, 'form')],
       now: () => now() as Record<me.Trait, string>,
       idle: () => false,
       tall: true,
@@ -223,12 +248,24 @@ export class Room implements Realm {
       pick: (k, id) => this.wear(me.changed(now(), k as me.Trait, id)),
       acts: face
         ? [[t.shut, () => s.figure.rest(2.6)], [t.any, () => any(me.PAINTED)], [t.bare, () => this.wear({ ...now(), ...me.BARE })]]
-        : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST, mix: now().mix })]],
+        : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST, mix: now().mix, form: now().form })]],
       done: [t.done, () => this.close()],
       mixer: t.mixer,
     });
     if (this.since < 9) s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
+  /** However fast the finger is, the face is made anew once in a frame. */
+  private reshape(form: me.Form | undefined) {
+    const { s } = this;
+    s.save.me = me.looksOf({ ...s.save.me!, form });
+    if (this.shaping) return;
+    this.shaping = true;
+    requestAnimationFrame(() => {
+      this.shaping = false;
+      s.figure.mould(s.save.me!.form);
+    });
+  }
+  private shaping = false;
   /** The colour changes under the finger, without a sound. */
   private mix(k: me.Hued, hex: string) {
     const { s } = this;
