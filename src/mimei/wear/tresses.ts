@@ -136,6 +136,8 @@ interface Way {
   end?(p: P, l: Lock): boolean;
   /** 0 is only pushed out of the head, 1 lies on it all the way. */
   cling?: number;
+  /** Below the jaw it hangs free instead of following the throat. */
+  free?: boolean;
 }
 
 const KNOTS = 14;
@@ -149,7 +151,7 @@ const back = (p: P, to: P): P => {
   return [d[0] * (1 - front) + front * p[0] * 5, d[1] * (1 - front) + front * 0.25 * step(0.02, 0.07, p[1]), d[2] * (1 - front) - front];
 };
 
-const WAYS: Record<Exclude<Looks['hair'], 'own'>, Way> = {
+const WAYS: Record<Exclude<Looks['hair'], 'own' | Long>, Way> = {
   /** To the jaw, with a fringe over the brows. */
   bob: {
     to(p, s, { root, a }) {
@@ -195,6 +197,48 @@ const WAYS: Record<Exclude<Looks['hair'], 'own'>, Way> = {
     cling: 0.75,
   },
 };
+/** Parted over her right eye: from there it runs along the forehead to both sides, longer the further it goes. */
+const PART = -0.026;
+const SWEPT: Way = {
+  to(p, s, { root, a }) {
+    const side = root[0] < PART ? -1 : 1;
+    const away = abs(p[0] - PART);
+    return [side * (1.5 * step(0.075, 0.03, away) + 0.12) + (a - 0.5) * 0.3, -0.75 - 0.6 * step(0.03, 0.08, away), p[2] < 0.004 && s < 0.03 ? 1.3 : -0.25 - 0.4 * step(0.04, 0.07, abs(p[0]))];
+  },
+  lift: (s, { u }) => 0.004 + 0.008 * u + 0.005 * step(0, 0.02, s) * step(0.07, 0.03, s),
+  long: ({ a }) => 0.150 + 0.05 * a,
+  end: (p, { a }) => p[1] < 0.047 - 0.72 * abs(p[0] - PART) + 0.012 * (a - 0.5) - 0.055 * a * step(0.060, 0.085, abs(p[0] - PART)),
+};
+/** Long hair with a fringe: what is combed over the brow, and how. Her own hair falls behind it. */
+type Long = 'fringe' | 'wisp' | 'swept' | 'wave' | 'tail';
+const LONG: Record<Long, { front: Way; many: number; wisps: number; wide: number }> = {
+  fringe: { front: brow(0.0215, 0.10), many: 3, wisps: 210, wide: 1 },
+  wisp: { front: brow(0.0170, 0.30), many: 0.24, wisps: 180, wide: 0.8 },
+  swept: { front: SWEPT, many: 2.0, wisps: 170, wide: 1 },
+  wave: { front: brow(0.0210, 0.30), many: 1.3, wisps: 260, wide: 1 },
+  tail: { front: brow(0.0190, 0.22), many: 1.7, wisps: 60, wide: 0.95 },
+};
+/** `low`: where it is cut, `loose`: how unevenly it falls. */
+function brow(low: number, loose: number): Way {
+  return {
+    to: (p, s, { root, a }) => [root[0] * 2.0 + (a - 0.5) * loose * 1.6, -1, p[2] < 0.012 && s < 0.05 ? 1.45 : 0.04],
+    lift: (s, { u }) => (0.0045 + 0.0075 * u) * (0.25 + 0.75 * step(0, 0.045, s)) + 0.004 * step(0.01, 0.045, s) * step(0.09, 0.05, s),
+    long: ({ a }) => 0.090 + 0.022 * a,
+    end: (p, { a, b }) => p[1] < low + 0.064 * loose * (a - 0.5) * (b < 0.5 ? 1 : 0.4) + 0.05 * abs(p[0]),
+  };
+}
+/** What frames the face: from the temples down before the ears. */
+const framing = (long: number): Way => ({
+  to(p, s, { root, a, b }) {
+    const side = Math.sign(root[0]);
+    const below = step(-0.02, -0.12, p[1]);
+    return [side * (0.55 * step(0.03, 0.0, s) + 0.05 - 0.10 * below) + (a - 0.5) * 0.26, -1, 0.30 * step(0.04, 0.0, s) - 0.06 * (1 - below) + 0.30 * step(-0.12, -0.2, p[1]) + (b - 0.5) * 0.34];
+  },
+  lift: (s, { u }) => 0.004 + 0.008 * u + 0.004 * step(0, 0.04, s),
+  long: ({ a }) => long * (0.72 + 0.42 * a),
+  free: true,
+});
+const TAIL: P = [0, 0.060, -0.176];
 const fringe = (r: P) => r[2] > -0.062 && abs(r[0]) < 0.052 && r[1] > 0.055;
 
 /** Evenly spaced knots along a line. */
@@ -250,7 +294,7 @@ function drape(t: Tresses, solid: Skull): Tresses {
         const d = solid(p) - 0.005 - 0.010 * t.glow[i / 3 + j] / 255;
         if (d >= 0) break;
         const e = 0.004;
-        const g = unit([0.3 * (solid([p[0] + e, p[1], p[2]]) - solid([p[0] - e, p[1], p[2]])), 0.2 * (solid([p[0], p[1] + e, p[2]]) - solid([p[0], p[1] - e, p[2]])), solid([p[0], p[1], p[2] + e]) - solid([p[0], p[1], p[2] - e])]);
+        const g = unit([0.12 * (solid([p[0] + e, p[1], p[2]]) - solid([p[0] - e, p[1], p[2]])), 0.2 * (solid([p[0], p[1] + e, p[2]]) - solid([p[0], p[1] - e, p[2]])), solid([p[0], p[1], p[2] + e]) - solid([p[0], p[1], p[2] - e])]);
         p = [p[0] - g[0] * d, p[1] - g[1] * d, p[2] - g[2] * d];
       }
       o = [p[0] - knot[n], p[1] - knot[n + 1], p[2] - knot[n + 2]];
@@ -287,7 +331,9 @@ function style(hair: Looks['hair'], own: Tresses, far: Skull, solid: Skull, few:
     };
   }
   const r = mulberry(17);
-  const way = WAYS[hair];
+  const long = hair in LONG ? LONG[hair as Long] : null;
+  const TIED: Way = { ...WAYS.up, to: (p) => back(p, TAIL), end: (p) => hypot(p[0] - TAIL[0], p[1] - TAIL[1], p[2] - TAIL[2]) < 0.024 };
+  let way = long ? TIED : WAYS[hair as keyof typeof WAYS];
   const knot: number[] = [];
   const glow: number[] = [];
   const add = (line: P[], light: (t: number, p: P) => number) => even(line, KNOTS).forEach((p, j) => {
@@ -311,13 +357,85 @@ function style(hair: Looks['hair'], own: Tresses, far: Skull, solid: Skull, few:
       const q: P = [p[0] - C[0], p[1] - C[1], p[2] - C[2]];
       const now = hypot(...q);
       const want = far(p) + way.lift(s, l, p) * step(0, 0.02, s);
-      const to = now < want ? want : now + (want - now) * (way.cling ?? 0.12);
+      const to = now < want ? want : now + (want - now) * (way.cling ?? 0.12) * (way.free ? step(-0.11, -0.03, p[1]) : 1);
       p = [C[0] + (q[0] * to) / now, C[1] + (q[1] * to) / now, C[2] + (q[2] * to) / now];
       line.push(p);
       if (way.end?.(p, l)) break;
     }
     return { line, l };
   };
+  if (long) {
+    const { front, many, wisps } = long;
+    const row = own.knots;
+    /** Which way a wave turns: neighbours go together. */
+    const curl = (line: P[], root: P) => {
+      const turn = floor(atan2(root[0], root[2] + 0.085) * 5) * 2.4 + root[1] * 30 + r() * 0.7;
+      let far = 0;
+      return line.map((p, j) => {
+        if (j) far += hypot(p[0] - line[j - 1][0], p[1] - line[j - 1][1], p[2] - line[j - 1][2]);
+        const w = 0.019 * step(0.06, 0.20, far);
+        const q = far * 44 + turn;
+        const out = unit([p[0], 0, p[2] + 0.085]);
+        const [x, z] = [w * sin(q), w * (0.7 * cos(q) + 0.5)];
+        return [p[0] + out[2] * x + out[0] * z, p[1] - 0.004 * sin(q) * step(0.1, 0.2, far), p[2] - out[0] * x + out[2] * z] as P;
+      });
+    };
+    for (const i of pick) {
+      const at = i * row * 3;
+      const root: P = [own.knot[at], own.knot[at + 1], own.knot[at + 2]];
+      if (fringe(root)) {
+        // Every root in front sends out more than one lock, or the skin would show between them.
+        for (let k = many < 1 ? +(r() < many) : many * (0.4 + r() * 1.2); k > 0.5; k--) {
+          way = front;
+          const u = sqrt(r());
+          const { line } = grow([root[0] * (1 + 0.1 * (r() - 0.5)) + 0.006 * (r() - 0.5), root[1], root[2] + 0.004 * (r() - 0.5)], u);
+          if (line.length > 3) add(line, () => 0.38 + 0.62 * u);
+        }
+        
+      }
+      if (hair === 'tail') {
+        way = TIED;
+        const u = sqrt(r());
+        const { line, l } = grow(root, u);
+        if (line.length > 3) add(line, () => 0.35 + 0.65 * u);
+        // From the ribbon it springs back and falls.
+        const [ox, oy] = [(r() - 0.5) * 2, (r() - 0.5) * 2];
+        const q = min(1, hypot(ox, oy));
+        const end = 0.36 * (0.80 + 0.25 * l.a);
+        const fall: P[] = [];
+        for (let s = 0; s <= end; s += 0.009) {
+          const t = s / 0.36;
+          const thick = 0.010 + 0.022 * sin(PI * min(1, t * 1.05) ** 0.7) * (1 - 0.35 * t);
+          fall.push([ox * thick + 0.008 * sin(t * 5 + 1) * t, TAIL[1] + 0.018 * sin(min(1, t * 5) * PI) - max(0, s - 0.035) * 1.0 + oy * 0.008 * (1 - t), TAIL[2] + 0.020 - 0.052 * step(0, 0.22, t) + 0.016 * step(0.35, 1, t) + oy * thick * 0.8]);
+        }
+        const half = fall.length >> 1;
+        add(fall.slice(0, half + 1), () => 0.40 + 0.60 * q);
+        add(fall.slice(half), () => 0.40 + 0.60 * q);
+        continue;
+      }
+      if (fringe(root) && root[2] > -0.045) continue;
+      // Her own long hair, a little fuller than under the hood.
+      let line = even(Array.from({ length: row }, (_, j) => [own.knot[at + j * 3], own.knot[at + j * 3 + 1], own.knot[at + j * 3 + 2]] as P), 28);
+      const u = r();
+      line = line.map((p, j) => {
+        const out = unit([p[0], 0, p[2] + 0.085]);
+        const w = (0.002 + 0.008 * u) * step(1, 9, j) * step(-0.16, -0.02, p[1]);
+        return [p[0] + out[0] * w, p[1] + 0.4 * w * step(0.02, 0.08, p[1]), p[2] + out[2] * w] as P;
+      });
+      if (hair === 'wave') line = curl(line, root);
+      const dim = (j: number) => (100 + own.glow[i * row + min(row - 1, floor((j / 27) * row))] * 0.6) / 255;
+      add(line.slice(0, 15), (t) => dim(t * 14));
+      add(line.slice(14), (t) => dim(14 + t * 13));
+    }
+    way = framing(hair === 'tail' ? 0.17 : hair === 'swept' ? 0.30 : 0.36);
+    for (let i = 0; i < wisps * 2; i++) {
+      const side = i % 2 ? 1 : -1;
+      const u = r();
+      const { line } = grow([side * (0.049 + 0.016 * r()), 0.046 + 0.022 * r(), -0.034 - 0.030 * r()], u);
+      add(hair === 'wave' ? curl(line, [side * 0.06, 0.05, -0.03]) : line, () => 0.45 + 0.5 * u);
+    }
+    return { knot: new Float32Array(knot), glow: new Uint8Array(glow), knots: KNOTS, wide: 0.0027 * long.wide * (few > 1 ? 1.45 : 1) };
+  }
   for (const i of pick) {
     const at = i * own.knots * 3;
     const root: P = [own.knot[at], own.knot[at + 1], own.knot[at + 2]];

@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
+import { BASES, FIRST, MIENS, painted, type Looks, type Mien } from '../wear/me';
 import type { Outfit } from '../wear/outfit';
 
 /**
@@ -48,6 +49,8 @@ export interface Face {
   update(dt: number, time: number, p: Player, eye: Vector3): void;
   /** Close the eyes for some seconds. */
   rest(seconds: number): void;
+  /** The look on it. */
+  feel(mien: Mien | null, held: boolean): void;
 }
 
 export const shape = /* glsl */ `
@@ -174,6 +177,8 @@ export class Figure {
     uLining: { value: new Vector3(1, 1, 1) },
     /** What is painted on the face, whichever head is worn. */
     uPaint: { value: new Vector4(0, 0, 0, 0) },
+    uTone: { value: new Vector3(1, 1, 1) },
+    uVeil: { value: new Vector2(0, 0) },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
   });
@@ -331,14 +336,30 @@ export class Figure {
     face.wear(this.own);
     this.group.add(face.group);
     this.bare = this.own.uFace.value === 2;
+    this.feel();
   }
   /** How the body moves, for whatever else is worn on it. */
   get moves(): Record<string, IUniform> {
     return this.own;
   }
-  /** Make-up, as places in the lists of `wear/me.ts`. */
-  paint(at: readonly number[]) {
-    this.own.uPaint.value.fromArray(at as number[]);
+  /** Make-up, and the look on her face. */
+  paint(me: Looks) {
+    this.own.uPaint.value.fromArray(painted(me));
+    const { tone, cover, dew } = BASES[me.base];
+    this.own.uTone.value.set(...tone);
+    this.own.uVeil.value.set(cover, dew);
+    this.mood = me.mood;
+    this.feel();
+  }
+  private mood = FIRST.mood;
+  private held = false;
+  /** Before a mirror a look is kept; elsewhere it is only how she greets whoever comes near. */
+  pose(held: boolean) {
+    this.held = held;
+    this.feel();
+  }
+  private feel() {
+    for (const f of [this.face, this.outfit]) f?.feel(MIENS[this.mood], this.held);
   }
   rest(seconds: number) {
     if (this.worn === 'hood') this.face?.rest(seconds);
@@ -349,6 +370,7 @@ export class Figure {
     if (this.outfit) return;
     this.outfit = outfit;
     this.group.add(outfit.group);
+    this.feel();
   }
   /** How much of the cloak is worn, and in what colours. */
   don(worn: 'hood' | 'cloak' | 'none', wool: readonly number[], lining: readonly number[]) {

@@ -4,7 +4,18 @@
  * over the middle of the face, so that x is the way from there to the side.
  */
 export const PAINT = /* glsl */ `
+  /* What lies on all of the skin: its colour; how well it covers, how much it shines. */
+  uniform vec3 uTone; uniform vec2 uVeil;
   uniform ivec4 uPaint;   /* lips, eyes, cheeks, mark: the order of LOOKS, 0 is bare */
+  /* Everything small and dark that is not a brow, an eye, a nostril or a mouth goes under the powder. broad is the skin without anything small. */
+  void powder(vec2 uv, inout vec3 skin, vec3 broad) {
+    vec2 p = uv * 1024.0, m = vec2(abs(p.x - 511.5), p.y);
+    float keep = max(max(1.0 - length((m - vec2(98.0, 283.0)) / vec2(84.0, 42.0)), 1.0 - length((m - vec2(98.0, 345.0)) / vec2(56.0, 42.0))),
+      max(1.0 - length((m - vec2(0.0, 592.0)) / vec2(84.0, 38.0)), 1.0 - length((m - vec2(0.0, 505.0)) / vec2(58.0, 34.0))));
+    float on = uVeil.x * smoothstep(0.10, -0.12, keep) * smoothstep(0.085, 0.15, dot(broad, vec3(0.3, 0.59, 0.11)));
+    skin = mix(skin, mix(max(skin, broad), broad, 0.45), on);
+    skin *= mix(vec3(1.0), uTone, smoothstep(0.035, 0.12, dot(skin, vec3(0.3, 0.59, 0.11))));
+  }
   float inkEdge(float d, float px) { return smoothstep(px, -px, d); }
   float petal(vec2 q, float n, float turn) { float a = atan(q.x, -q.y) + turn, k = 6.2831853 / n; return abs(mod(a + 0.5 * k, k) - 0.5 * k); }
   /* e: from the middle of the eye, outwards and down; the result is how far outside the lids. */
@@ -32,6 +43,17 @@ export const PAINT = /* glsl */ `
     if (uPaint.z > 0) {
       vec2 apple = (m - vec2(150.0, 440.0)) / vec2(74.0, 56.0);
       float soft = exp(-dot(apple, apple) * 1.5);
+      if (uPaint.z == 4) {
+        /* High under the eyes, as after a cup of wine. */
+        vec2 q = (m - vec2(118.0, 408.0)) / vec2(70.0, 27.0);
+        skin = mix(skin, skin * vec3(1.07, 0.56, 0.57), 0.78 * exp(-dot(q, q) * 1.3));
+      } else if (uPaint.z == 5) {
+        /* Mother-of-pearl where light falls first: cheekbones, bridge and tip of the nose, over the lip. */
+        vec2 q = (m - vec2(172.0, 398.0 )) / vec2(62.0, 22.0); q = vec2(q.x + 0.35 * q.y, q.y);
+        float lit = max(exp(-dot(q, q) * 1.4), exp(-pow(m.x / 13.0, 2.0)) * smoothstep(330.0, 370.0, m.y) * smoothstep(500.0, 470.0, m.y) * 0.8);
+        skin = mix(skin, skin * vec3(1.16, 1.12, 1.14), lit * 0.8); sheen += lit * 1.1;
+        skin = mix(skin, skin * vec3(1.05, 0.74, 0.72), 0.45 * soft);
+      } else
       if (uPaint.z == 1) skin = mix(skin, skin * vec3(1.06, 0.62, 0.62), 0.75 * soft);
       else if (uPaint.z == 2) {
         /* Evening light: from cheek to cheek, over the bridge of the nose. */
@@ -75,6 +97,23 @@ export const PAINT = /* glsl */ `
         skin = mix(skin, vec3(0.58, 0.36, 0.13), dust * 0.72);
         metal = dust * 0.85;
         skin = mix(skin, vec3(0.045, 0.026, 0.014), line * 0.75 * (1.0 - 0.5 * wing));
+      } else if (uPaint.y == 5) {
+        /* Blossom: a breath of pink all round, and light in the inner corner. */
+        float round_ = smoothstep(-8.0, 0.0, d) * smoothstep(24.0, 4.0, d);
+        skin = mix(skin, vec3(0.62, 0.27, 0.27) * (0.5 + 1.2 * lum), round_ * mix(0.34, 0.62, above));
+        float inner = exp(-dot(e - vec2(-38.0, 6.0), e - vec2(-38.0, 6.0)) / 60.0);
+        skin = mix(skin, vec3(0.70, 0.50, 0.46), inner * 0.5); sheen += (lid + inner) * 0.6;
+        skin = mix(skin, vec3(0.060, 0.026, 0.024), line * 0.55 * (1.0 - 0.7 * wing));
+      } else if (uPaint.y == 6) {
+        /* Smoke: darkest at the lashes, and no edge anywhere. */
+        float round_ = smoothstep(-9.0, -1.0, d) * smoothstep(mix(15.0, 30.0, above), 0.0, d);
+        skin = mix(skin, vec3(0.075, 0.058, 0.060), round_ * mix(0.42, 0.78, above) * (0.75 + 0.25 * out_));
+        skin = mix(skin, vec3(0.012, 0.009, 0.010), line * 0.80 * (1.0 - 0.6 * wing));
+      } else if (uPaint.y == 7) {
+        skin = mix(skin, vec3(0.17, 0.36, 0.33) * (0.6 + 1.1 * lum), lid * (0.40 + 0.32 * out_));
+        skin = mix(skin, vec3(0.05, 0.13, 0.13), smoothstep(4.0, 20.0, e.x) * step(0.0, e.y) * smoothstep(7.0, 1.0, abs(d - 2.0)) * 0.55);
+        sheen += lid * 0.7;
+        skin = mix(skin, vec3(0.020, 0.026, 0.028), line * 0.70 * (1.0 - 0.4 * wing));
       } else {
         skin = mix(skin, vec3(0.16, 0.11, 0.10), lid * 0.30 * smoothstep(20.0, 2.0, d));
         skin = mix(skin, vec3(0.010, 0.008, 0.009), line * 0.95);
@@ -88,10 +127,10 @@ export const PAINT = /* glsl */ `
       float lips = smoothstep(px + 1.2, -px - 0.6, max(top - m.y, m.y - low)) * smoothstep(68.0, 60.0, m.x);
       /* Creases stay, and so does the shade between the lips. */
       float deep = clamp(lum / 0.17, 0.12, 1.55);
-      vec3 rouge = uPaint.x == 1 ? vec3(0.50, 0.150, 0.155) : uPaint.x == 2 ? vec3(0.40, 0.020, 0.022) : uPaint.x == 3 ? vec3(0.135, 0.016, 0.050) : vec3(0.27, 0.022, 0.026);
+      vec3 rouge = uPaint.x == 1 ? vec3(0.50, 0.150, 0.155) : uPaint.x == 2 ? vec3(0.40, 0.020, 0.022) : uPaint.x == 3 ? vec3(0.135, 0.016, 0.050) : uPaint.x == 4 ? vec3(0.27, 0.022, 0.026) : uPaint.x == 5 ? vec3(0.56, 0.150, 0.085) : uPaint.x == 6 ? vec3(0.33, 0.105, 0.120) : vec3(0.43, 0.215, 0.160);
       /* Safflower red laid on thickly shines green, like a jewel beetle. */
       if (uPaint.x == 4) rouge = mix(rouge, vec3(0.085, 0.165, 0.055), (0.25 + 0.65 * smoothstep(596.0, 603.0, m.y)) * smoothstep(0.35, 0.95, sat(dot(N, V))) * (0.6 + 0.4 * grain));
-      skin = mix(skin, rouge * deep, lips * (uPaint.x == 1 ? 0.62 : 0.88));
+      skin = mix(skin, rouge * deep, lips * (uPaint.x == 1 ? 0.62 : uPaint.x > 4 ? 0.78 : 0.88));
       sheen += lips * (uPaint.x == 1 ? 0.9 : uPaint.x == 4 ? 1.3 : 0.7);
     }
 
@@ -124,6 +163,10 @@ export const PAINT = /* glsl */ `
           ink = max(ink, inkEdge((pow(q.x + 1e-3, 0.66) + pow(q.y + 1e-3, 0.66) - 1.0) * big * 0.8, px));
         }
         hue = vec3(0.60, 0.33, 0.055); metal = max(metal, ink * 0.55);
+      } else if (uPaint.w == 6) {
+        /* A mole of one's own choosing, under the left eye. */
+        ink = inkEdge(length((p - vec2(646.0, 399.0)) / vec2(1.0, 0.94)) - 4.6, px + 0.7) * 0.9;
+        hue = vec3(0.070, 0.034, 0.024);
       } else {
         /* Two waves that run out from the eyes. */
         vec2 q = (m - vec2(142.0, 366.0)) / 1.45;

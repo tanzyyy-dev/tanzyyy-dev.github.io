@@ -115,7 +115,9 @@ const cowl: Piece = {
       const c = hypot(x / 1.08, z + 0.026) - r;
       return hypot(c, (y - high - 0.050 * back) * 0.85) - thick * (1 + 0.10 * sin(a * 3 + k) + 0.05 * sin(a * 7 + k + y * 26));
     };
-    let d = max(abs(capeBody(x, y, z)) - 0.012, y - 1.37, 1.055 - 0.05 * back + 0.010 * sin(a * 4 + 0.5) - y);
+    // Thicker inwards above the hem: on the shoulders a coarse net would tear holes into it.
+    const more = 0.009 * step(1.09, 1.16, y);
+    let d = max(abs(capeBody(x, y, z) + more) - 0.012 - more, y - 1.37, 1.055 - 0.05 * back + 0.010 * sin(a * 4 + 0.5) - y);
     d = smin(d, smin(ring(0.092, 1.338, 0.030, 1.2), ring(0.122, 1.300, 0.036, 3.1), 0.012), 0.030);
     const mouth = egg([x, y, z], [0, 1.385, -0.140], [0.098, 0.090, 0.040], 0.42);
     d = smin(d, max(bag(x, y, z) - 0.004 * sin(x * 46 + y * 18), -mouth), 0.028);
@@ -320,9 +322,11 @@ const dress: Piece[] = [
 
 /** What keeps the hair off, without anything hollow. */
 const ruff = (r: number, top: number): Field => (x, y, z) => max(hypot(x, z + 0.028) - r, y - top);
+/** The rolls of the lowered hood, as a slope: on a flat top hair would lie still and then fall through the rim. */
+const rolls: Field = (x, y, z) => hypot(x, z + 0.028) - 0.045 - 0.105 * step(1.435, 1.365, y - 0.045 * step(0.02, -0.14, z));
 export const SOLID: Record<Looks['wear'], Field> = {
   cloak: () => 1,
-  down: (x, y, z) => smin(min(capeBody(x, y, z) - 0.014, ruff(0.128, 1.40)(x, y, z)), bag(x, y, z) - 0.006, 0.03),
+  down: (x, y, z) => smin(min(capeBody(x, y, z) - 0.014, rolls(x, y, z)), bag(x, y, z) - 0.020, 0.03),
   robe: (x, y, z) => min(robeIn(x, y, z) - 0.004, ruff(0.080, 1.42)(x, y, z)),
   haori: (x, y, z) => min(haoriBody(x, y, z) - 0.012, ruff(0.106, 1.40)(x, y, z)),
   dress: (x, y, z) => min(dressIn(x, y, z) - 0.006, egg([x, y, z], [0, 1.045, -0.168], [0.135, 0.050, 0.036])),

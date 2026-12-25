@@ -1,9 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, type IUniform, type ShaderMaterialParameters,
+  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
+import type { Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
 import { cowl, loadCowl } from './cowl';
@@ -11,6 +12,11 @@ import { bytes, decode } from './packed';
 import { carry, EYES, light } from './worn';
 
 interface Data { balls: number[][]; knots: number }
+
+const step = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
 
 /** How far the lids are from where the head was made: a little wider awake. */
 const OPEN = -0.2;
@@ -42,7 +48,7 @@ export class Small {
   readonly locks: Tresses;
   private tresses: Mesh<BufferGeometry, ShaderMaterial> | null = null;
   readonly tint = new Vector3(0.0100, 0.0068, 0.0054);
-  private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: 0 }, uSmile: { value: 0.1 } };
+  private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: new Vector2() }, uSmile: { value: 0.1 }, uBrows: { value: new Vector3() }, uMouth: { value: new Vector3() } };
 
   /** The whole head for whoever takes the hood down, or only what a hood shows. */
   static async load(whole = false) {
@@ -55,7 +61,7 @@ export class Small {
     return new Small(raw, picture, whole, hood);
   }
 
-  private constructor(raw: ArrayBuffer, private skin: Texture, whole: boolean, hood: BufferGeometry | null) {
+  private constructor(raw: ArrayBuffer, private skin: Texture, private whole: boolean, hood: BufferGeometry | null) {
     const { meta, f } = decode<Data>(raw);
     this.own.uOpen.value = whole ? 1 : 0;
     this.data = f;
@@ -64,6 +70,7 @@ export class Small {
       (u) => this.face(f, u),
       (u) => (this.tresses = this.hair(this.locks, u)),
       (u) => this.eyes(meta.balls, u),
+      (u) => this.mouth(u),
       ...(hood ? [(u: Record<string, IUniform>) => cowl(hood, u)] : []),
     ];
   }
@@ -93,11 +100,13 @@ export class Small {
       vertexShader: /* glsl */ `
         ${carry}
         in vec3 aShut; in vec3 aSmile; in vec2 aUv; in vec2 aTone;
-        uniform float uBlink; uniform float uSmile;
+        in vec3 aRaise, aWorry, aJoy, aDown, aPout, aGape;
+        uniform vec2 uBlink; uniform float uSmile; uniform vec3 uBrows, uMouth;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vUv; out vec2 vTone; out vec3 vRest; out vec3 vTurn;
         void main() {
           vRest = position; vTurn = turned(normal);
-          vec3 p = place(position + aShut * uBlink + aSmile * uSmile);
+          vec3 mien = aRaise * uBrows.x + aWorry * uBrows.y + aJoy * uBrows.z + aDown * uMouth.x + aPout * uMouth.y + aGape * uMouth.z;
+          vec3 p = place(position + aShut * mix(uBlink.y, uBlink.x, step(0.0, position.x)) + aSmile * uSmile + mien);
           vIn = p; vUv = aUv; vTone = aTone;
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vN = mat3(modelMatrix) * turned(normal);
@@ -105,7 +114,7 @@ export class Small {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; in vec3 vTurn; uniform float uBlink;
+        uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; in vec3 vTurn; uniform vec2 uBlink;
         ${PAINT}
         void main() {
           dissolve();
@@ -118,12 +127,16 @@ export class Small {
           albedo = mix(albedo, broad, 0.42 * smoothstep(0.10, 0.02, abs(luma(albedo) - luma(broad))));
           albedo = mix(vec3(luma(albedo)), albedo, 0.80) * vec3(1.0, 1.0, 1.04);
           float sheen = 0.0, metal = 0.0;
-          lids(vUv, uBlink, albedo);
+          lids(vUv, vRest.x > 0.0 ? uBlink.x : uBlink.y, albedo);
+          if (vTone.y > -0.5 && vTone.y < 1.01) powder(vUv, albedo, mix(vec3(luma(broad)), broad, 0.80) * vec3(1.0, 1.0, 1.04));
           if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, albedo, sheen, metal, N, V);
           albedo *= mix(1.0, 0.10, smoothstep(0.25, 0.80, vTone.y));
           /* The back of the neck was never seen, and the picture is dark there. */
           float nape = vTone.y < -0.5 ? 1.0 : uOpen * smoothstep(-0.062, -0.082, vRest.y) * smoothstep(-0.022, -0.056, vRest.z);
-          albedo = mix(albedo, vTone.y < -0.5 ? vec3(0.37, 0.222, 0.170) : max(albedo, vec3(0.37, 0.222, 0.170)), nape);
+          vec3 neck = vec3(0.37, 0.222, 0.170) * uTone;
+          albedo = mix(albedo, vTone.y < -0.5 ? neck : max(albedo, neck), nape);
+          float dew = uVeil.y * (1.0 - nape) * smoothstep(0.03, 0.09, luma(albedo));
+          sheen += dew * 0.40;
           float free = mix(vTone.x, 0.85, nape);
           /* The skin under the hair has the colour of the hair. */
           float hairy = uOpen * smoothstep(0.16, 0.03, max(albedo.r, albedo.g)) * max(smoothstep(0.050, 0.066, vRest.y), smoothstep(-0.050, -0.070, vRest.z) * smoothstep(-0.086, -0.066, vRest.y));
@@ -155,6 +168,32 @@ export class Small {
     this.resting = seconds;
   }
   private resting = 0;
+  /** The look on her face, and whether it is kept or only shown to whoever comes. */
+  feel(mien: Mien | null, held: boolean) {
+    this.mien = mien;
+    this.posing = held;
+    this.shown = 0;
+    if (mien) void this.learn();
+  }
+  private mien: Mien | null = null;
+  private posing = false;
+  /** Seconds since the present look was put on. */
+  private shown = 0;
+  /** How much of a look there is, from none to all of it. */
+  private much = 0;
+  private lids = new Vector2();
+  private learnt: Promise<void> | null = null;
+  /** The finer movements are fetched once they are needed. */
+  private learn() {
+    return (this.learnt ??= bytes(this.whole ? '/mimei/face/moodswhole.bin' : '/mimei/face/moods.bin').then((raw) => {
+      const { f } = decode(raw);
+      const { geometry } = this.group.children[0] as Mesh<BufferGeometry>;
+      for (const [name, by] of Object.entries(f)) geometry.setAttribute(`a${name[0].toUpperCase()}${name.slice(1)}`, new BufferAttribute(by as Float32Array, 3));
+    }).catch((e) => {
+      console.warn(e);
+      this.learnt = null;
+    }));
+  }
   private held = 0;
 
   /** What closes the head under the hair, in the colour of the hair. */
@@ -251,6 +290,31 @@ export class Small {
     };
   }
 
+  /** What is behind the lips when they part. */
+  private mouth(u: Record<string, IUniform>) {
+    return new Mesh(new CircleGeometry(1, 20), new ShaderMaterial({
+      glslVersion: GLSL3, side: DoubleSide, uniforms: u,
+      vertexShader: /* glsl */ `
+        ${carry}
+        uniform vec3 uMouth;
+        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vAt;
+        void main() {
+          vAt = position.xy;
+          vec3 p = place(vec3(position.x * 0.015, -0.0690 - 0.004 * uMouth.z + position.y * (0.003 + 0.007 * uMouth.z), 0.0135 - 0.006 * position.x * position.x));
+          vIn = p; vWorld = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * turned(vec3(0.0, 0.0, 1.0));
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${light}
+        uniform vec3 uMouth; in vec2 vAt;
+        void main() {
+          dissolve();
+          vec3 c = vec3(0.050, 0.010, 0.010) * (0.4 + 0.6 * smoothstep(0.6, -0.8, vAt.y));
+          show(c * (sky(normalize(vN)) + SUN * sunlit() * 0.25));
+        }`,
+    }));
+  }
+
   private eyes(balls: number[][], u: Record<string, IUniform>) {
     const ball = new SphereGeometry(1, 20, 14, Math.PI, Math.PI, 0.5, Math.PI - 1);
     const p = ball.getAttribute('position');
@@ -283,7 +347,7 @@ export class Small {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        uniform vec3 uGaze; uniform float uBlink; in vec3 vL;
+        uniform vec3 uGaze; in vec3 vL;
         void main() {
           dissolve();
           vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
@@ -330,6 +394,8 @@ export class Small {
     }
     this.saw = sees;
     if (p.speed >= 0.6) this.look = 'far';
+    // Before the mirror she looks at herself.
+    if (this.posing && sees) this.look = 'viewer';
     const drift = Math.sin(time * 0.37) * 0.05 + Math.sin(time * 0.83 + 1) * 0.03;
     let [round, up] = this.look === 'viewer' ? viewer : [this.aside + drift, 0];
     if (this.look === 'dog') {
@@ -340,8 +406,17 @@ export class Small {
     }
     if (p.speed >= 0.6) round = drift;
     const k = (rate: number) => 1 - Math.exp(-dt * rate);
+    const warm = clamp((this.met - 0.7) / 0.8);
     // Eyes go first and the head comes after. It takes most of the way up: eyes rolled up under the lids look uncanny.
-    const [hx, hy] = [clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72, -0.20, 0.20)];
+    const { mien } = this;
+    this.shown += dt;
+    // A greeting: the whole of it for whoever has just come, and then a trace.
+    const lasting = mien?.lids?.[0] === 1 || mien?.gape ? 0 : 0.35;
+    const wish = !mien ? 0 : this.posing ? 1 : warm > 0.5 ? mix(lasting, 1, step(0.35, 0.6, this.fresh)) : lasting * 0.6;
+    this.much += (wish - this.much) * k(this.posing ? 5 : 2.2);
+    const { much } = this;
+    if (mien) up = mix(up, up + (mien.look ?? 0) * 2, much);
+    const [hx, hy] = [clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72 + much * (mien?.nod ?? 0), -0.24, 0.20)];
     this.head.x += (hx + Math.sin(time * 0.61) * 0.012 + Math.sin(time * 0.29 + 2) * 0.014 - this.head.x) * k(2.4);
     this.head.y += (hy + Math.sin(time * 1.5 - 0.6) * 0.007 + Math.sin(time * 0.43) * 0.010 - this.head.y) * k(2.2);
     // Eyes are never quite still.
@@ -354,10 +429,9 @@ export class Small {
     this.gaze.y += (clamp(up - this.head.y, -0.20, 0.05) + this.dart.y - this.gaze.y) * k(22);
 
     // A smile comes slowly, is full for a moment and then stays as a trace.
-    const warm = clamp((this.met - 0.7) / 0.8);
     this.fresh += ((warm > 0.5 ? 0 : 1) - this.fresh) * k(warm > 0.5 ? 0.35 : 0.8);
     const glad = this.look === 'dog' ? 0.52 : mix(0.28, 0.5 + 0.28 * this.fresh, warm);
-    this.smile += (glad + 0.05 * Math.sin(time * 0.47) - this.smile) * k(1.5);
+    this.smile += (mix(glad, mien?.smile ?? 0, much) + 0.05 * Math.sin(time * 0.47) - this.smile) * k(1.5);
 
     this.next -= dt;
     if (this.next < 0) {
@@ -371,8 +445,18 @@ export class Small {
     // The lids go with the eyes: up with them and down with them.
     const wide = OPEN - this.gaze.y * 0.9;
     const shut = Math.max(b * b * (3 - 2 * b), this.held);
-    this.own.uBlink.value = mix(wide, 1, shut);
-    this.own.uSmile.value = this.smile * (1 - 0.25 * shut);
+    // Before the mirror a wink comes again and again.
+    const winks = mien?.lids?.[0] === 1 && this.posing && this.shown % 3.2 > 2.0 ? 0 : 1;
+    const [l, r] = mien?.lids ?? [0, 0];
+    this.lids.x += (l * winks * much - this.lids.x) * k(14);
+    this.lids.y += (r * much - this.lids.y) * k(8);
+    const { uBlink, uSmile, uBrows, uMouth } = this.own;
+    const near = (lid: number) => mix(Math.max(-0.5, wide + Math.min(lid, 0)), 1, Math.max(shut, lid));
+    uBlink.value.set(near(this.lids.x), near(this.lids.y));
+    uSmile.value = this.smile * (1 - 0.25 * shut);
+    const to3 = (v: Vector3, a = 0, b = 0, c = 0) => v.lerp(this.to.set(a, b, c).multiplyScalar(much), k(7));
+    to3(uBrows.value, mien?.raise, mien?.worry, mien?.joy);
+    to3(uMouth.value, mien?.down, mien?.pout, mien?.gape);
     this.own.uGaze.value.set(Math.sin(this.gaze.x) * Math.cos(this.gaze.y), Math.sin(this.gaze.y), Math.cos(this.gaze.x) * Math.cos(this.gaze.y));
   }
 }
