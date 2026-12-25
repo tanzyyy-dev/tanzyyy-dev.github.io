@@ -87,7 +87,10 @@ test('museum: on a device that hangs without a word only the end of the finale c
   assert.equal(next.falls[0].step, 'finale:face:first');
   assert.ok(visit().finaleFell && !visit().fallen, 'told once, remembered for good');
   next.wish = 'gentle';
-  assert.ok(!visit().finaleFell, 'somebody wants to try it again');
+  assert.ok(visit().finaleFell, 'what has happened stays written down, whatever is chosen');
+  const tried = visit();
+  tried.pass('face');
+  assert.ok(!visit().finaleFell && !visit().faceFell, 'but once it was drawn without harm it no longer counts');
 
   const played = visit();
   played.seen(true);
@@ -109,6 +112,39 @@ test('museum: on a device that hangs without a word only the end of the finale c
   pc.step('finale:begin');
   pc.seen(false);
   assert.ok(!visit(false).fallen, 'a closed tab on a computer is no accident');
+});
+
+test('museum: where the face has brought the browser down, nothing of the kind is drawn before a trial', () => {
+  const kept = new Map<string, string>();
+  const visit = () => Object.assign(new Watch(shelfOf(kept), 'b', true), { doubt: true });
+  const w = visit();
+  assert.ok(!w.trusts('face') && !w.trusts('birds'));
+  assert.deepEqual(w.due, ['birds', 'face', 'looks', 'body']);
+  assert.ok(new Watch(null).trusts('face'), 'other devices need no trial');
+  w.seen(true);
+  w.risk(true);
+  w.step('trial:birds');
+  w.pass('birds');
+  w.step('trial-next');
+  w.step('trial:face');
+  w.fall();
+  const next = visit();
+  assert.deepEqual(next.tried, { birds: 'ok', face: 'bad' });
+  assert.ok(next.trusts('birds') && !next.trusts('face') && !next.trusts('looks'));
+  assert.ok(!next.careful && !next.finaleFell && !next.faceFell, 'a trial is no accident');
+  assert.deepEqual(next.due, ['hood', 'mouth', 'lashes', 'eyes', 'hair', 'skin'], 'then in pieces');
+  next.seen(true);
+  next.risk(true);
+  next.step('trial:hood');
+  // Closed by the device without a word.
+  const third = visit();
+  assert.equal(third.tried.hood, 'bad');
+  assert.deepEqual(third.due, ['mouth', 'lashes', 'eyes', 'hair', 'skin']);
+  for (const k of third.due) third.pass(k);
+  assert.deepEqual(third.due, []);
+  third.anew();
+  assert.deepEqual(visit().due, ['face', 'looks', 'body']);
+  for (const wish of [null, 'gentle', 'still'] as const) assert.equal(endingOf(ipad, gpuOf('compat'), { high: true, careful: false, fell: 0, wish, sure: false }), 'still');
 });
 
 test('museum: the marks of earlier builds still count', () => {
@@ -173,5 +209,12 @@ test('museum: no shader of what a tablet draws uses the word flat, and every sha
     const s = bent(shader, blending);
     assert.match(s, /void drawn_\(\)/);
     assert.equal(s.match(/void main\(/g)?.length, 1);
+  }
+});
+
+test('museum: what a tablet is given is aligned as graphics cards want it', () => {
+  // Two bytes at a time have to be converted on the way, and tablets do that otherwise than computers.
+  for (const f of ['src/mimei/face/small.ts', 'src/mimei/face/glance.ts', 'src/mimei/face/cowl.ts', 'src/mimei/body/hands.ts']) {
+    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /as U?[Ii]nt8Array, [123]\b/, f);
   }
 });

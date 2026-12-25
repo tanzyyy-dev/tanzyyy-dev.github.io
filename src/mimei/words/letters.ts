@@ -2,6 +2,7 @@ import {
   BufferAttribute, DataTexture, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, RGFormat, ShaderMaterial,
   UnsignedByteType,
 } from 'three';
+import { gpu } from '../core/gpu';
 import { GLSL, uniforms } from '../core/shared';
 import { paint } from '../world/script';
 
@@ -79,7 +80,7 @@ export class Letters {
     g.setAttribute('aLook', (this.look = own()));
     g.instanceCount = 0;
     this.mesh = new Mesh(g, new ShaderMaterial({
-      glslVersion: GLSL3, side: 2, alphaToCoverage: true, uniforms: uniforms({ uMap: { value: this.map } }),
+      glslVersion: GLSL3, side: 2, alphaToCoverage: gpu.samples, uniforms: uniforms({ uMap: { value: this.map } }),
       vertexShader: /* glsl */ `
         in vec4 aAt; /* where it stands, and its height */
         in vec4 aPose; /* turned away from the eye, leaning forward, rolled, squashed */
@@ -121,7 +122,7 @@ export class Letters {
           float d = field(vQ) + dry - 0.5 - 0.13 * vLayer * vLayer;
           float soft = max(fwidth(d), 0.004);
           float a = smoothstep(-soft, soft, d);
-          if (a < 0.04) discard;
+          if (a < ${gpu.samples ? '0.04' : '0.42'}) discard;
           float e = 0.035;
           vec2 slope = vec2(field(vQ + vec2(e, 0.0)) - field(vQ - vec2(e, 0.0)), field(vQ + vec2(0.0, e)) - field(vQ - vec2(0.0, e)));
           vec3 V = normalize(cameraPosition - vWorld);

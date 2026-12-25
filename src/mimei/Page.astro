@@ -133,6 +133,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
         <div class="row" role="radiogroup" aria-labelledby="ending-name"><span id="ending-name">{t.aid.ending}</span>
           {(['auto', 'gentle', 'still'] as const).map((q) => <label><input type="radio" name="ending" value={q} />{t.aid.endings[q]}</label>)}
         </div>
+        <div id="trial" hidden><p class="note"><Lines text={t.aid.trialNote} /></p><p class="links"><button type="button">{t.aid.trial}</button></p></div>
         <pre></pre>
         <p class="links"><button type="button" id="copy">{t.aid.copy}</button></p>
       </div>

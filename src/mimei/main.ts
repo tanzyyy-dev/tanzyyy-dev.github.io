@@ -1,5 +1,5 @@
 import { ImageBitmapLoader, LinearFilter, NoColorSpace, Texture, Vector3 } from 'three';
-import { apple, device, handheld } from './core/device';
+import { apple, device, handheld, tablet } from './core/device';
 import { Director } from './core/director';
 import { qualityOf, share } from './core/engine';
 import { asked, endingOf, gpu, levelOf, off, settle } from './core/gpu';
@@ -61,11 +61,13 @@ const watch = new Watch((() => {
     return null;
   }
 })(), document.body.dataset.build, apple(dev));
+// It happened on tablets only, but there on every one that was seen.
+watch.doubt = apple(dev) && tablet(dev);
 const level = levelOf(dev, watch.careful, wish.level);
 // Before anything is built: every shader and every picture depends on it.
 settle(level, wish);
 const ending = () => endingOf(dev, gpu, {
-  high: settings.quality === 'high', careful: watch.careful, fell: watch.falls.filter((f) => f.step.startsWith('finale')).length, wish: wish.finale ?? watch.wish,
+  high: settings.quality === 'high', careful: watch.careful, fell: watch.finales, wish: wish.finale ?? watch.wish, sure: watch.trusts('face') && watch.trusts('birds'),
 });
 
 const ui = new Ui(t, {
@@ -102,6 +104,8 @@ const ui = new Ui(t, {
   },
   report,
   ending: (way) => (watch.wish = way),
+  // A page of its own, on which nothing else is going on.
+  trial: () => location.assign(`${location.pathname}?trial#morning`),
   leave(href) {
     stage?.persist();
     watch.left();
@@ -165,6 +169,7 @@ function report() {
     `level: ${level}, wish ${settings.quality}, up to ${(best.megapixels * share(settings.quality, level)).toFixed(2)} MP, ratio ${best.maxRatio}`,
     `gpu: ${Object.entries(gpu).map(([k, v]) => `${v ? '+' : '-'}${k}`).join(' ')}${off.size ? `  left out: ${[...off].join(', ')}` : ''}`,
     `finale: ${ending()}`,
+    ...(watch.doubt || Object.keys(watch.tried).length ? [`trial: ${Object.entries(watch.tried).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}`] : []),
     `context lost: ${watch.log.lost ? 'yes' : 'no'}`,
     '', '[this visit]', ...visit(watch.log),
     ...(watch.before ? ['', '[the last visit that was cut off]', ...visit(watch.before)] : []),
@@ -203,7 +208,8 @@ async function pictures() {
   save.at = [0, 8.2, 0, 1.2];
   store(save);
   ui.say(t.record(save.steps, Math.round(save.metres), Math.max(1, Math.round(save.seconds / 60))), 9);
-  ui.gate(t.aid.over, [[t.aid.walk, () => {
+  // After a lost picture Safari gives no new one to any page before it has been closed.
+  ui.gate(watch.log.lost && apple(dev) ? t.aid.over + (document.body.dataset.lang === 'en' ? ' ' : '') + t.aid.rest : t.aid.over, [[t.aid.walk, () => {
     on = false;
     watch.left();
     // In the way of a trial nothing is kept, so the morning has to be asked for.
@@ -265,8 +271,8 @@ async function boot() {
     lost();
   });
   watch.step('world');
-  stage = new Stage(canvas, quality, light, ui, t, settings, saved);
-  stage.watch = watch;
+  if (wish.trial && saved) saved.pup = 0;
+  stage = new Stage(canvas, quality, light, ui, t, settings, saved, watch);
   stage.ending = ending;
   // Letters are painted onto stone, so the typeface has to be there first.
   await Promise.race([document.fonts?.load("40px 'Mimei Mincho'", t.title), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
@@ -306,7 +312,8 @@ async function boot() {
   addEventListener('pageshow', (e) => {
     if (e.persisted && !broken) location.reload();
   });
-  ui.ready(!!saved?.path.length);
+  if (wish.trial) void examine(s);
+  else ui.ready(!!saved?.path.length);
   document.body.dataset.ready = '1';
   // Sunlight is only needed much later.
   void lightmap('b', small).then((b) => {
@@ -314,6 +321,22 @@ async function boot() {
     s.stone.uniforms.uSunReady.value = 1;
   });
   if (import.meta.env.DEV) Object.assign(window, { mimei: { stage: s, shared } });
+}
+
+/** This device draws what it is not trusted with yet, and nothing else. */
+async function examine(s: Stage) {
+  ui.aside();
+  const { trial } = await import('./trial');
+  const well = await trial(s, watch, (item, n, of) => ui.say(t.aid.trying(t.aid.items[item], n, of), 30)).catch((e) => {
+    console.warn(e);
+    return false;
+  });
+  if (broken) return;
+  s.engine.resting = true;
+  s.engine.gl.setAnimationLoop(null);
+  ui.say('', 0);
+  watch.left();
+  ui.gate(well ? t.aid.passed : t.aid.partly, [[t.aid.enter, () => location.assign(location.pathname)]]);
 }
 
 async function begin(fresh: boolean) {
@@ -370,4 +393,5 @@ function lost() {
 
 open();
 ui.showEnding(watch.wish);
+if (watch.doubt) ui.offerTrial(watch.trusts('face') && watch.trusts('birds'));
 if (wish.open) ui.openReport(watch.wish);

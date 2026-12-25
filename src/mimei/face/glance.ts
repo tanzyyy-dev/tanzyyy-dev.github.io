@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, type IUniform } from 'three';
 import type { Fringe } from '../wear/me';
 import { pushed, type Mould } from './mould';
-import { carry, light } from './worn';
+import { carry, light, still } from './worn';
 
 /** Eyes and lashes of the face that is walked about in. Both eyes are made of the same measures. */
 type Pose = 'open' | 'closed' | 'smile';
@@ -289,6 +289,7 @@ export class Glance {
     const g = new BufferGeometry();
     g.setIndex(index);
     for (const [name, a, k] of [['position', at, 3], ['aShut', shut, 3], ['aSmile', smile, 3], ['aWay', way, 3], ['aWayShut', wayShut, 3], ['aInfo', info, 4]] as const) g.setAttribute(name, new BufferAttribute(a, k));
+    still(g);
     this.fill = (kind) => {
       fill(kind);
       for (const name of ['position', 'aShut', 'aWay', 'aWayShut']) g.getAttribute(name).needsUpdate = true;

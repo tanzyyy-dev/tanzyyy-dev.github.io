@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { BufferAttribute, Vector3, type BufferGeometry } from 'three';
 import { GLSL } from '../core/shared';
 import { shape } from '../world/figure';
 
@@ -41,3 +41,9 @@ export const light = /* glsl */ `
   const vec3 SUN = vec3(0.53, 0.395, 0.275);
   void show(vec3 c) { outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0); }
 `;
+
+/** A shader gets every attribute it names, also those of looks that were not fetched: what is missing is handled differently by every graphics driver. */
+export const still = (g: BufferGeometry) => {
+  const none = new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3), 3);
+  for (const name of ['aRaise', 'aWorry', 'aJoy', 'aDown', 'aPout', 'aGape']) g.setAttribute(name, none);
+};

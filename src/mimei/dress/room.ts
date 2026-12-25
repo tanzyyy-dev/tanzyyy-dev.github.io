@@ -381,7 +381,7 @@ export class Room implements Realm {
     };
     if (!key) s.ui.ask(null);
     else if (key === 'home') s.ui.ask([[t.back, act(() => void this.back())]]);
-    else s.ui.ask([[t.me, act(() => void this.open('me'))], [t.dog, act(() => void this.open('dog'))]]);
+    else s.ui.ask([...(s.trusts('looks') && s.trusts('face') ? [[t.me, act(() => void this.open('me'))] as [string, () => void]] : []), [t.dog, act(() => void this.open('dog'))]]);
   }
 
   /** The eyes are in the water. Drawing over the picture goes round the dog. */

@@ -35,13 +35,13 @@ export const SCENES = ['face', 'act', 'sun', 'birds', 'release'] as const;
 export type Part = (typeof SCENES)[number];
 
 /** What stands behind the address: `?off=bloom,birds&on=mirror&gpu=safe&finale=still`. */
-export interface Asked { off: Set<string>; on: Set<string>; level: Level | null; finale: 'gentle' | 'still' | null; open: boolean }
+export interface Asked { off: Set<string>; on: Set<string>; level: Level | null; finale: 'gentle' | 'still' | null; open: boolean; trial: boolean }
 export function asked(search: string): Asked {
   const q = new URLSearchParams(search);
   const list = (k: string) => new Set((q.get(k) ?? '').split(',').filter(Boolean));
   const [level, finale] = [q.get('gpu'), q.get('finale')];
   return {
-    off: list('off'), on: list('on'), open: q.has('diag'),
+    off: list('off'), on: list('on'), open: q.has('diag'), trial: q.has('trial'),
     level: level === 'full' || level === 'light' || level === 'compat' || level === 'safe' ? level : null,
     finale: finale === 'gentle' || finale === 'still' ? finale : null,
   };
@@ -140,7 +140,9 @@ export function levelOf(d: Device, careful: boolean, wish: Level | null = null):
 
 /** portrait: the finest face; gentle: the one that is walked about in; still: pictures, without the graphics card. */
 export type Ending = 'portrait' | 'gentle' | 'still';
-export function endingOf(d: Device, has: Gpu, o: { high: boolean; careful: boolean; fell: number; wish: 'gentle' | 'still' | null }): Ending {
+export function endingOf(d: Device, has: Gpu, o: { high: boolean; careful: boolean; fell: number; wish: 'gentle' | 'still' | null; sure?: boolean }): Ending {
+  // Where the face has not been drawn without harm yet, nobody can ask for it.
+  if (o.sure === false) return 'still';
   if (o.wish) return o.wish;
   // Whatever has cut the finale off once is not tried again.
   if (handheld(d) ? o.careful || o.fell > 0 : o.fell > 1) return 'still';

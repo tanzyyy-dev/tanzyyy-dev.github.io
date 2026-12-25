@@ -121,6 +121,8 @@ A phone or tablet of Apple may lose the pictures of its whole browser when a pag
 - Never write `flat` in a shader: it has brought down whole browsers on iPads. Only the portrait's own files may (tested).
 - `core/watch.ts` writes every step down before it is taken (`stage.step`), and the mark goes only when the museum is left in an orderly manner. Put a step before anything heavy that is new. After a fall nothing is drawn before the visitor asks for it, and no other WebGL context is made to find out what is wrong.
 - What has been learnt of a fault stands in the plan and on the title page under the technical record. `?gpu=compat|safe`, `?finale=gentle|still`, `?off=` and `?on=` with the names of traits and of `SCENES` leave out one part at a time; `?diag` opens the record.
+- On a tablet of Apple the face, the birds, other clothes and the hands are not drawn, and the finale is told in pictures, before that device has passed `trial.ts` (`?trial`, offered in the technical record). Whatever is new and belongs to one of them asks `stage.trusts()`; a new kind of risk becomes an entry in `TRIALS`. Nothing the visitor chooses or types may go round it.
+- Vertex data comes in multiples of four bytes, every attribute a shader names is given (`still()` for looks that were not fetched), and `alphaToCoverage` only together with several samples: drivers of tablets treat these otherwise than those of computers.
 - Playing well in Playwright's WebKit does not prove that an iPad bears it. Say which of the two was checked.
 
 ## Verification

@@ -24,6 +24,8 @@ export interface UiActions {
   report(): string;
   /** How the finale is to be shown; null leaves it to the museum. */
   ending(way: 'gentle' | 'still' | null): void;
+  /** To find out what this device can draw. */
+  trial(): void;
   /** The button for jumping goes down or up. */
   jump(down: boolean): void;
 }
@@ -166,6 +168,12 @@ export class Ui {
     $('pre', this.reportBox).textContent = this.act.report();
     if (ending !== undefined) this.showEnding(ending);
     if (!this.reportBox.open) this.reportBox.showModal();
+  }
+  /** Here the moving finale has to be earned first. */
+  offerTrial(passed: boolean) {
+    $<HTMLElement>('#trial').hidden = false;
+    $<HTMLInputElement>('input[name=ending][value=gentle]').disabled = !passed;
+    $('#trial button').addEventListener('click', () => this.act.trial());
   }
   showEnding(ending: 'gentle' | 'still' | null) {
     for (const r of document.querySelectorAll<HTMLInputElement>('input[name=ending]')) r.checked = r.value === (ending ?? 'auto');
