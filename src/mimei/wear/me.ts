@@ -56,16 +56,16 @@ export const BASES: Record<Looks['base'], { tone: Tone; cover: number; dew: numb
   umber: { tone: [0.35, 0.265, 0.205], cover: 1, dew: 0.45 },
 };
 /** What makes up a look on her face: amounts of the movements in `moods.bin`, how far each lid is shut (less than 0: opened wide), and where head and eyes go. */
-export interface Mien { smile: number; joy?: number; raise?: number; worry?: number; down?: number; pout?: number; gape?: number; lids?: [her_left: number, her_right: number]; nod?: number; look?: number }
+export interface Mien { smile: number; joy?: number; raise?: number; worry?: number; down?: number; pout?: number; gape?: number; lids?: [her_left: number, her_right: number]; cast?: number; heavy?: number; nod?: number; look?: number }
 export const MIENS: Record<Looks['mood'], Mien | null> = {
   calm: null,
   smile: { smile: 0.85, joy: 0.30, raise: 0.15, lids: [0.05, 0.05] },
   laugh: { smile: 1, joy: 1, raise: 0.45, lids: [0.24, 0.24], nod: 0.03 },
   wink: { smile: 0.85, joy: 0.35, raise: 0.25, lids: [1, 0], nod: 0.02 },
   wonder: { smile: 0, raise: 1.2, gape: 0.70, lids: [-0.10, -0.10] },
-  wistful: { smile: 0, worry: 1.15, down: 0.55, lids: [0.22, 0.22], nod: -0.10, look: -0.12 },
+  wistful: { smile: 0.10, worry: 0.80, down: 0.35, lids: [0.16, 0.16], cast: -0.20, nod: -0.07 },
   sulk: { smile: 0, pout: 1, worry: -0.45, down: 0.35, lids: [0.12, 0.12], nod: -0.03 },
-  drowsy: { smile: 0.35, raise: 0.1, lids: [0.52, 0.52], nod: -0.09 },
+  drowsy: { smile: 0.40, raise: 0.25, lids: [0.52, 0.52], cast: -0.22, heavy: 1, nod: -0.07 },
 };
 export const CLOTH: Record<Looks['dye'], [cloth: Tone, line: Tone]> = { night: [[0.102, 0.105, 0.131], [0.42, 0.085, 0.045]], ...(DYES as Record<DogLooks['dye'], [Tone, Tone]>) };
 export const TINTS: Record<Looks['tint'], Tone> = {

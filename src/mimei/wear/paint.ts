@@ -28,7 +28,7 @@ export const PAINT = /* glsl */ `
     if (s <= 0.0) return;
     vec2 e = vec2(abs(uv.x * 1024.0 - 511.5) - 98.0, uv.y * 1024.0 - 345.0);
     float d = outsideLids(e), above = smoothstep(2.0, -6.0, e.y);
-    skin = mix(skin, vec3(0.47, 0.292, 0.222), 0.75 * s * above * smoothstep(12.0, 8.0, d));
+    skin = mix(skin, vec3(0.47, 0.292, 0.222), 0.75 * s * above * smoothstep(22.0, 13.0, d));
     skin = mix(skin, vec3(0.030, 0.018, 0.016), 0.85 * s * smoothstep(8.0, -2.0, e.y) * smoothstep(0.9, -0.3, d - lashes(e) - 0.5));
   }
   /* skin: what lies under it. sheen: how much it shines. metal: how much of it is gold leaf. */

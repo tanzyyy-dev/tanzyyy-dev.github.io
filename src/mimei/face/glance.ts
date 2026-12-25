@@ -1,0 +1,231 @@
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, type IUniform } from 'three';
+import { carry, light } from './worn';
+
+/** Eyes and lashes of the face that is walked about in. Both eyes are made of the same measures. */
+type Pose = 'open' | 'closed' | 'smile';
+export interface Lids {
+  balls: number[][];
+  /** Knots of one lash. */
+  strand: number;
+  /** For her left and her right eye: upper and lower edge as angles from the middle of the ball, in 32 steps from -60 to 60 degrees. */
+  lids: Record<Pose, number[][]>;
+  /** Where the edges meet, for open, closed and smiling eyes. */
+  ends: number[][][];
+}
+const STEPS = 32;
+
+/** A little smaller than it was measured, so that no coarse triangle of a lid cuts into it. */
+const BALL = 0.0143;
+
+/** On the way down the corners go ahead of the middle, or a half shut eye would have a flat edge. `az`: angle from the middle of the ball, towards the temple. */
+const ARCH = 0.55;
+const bend = (t: number, az: number) => {
+  const q = Math.min(1, Math.abs(az - 0.12) / 0.75);
+  return t + ARCH * Math.max(0, t * (1 - t)) * (q * q * (3 - 2 * q) - 0.35);
+};
+/** Lids turn around the ball instead of cutting through it. `shut` reaches from the open to the closed eye. */
+export const turning = /* glsl */ `
+  uniform vec3 uBalls[2]; uniform vec2 uBlink;
+  float bend(float t, float az) { return t + ${ARCH.toFixed(2)} * max(0.0, t * (1.0 - t)) * (smoothstep(0.0, 0.75, abs(az - 0.12)) - 0.35); }
+  vec3 lidded(vec3 p, vec3 shut, float near, float far) {
+    vec3 C = p.x > 0.0 ? uBalls[0] : uBalls[1], a = p - C; float t = p.x > 0.0 ? uBlink.x : uBlink.y;
+    t = bend(t, atan(a.x * sign(p.x), max(a.z, 1e-4)));
+    vec3 q = a + shut * t; float ra = length(a), rb = length(a + shut);
+    float hold = smoothstep(far, near, min(ra, rb)) * step(0.0, a.z);
+    return C + q * mix(1.0, mix(ra, rb, t) / max(length(q), 1e-5), hold);
+  }
+`;
+
+export class Glance {
+  readonly own = {
+    uBalls: { value: [new Vector3(), new Vector3()] },
+    uLid: { value: Array.from({ length: STEPS * 2 }, () => new Vector2()) },
+    /** Where the lids meet, for both eyes: at the temple, at the nose. */
+    uEnds: { value: [new Vector2(), new Vector2()] },
+    /** How much further each eye turns than both together: to the side, up. */
+    uAim: { value: [new Vector2(), new Vector2()] },
+  };
+  constructor(private d: Lids) {
+    d.balls.forEach((b, k) => this.own.uBalls.value[k].fromArray(b));
+    this.set(0, 0, 0);
+  }
+
+  /** The way from each eye to a place given in metres from the middle between them, while the head is turned: to the side, up. */
+  ways(x: number, y: number, z: number, head: Vector2) {
+    // The other way round than `turned` in worn.ts, about the same neck.
+    const [ny, nz] = [y + 0.100, z + 0.055];
+    const [c, s, d, e] = [Math.cos(head.x), Math.sin(head.x), Math.cos(head.y), Math.sin(head.y)];
+    const [hx, back] = [x * c - nz * s, nz * c + x * s];
+    const [hy, hz] = [ny * d - back * e - 0.100, back * d + ny * e - 0.055];
+    return this.d.balls.map((b) => [Math.atan2(hx - b[0], hz - b[2]), Math.atan2(hy - b[1], Math.hypot(hx - b[0], hz - b[2]))]);
+  }
+
+  /** The edges of the lids as they are now: the ball lies in their shade. */
+  set(left: number, right: number, smile: number) {
+    const { lids, ends } = this.d;
+    [left, right].forEach((shut, k) => {
+      const s = smile * (1 - 0.65 * Math.max(0, shut));
+      const now = (open: number, closed: number, smiling: number, t = shut) => open + (closed - open) * t + (smiling - open) * s;
+      for (let i = 0; i < STEPS; i++) {
+        const t = bend(shut, (((i / (STEPS - 1)) * 120 - 60) * Math.PI * (k ? -1 : 1)) / 180);
+        const at = (c: number) => now(lids.open[k][i * 2 + c], lids.closed[k][i * 2 + c], lids.smile[k][i * 2 + c], t);
+        this.own.uLid.value[k * STEPS + i].set(at(0), at(1));
+      }
+      const end = (c: number) => now(ends[k][0][c], ends[k][1][c], ends[k][2][c]);
+      this.own.uEnds.value[k].set(k ? -end(0) : end(1), k ? end(1) : -end(0));
+    });
+  }
+
+  eyes(u: Record<string, IUniform>) {
+    const ball = new SphereGeometry(1, 28, 18, Math.PI, Math.PI, 0.5, Math.PI - 1);
+    const p = ball.getAttribute('position');
+    const at: number[] = [];
+    const side: number[] = [];
+    const index: number[] = [];
+    for (const k of [0, 1]) {
+      for (let i = 0; i < p.count; i++) {
+        at.push(p.getX(i), p.getY(i), Math.abs(p.getZ(i)));
+        side.push(k);
+      }
+      for (let i = 0; i < ball.index!.count; i++) index.push(ball.index!.getX(i) + k * p.count);
+    }
+    const g = new BufferGeometry();
+    g.setIndex(index);
+    g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    g.setAttribute('aEye', new BufferAttribute(new Float32Array(side), 1));
+    return new Mesh(g, new ShaderMaterial({
+      glslVersion: GLSL3, side: DoubleSide, uniforms: u,
+      vertexShader: /* glsl */ `
+        ${carry}
+        uniform vec3 uBalls[2];
+        in float aEye;
+        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL; flat out int vEye; flat out vec3 vFace;
+        void main() {
+          vEye = int(aEye + 0.5);
+          vec3 p = place(uBalls[vEye] + position * ${BALL.toFixed(4)});
+          vIn = p; vL = position; vFace = mat3(modelMatrix) * turned(vec3(0.0, 0.10, 0.995));
+          vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
+          vN = mat3(modelMatrix) * turned(position);
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${light}
+        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2];
+        in vec3 vL; flat in int vEye; flat in vec3 vFace;
+        void main() {
+          dissolve();
+          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
+          float side = vEye == 0 ? 1.0 : -1.0;
+          vec3 gaze = normalize(uGaze + vec3(uAim[vEye], 0.0));
+          float a = acos(clamp(dot(L, gaze), -1.0, 1.0)), soft = fwidth(a) + 0.012;
+
+          /* Where between the lids this is, in millimetres: under the upper one, above the lower one, from the temple, from the nose. */
+          float az = atan(L.x, L.z), el = asin(clamp(L.y, -1.0, 1.0));
+          float x = clamp((degrees(az) + 60.0) / 120.0 * ${(STEPS - 1).toFixed(1)}, 0.0, ${(STEPS - 1.001).toFixed(3)}); int i = int(x) + vEye * ${STEPS};
+          vec2 lid = mix(uLid[i], uLid[i + 1], fract(x));
+          float under = (lid.x - el) * 14.6, above = (el - lid.y) * 14.6;
+          float temple = (uEnds[vEye].x - side * az) * 14.6, nose = (uEnds[vEye].y + side * az) * 14.6;
+
+          /* The white is not white: rosy towards the corners, and never of one tone. */
+          float cloud = texture(uNoise, L.xy * 0.9 + side * 0.31).r;
+          vec3 white = vec3(0.560, 0.520, 0.498) * (0.92 + 0.16 * cloud);
+          white = mix(white, vec3(0.42, 0.235, 0.205), 0.75 * smoothstep(3.0, 0.0, temple));
+          white = mix(white, vec3(0.45, 0.235, 0.200), 0.85 * smoothstep(3.6, 0.0, nose));
+          white = mix(white, vec3(0.24, 0.175, 0.155), 0.55 * smoothstep(0.52, 0.40, a));
+
+          /* Fibres run from the pupil outwards; the rim is dark and has no hard edge. */
+          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), gaze)), up = cross(gaze, right);
+          float round_ = atan(dot(L, up), dot(L, right)) / 6.2831853, rho = a / 0.405;
+          float fibre = mix(texture(uNoise, vec2(round_ * 3.0, rho * 0.05 + 0.2)).r, texture(uNoise, vec2(round_ * 7.0, rho * 0.09 + 0.6)).b, 0.45);
+          vec3 iris = mix(vec3(0.0110, 0.0056, 0.0044), vec3(0.0400, 0.0185, 0.0112), sat(0.10 + 1.0 * fibre));
+          iris *= 0.75 + 0.75 * smoothstep(0.1, -0.7, dot(L - gaze, up) / 0.4);
+          iris = mix(iris, vec3(0.0065, 0.0042, 0.0038), smoothstep(0.66, 1.0, rho));
+          iris = mix(vec3(0.0020), iris, smoothstep(0.150 - soft, 0.165 + soft, a));
+          float edge = smoothstep(0.405 + 0.022 + soft, 0.405 - 0.022 - soft, a);
+
+          /* The upper lid and its lashes throw a soft shade, the corners lie deep. */
+          float shade = mix(0.26, 1.0, smoothstep(-0.2, mix(3.2, 4.2, edge), under)) * mix(0.72, 1.0, smoothstep(-0.1, 1.4, above));
+          shade *= mix(0.45, 1.0, smoothstep(-0.2, 3.6, temple)) * mix(0.62, 1.0, smoothstep(-0.2, 2.6, nose));
+          /* Brow, nose and hair keep most of the sun off: both eyes stay of one colour, on whichever side it stands. */
+          float sun = sunlit() * smoothstep(0.2, 2.6, under) * smoothstep(-0.2, 2.0, temple) * 0.45;
+          /* Wet and bright through and through, a white shows less than skin does from where its light comes. */
+          vec3 E = normalize(mix(N, normalize(vFace), 0.72));
+          vec3 c = mix(white, iris, edge) * (sky(E) * 0.80 * shade + SUN * sun * sat(dot(E, uSunDir) + 0.1) * 0.62 * shade);
+
+          /* One small light in each eye, wherever they look: without it a face is asleep. */
+          vec2 spot = vec2(dot(L, right), dot(L, up)) - vec2(-0.105, 0.120);
+          float free = smoothstep(0.1, 1.2, under);
+          vec3 lamp = sky(vec3(0.0, 0.8, 0.0));
+          c += mix(lamp, vec3(luma(lamp)) * vec3(1.05, 1.0, 0.95), 0.75) * 1.7 * smoothstep(0.070 + soft, 0.022, length(spot * vec2(1.0, 0.80))) * free * (1.0 - 0.25 * uOpen);
+          c += (SUN * (0.10 + 0.5 * sun) * pow(sat(dot(N, normalize(V + uSunDir + vec3(0.0, 0.42, 0.0)))), 420.0)) * uAmbient * free * edge;
+          /* Wet: the sky lies on it, and a thin line of tears on the lower lid. */
+          float bent = pow(1.0 - sat(dot(N, V)), 4.0);
+          c += sky(reflect(-V, N)) * (0.018 + 0.16 * bent) * shade;
+          c += sky(vec3(0.0, 0.6, 0.0)) * 0.20 * smoothstep(3.0, 7.0, under + above) * exp(-pow((above - 0.16) / 0.13, 2.0)) * smoothstep(0.0, 2.0, nose) * smoothstep(0.0, 2.5, temple) * shade;
+          show(c);
+        }`,
+    }));
+  }
+
+  /** Ribbons rooted on the edges of the lids. Far away they become fainter, not thinner than a pixel. */
+  lashes(f: Record<string, ArrayLike<number>>, u: Record<string, IUniform>) {
+    const { strand } = this.d;
+    const n = f.lash.length / 3;
+    const make = (k: number) => new Float32Array(n * 2 * k);
+    const [at, shut, smile, way, wayShut, info] = [make(3), make(3), make(3), make(3), make(3), make(4)];
+    const index: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = i % strand;
+      const [a, b] = [j ? i - 1 : i, j < strand - 1 ? i + 1 : i];
+      for (const s of [0, 1]) {
+        const v = i * 2 + s;
+        for (let c = 0; c < 3; c++) {
+          const [p, q, r] = [a, b, i].map((m) => m * 3 + c);
+          at[v * 3 + c] = f.lash[r];
+          shut[v * 3 + c] = f.lashshut[r];
+          smile[v * 3 + c] = f.lashsmile[r];
+          way[v * 3 + c] = (f.lash[q] - f.lash[p]) * 1000;
+          wayShut[v * 3 + c] = (f.lash[q] + f.lashshut[q] - f.lash[p] - f.lashshut[p]) * 1000;
+        }
+        info.set([s * 2 - 1, j / (strand - 1), f.lashkind[i * 2] / 255, f.lashkind[i * 2 + 1] / 255], v * 4);
+      }
+      if (j < strand - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const g = new BufferGeometry();
+    g.setIndex(index);
+    for (const [name, a, k] of [['position', at, 3], ['aShut', shut, 3], ['aSmile', smile, 3], ['aWay', way, 3], ['aWayShut', wayShut, 3], ['aInfo', info, 4]] as const) g.setAttribute(name, new BufferAttribute(a, k));
+    const mesh = new Mesh(g, new ShaderMaterial({
+      glslVersion: GLSL3, side: DoubleSide, transparent: true, depthWrite: false, uniforms: u,
+      vertexShader: /* glsl */ `
+        ${carry}
+        ${turning}
+        uniform vec2 uResolution; uniform float uSmile; uniform vec3 uBrows, uMouth;
+        in vec3 aShut, aSmile, aWay, aWayShut, aRaise, aWorry, aJoy, aDown, aPout, aGape; in vec4 aInfo;
+        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec4 vInfo; out float vCover;
+        void main() {
+          float t = clamp(position.x > 0.0 ? uBlink.x : uBlink.y, 0.0, 1.0);
+          vec3 mien = aRaise * uBrows.x + aWorry * uBrows.y + aJoy * uBrows.z + aDown * uMouth.x + aPout * uMouth.y + aGape * uMouth.z;
+          vec3 p = place(lidded(position, aShut, 0.030, 0.040) + aSmile * uSmile + mien);
+          vIn = p; vInfo = aInfo; vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
+          vec3 T = normalize(mat3(modelMatrix) * turned(normalize(mix(normalize(aWay + 1e-5), normalize(aWayShut + 1e-5), t))));
+          vec3 V = normalize(cameraPosition - vWorld), side = normalize(cross(T, V) + 1e-5);
+          float wide = mix(0.000210, 0.000045, pow(aInfo.y, 0.8)) * mix(0.55, 1.0, aInfo.w) * (0.8 + 0.4 * aInfo.z);
+          float real = max(wide, -(viewMatrix * vec4(vWorld, 1.0)).z * 2.5 / (projectionMatrix[1][1] * uResolution.y));
+          vCover = wide / real;
+          vWorld += side * aInfo.x * real * 0.5 + V * 0.0001;
+          vN = V;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${light}
+        in vec4 vInfo; in float vCover;
+        void main() {
+          dissolve();
+          show(vec3(0.0110, 0.0075, 0.0062) * (0.7 + 0.8 * vInfo.z) * (sky(normalize(vN)) + SUN * sunlit()));
+          outColor.a = vCover * mix(0.50, 0.95, vInfo.w) * (1.0 - 0.75 * smoothstep(0.7, 1.0, vInfo.y)) * (1.0 - 0.35 * vInfo.x * vInfo.x);
+        }`,
+    }));
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+}

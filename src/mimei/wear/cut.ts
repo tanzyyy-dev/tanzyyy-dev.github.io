@@ -323,7 +323,7 @@ const dress: Piece[] = [
 /** What keeps the hair off, without anything hollow. */
 const ruff = (r: number, top: number): Field => (x, y, z) => max(hypot(x, z + 0.028) - r, y - top);
 /** The rolls of the lowered hood, as a slope: on a flat top hair would lie still and then fall through the rim. */
-const rolls: Field = (x, y, z) => hypot(x, z + 0.028) - 0.045 - 0.105 * step(1.435, 1.365, y - 0.045 * step(0.02, -0.14, z));
+const rolls: Field = (x, y, z) => hypot(x, z + 0.028) - 0.045 - 0.128 * step(1.435, 1.355, y - 0.045 * step(0.02, -0.14, z));
 export const SOLID: Record<Looks['wear'], Field> = {
   cloak: () => 1,
   down: (x, y, z) => smin(min(capeBody(x, y, z) - 0.014, rolls(x, y, z)), bag(x, y, z) - 0.020, 0.03),

@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, type IUniform, type ShaderMaterialParameters,
+  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
 import { shared } from '../core/shared';
@@ -8,10 +8,11 @@ import type { Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
 import { cowl, loadCowl } from './cowl';
+import { Glance, turning, type Lids } from './glance';
 import { bytes, decode } from './packed';
 import { carry, EYES, light } from './worn';
 
-interface Data { balls: number[][]; knots: number }
+interface Data extends Lids { knots: number }
 
 const step = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a));
@@ -20,6 +21,8 @@ const step = (a: number, b: number, x: number) => {
 
 /** How far the lids are from where the head was made: a little wider awake. */
 const OPEN = -0.2;
+/** One looks with a spot beside the middle of the eye: the pupils point a little outwards of what is looked at, or she would squint. */
+const OUT = 0.030;
 
 /**
  * The face the visitor has got back, small enough to walk about with. It is
@@ -43,6 +46,7 @@ export class Small {
   private next = 2;
   private shut = 1;
   private to = new Vector3();
+  private pair = new Vector2();
   /** Shape of the head, and her own hair. */
   readonly data: Record<string, ArrayLike<number>>;
   readonly locks: Tresses;
@@ -64,21 +68,25 @@ export class Small {
   private constructor(raw: ArrayBuffer, private skin: Texture, private whole: boolean, hood: BufferGeometry | null) {
     const { meta, f } = decode<Data>(raw);
     this.own.uOpen.value = whole ? 1 : 0;
+    this.glance = new Glance(meta);
     this.data = f;
     this.locks = { knot: f.knot as Float32Array, glow: f.glow as Uint8Array, knots: meta.knots, wide: whole ? 0.0026 : 0.0022 };
     this.make = [
       (u) => this.face(f, u),
       (u) => (this.tresses = this.hair(this.locks, u)),
-      (u) => this.eyes(meta.balls, u),
+      (u) => this.glance.eyes(u),
+      (u) => (this.lashes = this.glance.lashes(f, u)),
       (u) => this.mouth(u),
       ...(hood ? [(u: Record<string, IUniform>) => cowl(hood, u)] : []),
     ];
   }
+  private glance: Glance;
+  private lashes: Mesh<BufferGeometry> | null = null;
   private make: ((u: Record<string, IUniform>) => Mesh)[];
 
   /** Put on under the hood whose movements it shares. */
   wear(hood: Record<string, IUniform>) {
-    const u = { ...hood, ...this.own };
+    const u = { ...hood, ...this.own, ...this.glance.own };
     for (const make of this.make.splice(0)) {
       const mesh = make(u);
       mesh.frustumCulled = false;
@@ -101,12 +109,13 @@ export class Small {
         ${carry}
         in vec3 aShut; in vec3 aSmile; in vec2 aUv; in vec2 aTone;
         in vec3 aRaise, aWorry, aJoy, aDown, aPout, aGape;
-        uniform vec2 uBlink; uniform float uSmile; uniform vec3 uBrows, uMouth;
+        ${turning}
+        uniform float uSmile; uniform vec3 uBrows, uMouth;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vUv; out vec2 vTone; out vec3 vRest; out vec3 vTurn;
         void main() {
           vRest = position; vTurn = turned(normal);
           vec3 mien = aRaise * uBrows.x + aWorry * uBrows.y + aJoy * uBrows.z + aDown * uMouth.x + aPout * uMouth.y + aGape * uMouth.z;
-          vec3 p = place(position + aShut * mix(uBlink.y, uBlink.x, step(0.0, position.x)) + aSmile * uSmile + mien);
+          vec3 p = place(lidded(position, aShut, 0.0165, 0.0185) + aSmile * uSmile + mien);
           vIn = p; vUv = aUv; vTone = aTone;
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vN = mat3(modelMatrix) * turned(normal);
@@ -130,7 +139,7 @@ export class Small {
           lids(vUv, vRest.x > 0.0 ? uBlink.x : uBlink.y, albedo);
           if (vTone.y > -0.5 && vTone.y < 1.01) powder(vUv, albedo, mix(vec3(luma(broad)), broad, 0.80) * vec3(1.0, 1.0, 1.04));
           if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, albedo, sheen, metal, N, V);
-          albedo *= mix(1.0, 0.10, smoothstep(0.25, 0.80, vTone.y));
+          albedo *= mix(1.0, 0.30, smoothstep(0.35, 0.95, vTone.y));
           /* The back of the neck was never seen, and the picture is dark there. */
           float nape = vTone.y < -0.5 ? 1.0 : uOpen * smoothstep(-0.062, -0.082, vRest.y) * smoothstep(-0.022, -0.056, vRest.z);
           vec3 neck = vec3(0.37, 0.222, 0.170) * uTone;
@@ -188,7 +197,15 @@ export class Small {
     return (this.learnt ??= bytes(this.whole ? '/mimei/face/moodswhole.bin' : '/mimei/face/moods.bin').then((raw) => {
       const { f } = decode(raw);
       const { geometry } = this.group.children[0] as Mesh<BufferGeometry>;
-      for (const [name, by] of Object.entries(f)) geometry.setAttribute(`a${name[0].toUpperCase()}${name.slice(1)}`, new BufferAttribute(by as Float32Array, 3));
+      const n = geometry.getAttribute('position').count;
+      for (const [name, by] of Object.entries(f)) {
+        const [to, way] = [`a${name[0].toUpperCase()}${name.slice(1)}`, by as Float32Array];
+        geometry.setAttribute(to, new BufferAttribute(way.subarray(0, n * 3), 3));
+        // Behind the head come the lashes; each knot has two sides.
+        const both = new Float32Array((way.length - n * 3) * 2);
+        for (let i = 0; i < both.length; i++) both[i] = way[(n + Math.floor(i / 6)) * 3 + (i % 3)];
+        this.lashes?.geometry.setAttribute(to, new BufferAttribute(both, 3));
+      }
     }).catch((e) => {
       console.warn(e);
       this.learnt = null;
@@ -222,12 +239,13 @@ export class Small {
     this.tresses.geometry.dispose();
     this.tresses.geometry = this.ribbons(t);
   }
-  private ribbons({ knot, glow, knots, wide }: Tresses) {
+  private ribbons({ knot, glow, knots, wide, spread }: Tresses) {
     this.own.uWide.value = wide;
     const n = knot.length / 3;
     const at = new Float32Array(n * 6);
     const way = new Float32Array(n * 6);
     const info = new Float32Array(n * 8);
+    const more = new Float32Array(n * 2);
     const index: number[] = [];
     for (let i = 0; i < n; i++) {
       const j = i % knots;
@@ -238,7 +256,8 @@ export class Small {
           at[v * 3 + c] = knot[i * 3 + c];
           way[v * 3 + c] = (knot[b * 3 + c] - knot[a * 3 + c]) * 100;
         }
-        info.set([side * 2 - 1, j / (knots - 1), glow[i] / 255, ((i - j) / knots) * 0.618], v * 4);
+        info.set([side * 2 - 1, j / (knots - 1), glow[i] / 255, (((i - j) / knots) * 0.618) % 1], v * 4);
+        more[v] = spread ? spread[i] : 1;
       }
       if (j < knots - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
@@ -247,18 +266,21 @@ export class Small {
     g.setAttribute('position', new BufferAttribute(at, 3));
     g.setAttribute('aWay', new BufferAttribute(way, 3));
     g.setAttribute('aInfo', new BufferAttribute(info, 4));
+    g.setAttribute('aSpread', new BufferAttribute(more, 1));
     return g;
   }
   private shine(u: Record<string, IUniform>): ShaderMaterialParameters {
     return {
-      glslVersion: GLSL3, side: DoubleSide, uniforms: u,
+      // The edges of single hairs are finer than a pixel: they cover a part of it.
+      glslVersion: GLSL3, side: DoubleSide, uniforms: u, alphaToCoverage: true,
       vertexShader: /* glsl */ `
         ${carry}
         uniform float uWide, uOpen;
-        in vec3 aWay; in vec4 aInfo;
+        in vec3 aWay; in vec4 aInfo; in float aSpread;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vT; out vec4 vInfo;
         void main() {
-          vec3 p = place(position);
+          /* A turn of the head runs out in long hair; it does not break off at the neck. */
+          vec3 p = mix(place(position), carried(EYES + 1.06 * mix(position, NECK + turned(position - NECK), smoothstep(-0.27, -0.03, position.y))), uOpen);
           /* What hangs free is left a little behind. */
           float hang = uOpen * smoothstep(-0.06, -0.34, position.y);
           p += vec3(uLag.x, 0.0, min(uLag.y, 0.02)) * hang * 0.55;
@@ -266,7 +288,7 @@ export class Small {
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vT = normalize(mat3(modelMatrix) * aWay);
           vec3 V = normalize(cameraPosition - vWorld), side = normalize(cross(vT, V) + 1e-4);
-          vWorld += side * aInfo.x * uWide * (1.0 - 0.6 * smoothstep(0.7, 1.0, aInfo.y));
+          vWorld += side * aInfo.x * uWide * aSpread * 1.25;
           /* round like a head, not flat like a ribbon */
           vN = normalize(mat3(modelMatrix) * (position - vec3(0.0, uOpen * min(0.0, position.y + 0.02), -0.080)) + side * aInfo.x * 0.05);
           vIn = p; vInfo = aInfo;
@@ -278,14 +300,30 @@ export class Small {
         float gloss(vec3 T, vec3 V, vec3 L, float k) { float s = dot(T, normalize(V + L)); return pow(sqrt(max(0.0, 1.0 - s * s)), k); }
         void main() {
           dissolve();
+          /* A lock is seven strands. Each has its own length and comes to a point. */
+          float across = (vInfo.x * 0.5 + 0.5) * 7.0, lane = clamp(floor(across), 0.0, 6.0), px = fwidth(across);
+          float own = fract(sin(lane * 12.99 + vInfo.w * 781.3) * 437.58), other = fract(own * 57.31 + vInfo.w * 13.7);
+          float outer = abs(lane - 3.0) / 3.0;
+          float end = 1.0 - 0.22 * own * own - 0.06 * outer;
+          float thick = (1.0 - smoothstep(end - 0.22, end, vInfo.y)) * mix(1.0, 0.45 + 0.5 * other, outer * outer);
+          float cover = sat((thick - abs(across - lane - 0.5) * 2.0) / max(px * 2.0, 0.05) + 0.5 * step(0.98, thick));
+          /* From afar only the sum of them is seen. */
+          cover = mix(cover, thick, smoothstep(0.6, 1.4, px));
+          /* What lies deep is a dense mass: nothing shines through it but at its ends. */
+          cover = max(cover, smoothstep(0.80, 0.55, vInfo.z) * smoothstep(0.88, 0.70, vInfo.y));
+          if (cover < 0.04) discard;
           vec3 T = normalize(vT), V = normalize(cameraPosition - vWorld), N = normalize(vN);
-          float streak = texture(uNoise, vec2(vInfo.w * 7.3 + vInfo.x * 0.035, vInfo.y * 0.12 + vInfo.w)).r;
+          float streak = 0.5 * texture(uNoise, vec2(vInfo.w * 7.3 + vInfo.x * 0.035, vInfo.y * 0.12 + vInfo.w)).r + 0.5 * mix(own, 0.5, smoothstep(0.5, 1.3, px));
           vec3 base = uHair * (0.35 + 1.3 * streak);
           float sun = sunlit() * smoothstep(-0.25, 0.45, dot(N, uSunDir)), open = vInfo.z;
           vec3 c = base * (sky(N) + SUN * sun * 1.6) * open;
-          c += sky(vec3(0.0, 0.5, 0.0) + V * 0.4) * gloss(T, V, vec3(0.0, 1.0, 0.0), 26.0) * (0.030 + 0.100 * uOpen) * streak * open;
-          c += SUN * sun * gloss(T, V, uSunDir, 42.0) * 0.11 * streak * open;
+          /* Hair shines across its own direction: in bands round the head. */
+          float shift = (streak - 0.5) * 0.22;
+          vec3 Ts = normalize(T + N * shift);
+          c += sky(vec3(0.0, 0.5, 0.0) + V * 0.4) * (gloss(Ts, V, vec3(0.0, 1.0, 0.0), 26.0) * (0.030 + 0.130 * uOpen) + 0.075 * uOpen * gloss(Ts, V, N, 9.0) * smoothstep(0.15, 0.9, dot(N, V))) * (0.35 + 0.9 * streak) * open;
+          c += SUN * sun * gloss(Ts, V, uSunDir, 42.0) * 0.13 * (0.3 + streak) * open;
           show(c);
+          outColor.a = cover;
         }`,
     };
   }
@@ -311,59 +349,6 @@ export class Small {
           dissolve();
           vec3 c = vec3(0.050, 0.010, 0.010) * (0.4 + 0.6 * smoothstep(0.6, -0.8, vAt.y));
           show(c * (sky(normalize(vN)) + SUN * sunlit() * 0.25));
-        }`,
-    }));
-  }
-
-  private eyes(balls: number[][], u: Record<string, IUniform>) {
-    const ball = new SphereGeometry(1, 20, 14, Math.PI, Math.PI, 0.5, Math.PI - 1);
-    const p = ball.getAttribute('position');
-    const at: number[] = [];
-    const centre: number[] = [];
-    const index: number[] = [];
-    balls.forEach((b, k) => {
-      for (let i = 0; i < p.count; i++) {
-        at.push(p.getX(i), p.getY(i), Math.abs(p.getZ(i)));
-        centre.push(...b);
-      }
-      for (let i = 0; i < ball.index!.count; i++) index.push(ball.index!.getX(i) + k * p.count);
-    });
-    const g = new BufferGeometry();
-    g.setIndex(index);
-    g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-    g.setAttribute('aBall', new BufferAttribute(new Float32Array(centre), 3));
-    return new Mesh(g, new ShaderMaterial({
-      glslVersion: GLSL3, side: DoubleSide, uniforms: u,
-      vertexShader: /* glsl */ `
-        ${carry}
-        in vec3 aBall;
-        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL;
-        void main() {
-          vec3 p = place(aBall + position * 0.0141);
-          vIn = p; vL = position;
-          vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
-          vN = mat3(modelMatrix) * turned(position);
-          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        ${light}
-        uniform vec3 uGaze; in vec3 vL;
-        void main() {
-          dissolve();
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
-          float a = acos(clamp(dot(L, uGaze), -1.0, 1.0)), soft = fwidth(a) + 0.02;
-          vec3 iris = mix(vec3(0.030, 0.0145, 0.0090), vec3(0.006, 0.004, 0.0036), smoothstep(0.24, 0.41, a));
-          iris = mix(vec3(0.0025), iris, smoothstep(0.17 - soft, 0.17 + soft, a));
-          vec3 c = mix(iris, vec3(0.46, 0.40, 0.375), smoothstep(0.44 - soft, 0.44 + soft, a));
-          /* the upper lid throws its shade on the ball */
-          float shade = mix(1.0, 0.34, smoothstep(0.02, 0.36, L.y)) * mix(1.0, 0.55, smoothstep(0.45, 0.85, abs(L.x)));
-          float sun = sunlit() * smoothstep(0.34, 0.12, L.y);
-          c *= (sky(N) * 0.75 + SUN * sun * sat(dot(N, uSunDir) + 0.1) * 0.7) * shade;
-          /* One small light in each eye, wherever they look: without it a face is asleep. */
-          vec2 spot = L.xy - uGaze.xy - vec2(-0.10, 0.13);
-          c += sky(vec3(0.0, 0.8, 0.0)) * 0.55 * smoothstep(0.075 + soft, 0.045, length(spot)) * (1.0 - 0.6 * uOpen);
-          c += (SUN * (0.25 + sun) * pow(sat(dot(N, normalize(V + uSunDir + vec3(0.0, 0.42, 0.0)))), 260.0) * 1.0) * uAmbient * smoothstep(0.55, 0.40, a);
-          show(c);
         }`,
     }));
   }
@@ -416,7 +401,7 @@ export class Small {
     this.much += (wish - this.much) * k(this.posing ? 5 : 2.2);
     const { much } = this;
     if (mien) up = mix(up, up + (mien.look ?? 0) * 2, much);
-    const [hx, hy] = [clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72 + much * (mien?.nod ?? 0), -0.24, 0.20)];
+    const [hx, hy] = [this.posing ? clamp(round * 0.80, -0.55, 0.55) : clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72 + much * (mien?.nod ?? 0), -0.24, 0.20)];
     this.head.x += (hx + Math.sin(time * 0.61) * 0.012 + Math.sin(time * 0.29 + 2) * 0.014 - this.head.x) * k(2.4);
     this.head.y += (hy + Math.sin(time * 1.5 - 0.6) * 0.007 + Math.sin(time * 0.43) * 0.010 - this.head.y) * k(2.2);
     // Eyes are never quite still.
@@ -425,8 +410,21 @@ export class Small {
       this.jump = 0.35 + Math.random() * 1.1;
       this.dart.set((Math.random() - 0.5) * 0.045, (Math.random() - 0.5) * 0.022);
     }
-    this.gaze.x += (clamp(round - this.head.x, -0.34, 0.34) + this.dart.x - this.gaze.x) * k(22);
-    this.gaze.y += (clamp(up - this.head.y, -0.20, 0.05) + this.dart.y - this.gaze.y) * k(22);
+    // Each eye finds its own way to whoever is looked at, from where the head has carried it.
+    const { uAim } = this.glance.own;
+    const calm = this.posing ? 0.3 : 1;
+    let [aside, above] = [round - this.head.x, up - this.head.y];
+    if (this.look === 'viewer' && p.speed < 0.6) {
+      const [x, y, z] = [eye.x - p.x, eye.y - p.y - EYES.y, eye.z - p.z];
+      const [a, b] = [(x * c - z * s) / 1.06, (x * s + z * c - EYES.z) / 1.06];
+      const ways = this.glance.ways(a, y / 1.06, b, this.head);
+      [aside, above] = [(ways[0][0] + ways[1][0]) / 2, (ways[0][1] + ways[1][1]) / 2];
+      uAim.value.forEach((v, i) => v.lerp(this.pair.set(ways[i][0] - aside + (i ? -OUT : OUT), ways[i][1] - above), k(10)));
+    } else uAim.value.forEach((v) => v.multiplyScalar(1 - k(6)));
+    // Heavy lids over eyes that look up from below are uncanny: with them the eyes are cast down.
+    above = mix(clamp(above, -0.20, 0.05), mien?.cast ?? above, mien?.cast ? much : 0);
+    this.gaze.x += (clamp(aside, -0.34, 0.34) + this.dart.x * calm - this.gaze.x) * k(22);
+    this.gaze.y += (above + this.dart.y * calm - this.gaze.y) * k(mien?.cast ? 7 : 22);
 
     // A smile comes slowly, is full for a moment and then stays as a trace.
     this.fresh += ((warm > 0.5 ? 0 : 1) - this.fresh) * k(warm > 0.5 ? 0.35 : 0.8);
@@ -438,25 +436,31 @@ export class Small {
       this.next = Math.random() < 0.14 ? 0.42 : 2 + Math.random() * 4.2;
       this.shut = 0;
     }
-    this.shut = Math.min(1, this.shut + dt / 0.32);
+    // Whoever is about to nod off blinks slowly.
+    const heavy = (mien?.heavy ?? 0) * much;
+    this.shut = Math.min(1, this.shut + dt / (0.32 + 1.1 * heavy));
     const b = this.shut < 0.3 ? this.shut / 0.3 : 1 - (this.shut - 0.3) / 0.7;
     this.resting -= dt;
-    this.held += ((this.resting > 0 ? 1 : 0) - this.held) * k(7);
+    this.held += ((this.resting > 0 ? 1 : 0) - this.held) * k(5);
     // The lids go with the eyes: up with them and down with them.
     const wide = OPEN - this.gaze.y * 0.9;
     const shut = Math.max(b * b * (3 - 2 * b), this.held);
     // Before the mirror a wink comes again and again.
     const winks = mien?.lids?.[0] === 1 && this.posing && this.shown % 3.2 > 2.0 ? 0 : 1;
     const [l, r] = mien?.lids ?? [0, 0];
-    this.lids.x += (l * winks * much - this.lids.x) * k(14);
-    this.lids.y += (r * much - this.lids.y) * k(8);
+    const sink = heavy * 0.09 * Math.sin(time * 0.9);
+    this.lids.x += ((l * winks + sink) * much - this.lids.x) * k(l === 1 ? 14 : 6);
+    this.lids.y += ((r + sink) * much - this.lids.y) * k(6);
     const { uBlink, uSmile, uBrows, uMouth } = this.own;
     const near = (lid: number) => mix(Math.max(-0.5, wide + Math.min(lid, 0)), 1, Math.max(shut, lid));
     uBlink.value.set(near(this.lids.x), near(this.lids.y));
     uSmile.value = this.smile * (1 - 0.25 * shut);
+    this.glance.set(uBlink.value.x, uBlink.value.y, uSmile.value);
     const to3 = (v: Vector3, a = 0, b = 0, c = 0) => v.lerp(this.to.set(a, b, c).multiplyScalar(much), k(7));
     to3(uBrows.value, mien?.raise, mien?.worry, mien?.joy);
     to3(uMouth.value, mien?.down, mien?.pout, mien?.gape);
-    this.own.uGaze.value.set(Math.sin(this.gaze.x) * Math.cos(this.gaze.y), Math.sin(this.gaze.y), Math.cos(this.gaze.x) * Math.cos(this.gaze.y));
+    // Under closing lids the eyes sink as well.
+    const low = this.gaze.y - 0.14 * shut;
+    this.own.uGaze.value.set(Math.sin(this.gaze.x) * Math.cos(low), Math.sin(low), Math.cos(this.gaze.x) * Math.cos(low));
   }
 }
