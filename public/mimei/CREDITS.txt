@@ -35,6 +35,8 @@ The woman of the finale is an invented person. The shape of her head was fitted
 with GNM Head by Google (Apache License 2.0, https://github.com/google/GNM) and
 then changed: finer mesh, eyelids, nose, lips, chin and neck. Skin, eyes,
 lashes, hair and clothes were made for this museum.
+Her hands are cut from GNM Body by Google (Apache License 2.0, same address) and
+were reduced and given new nails and skin.
 Licence: LICENSE-GNM.txt beside this file (http://www.apache.org/licenses/LICENSE-2.0)
 
 Sound

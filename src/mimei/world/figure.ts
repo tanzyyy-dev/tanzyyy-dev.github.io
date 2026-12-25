@@ -1,8 +1,10 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D, type Texture } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
 import { FIRST, LASHES, MIENS, baseOf, browsOf, mixed, painted, tintOf, type Form, type Fringe, type Looks, type Mien } from '../wear/me';
 import type { Outfit } from '../wear/outfit';
+import { DRAPE } from '../body/drape';
+import type { Whole } from '../body/whole';
 
 /**
  * The visitor: a hooded cloak, and no face until the morning. The cloth is a
@@ -55,6 +57,8 @@ export interface Face {
   mould(form: Form | undefined): void;
   /** The hair that shows under the hood has its own colour as well. */
   dye?(hair: readonly number[]): void;
+  /** Trunk and eyes when she kneels, or null; a dog before her is then what she looks at. */
+  low?: Matrix4 | null;
   /** In the finale she does what she is told. */
   act?(part: Act | null): void;
 }
@@ -156,12 +160,14 @@ vec3 leaning(vec3 p) {
 vec3 body(float a, float h, float part) {
   return leaning(part < 0.5 ? cloak(a, h) : part > 2.5 ? collar(a, h) : hood(a, h, part - 1.0));
 }
+${DRAPE}
 /* The head goes where the hood goes. */
-vec3 carried(vec3 p) {
+vec3 rocked(vec3 p) {
   p.y += 0.022 * abs(cos(uGait.x * PI)) * min(1.0, uGait.y * 0.5) + 0.006 * sin(uGait.z * 1.5);
   p.xz += uLag * 0.05;
   return leaning(p);
-}`;
+}
+vec3 carried(vec3 p) { p = rocked(p); return uKneel > 0.0 ? (uChest * vec4(p, 1.0)).xyz : p; }`;
 
 export class Figure {
   group = new Group();
@@ -193,6 +199,13 @@ export class Figure {
     uBrowInk: { value: new Vector4(0, 0, 0, 0) },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
+    /** On her knees: see body/. */
+    uKneel: { value: 0 },
+    uHips: { value: new Matrix4() },
+    uChest: { value: new Matrix4() },
+    uArm: { value: Array.from({ length: 4 }, () => new Matrix4()) },
+    uSheet: { value: null as Texture | null },
+    uSheetSize: { value: new Vector4() },
   });
   private face: Face | null = null;
   private outfit: Outfit | null = null;
@@ -220,11 +233,13 @@ export class Figure {
             vec3 pa = body(a + 0.018, h, part) - body(a - 0.018, h, part);
             vec3 ph = body(a, min(1.0, h + 0.02), part) - body(a, max(0.0, h - 0.02), part);
             vec3 n = normalize(cross(pa, ph) + vec3(0.0, 1e-5, 0.0));
-            vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
-            vN = mat3(modelMatrix) * n;
             /* Where the body underneath faces, as if the cloth had no folds. */
             vec2 girth = normalize(vec2(sin(a) / 1.08, cos(a) / 0.84)) * sqrt(max(0.0, 1.0 - n.y * n.y));
-            vBody = mat3(modelMatrix) * vec3(girth.x, n.y, girth.y);
+            vec3 b = vec3(girth.x, n.y, girth.y);
+            kneel(p, a, n, b);
+            vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
+            vN = mat3(modelMatrix) * n;
+            vBody = mat3(modelMatrix) * b;
             vForm = vec3(a, h, part);
             vFold = folds(a, h);
             gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
@@ -337,6 +352,10 @@ export class Figure {
     shared.uFigure.value.set(p.x, p.y, p.z);
     const sun = shared.uSunDir.value;
     this.own.uSunIn.value.set(sun.x * c - sun.z * s, sun.y, sun.x * s + sun.z * c);
+    this.whole?.update(dt, p, this.clad, this.outfit?.sheet ?? this.own);
+    const low = this.own.uKneel.value > 0 ? this.own.uChest.value : null;
+    if (this.face) this.face.low = low;
+    this.outfit?.stoop(low);
     if (this.worn === 'hood') this.face?.update(dt, time, p, eye);
     this.outfit?.update(dt, time, p, eye);
   }
@@ -369,6 +388,7 @@ export class Figure {
     this.own.uBrowInk.value.set(...ink, on);
     this.lashes = me.lashes;
     this.hair = tintOf(me);
+    this.clad = me.wear;
     this.form = me.form;
     this.mood = me.mood;
     this.feel();
@@ -412,6 +432,17 @@ export class Figure {
     this.outfit = outfit;
     this.group.add(outfit.group);
     this.feel();
+  }
+  private whole: Whole | null = null;
+  private clad: Looks['wear'] = 'cloak';
+  /** Bones and hands, for where they are needed. */
+  grow(whole: Whole) {
+    if (this.whole) return;
+    this.whole = whole;
+    this.group.add(...whole.parts);
+  }
+  get body() {
+    return this.whole;
   }
   /** How much of the cloak is worn, and in what colours. */
   don(worn: 'hood' | 'cloak' | 'none', wool: readonly number[], lining: readonly number[]) {

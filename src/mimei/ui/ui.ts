@@ -418,6 +418,19 @@ export class Ui {
     this.first = options?.[0]?.[1] ?? null;
     this.asked = performance.now();
   }
+  /** Buttons that stay until they are taken away. */
+  deck(options: [label: string, fn: () => void][] | null) {
+    const box = $<HTMLElement>('#deck');
+    box.replaceChildren(...(options ?? []).map(([label, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', fn);
+      return b;
+    }));
+    box.hidden = !options?.length;
+    document.body.style.setProperty('--deck', options?.length ? `${box.offsetHeight}px` : '0px');
+  }
   /** A button stands where the hints would be. */
   get asking() {
     return !this.box.hidden || !this.taking.hidden;
@@ -567,6 +580,7 @@ export class Ui {
     this.skippable(false);
     this.offerSeal(false);
     this.ask(null);
+    this.deck(null);
     this.cry(null);
     this.clock(null);
     this.wardrobe(null);

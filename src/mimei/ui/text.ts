@@ -91,6 +91,13 @@ export interface RompText {
   watch: string;
   walk: string;
   toss: string;
+  /** Kneeling down before the dog, what one can ask of it, and getting up again. */
+  near: string;
+  rise: string;
+  mouse2: string;
+  touch2: string;
+  asks: Record<'paw' | 'paws' | 'sit' | 'lie' | 'spin' | 'speak' | 'howl', string>;
+  good: string;
   back: string;
   place: string;
   seen: (n: number) => string;
@@ -593,6 +600,12 @@ const ja: Text = {
     watch: '眺める',
     walk: '歩く',
     toss: '光を投げる',
+    near: 'ふれあう',
+    rise: '立つ',
+    mouse2: '犬をドラッグすると撫でられる。ほかの所をドラッグすると見まわす。',
+    touch2: '犬をなぞると撫でられる。ほかの所をなぞると見まわす。',
+    asks: { paw: 'お手', paws: 'おかわり', sit: 'おすわり', lie: 'ふせ', spin: 'まわれ', speak: 'ほえろ', howl: 'うたって' },
+    good: 'いい子。',
     back: '美術館へ戻る',
     place: '朝の原っぱ',
     seen: (n) => `犬を放した朝 ${n}`,
@@ -940,6 +953,12 @@ const en: Text = {
     watch: 'Watch',
     walk: 'Walk',
     toss: 'Throw light',
+    near: 'Pet your dog',
+    rise: 'Stand up',
+    mouse2: 'Drag over the dog to stroke it. Drag anywhere else to look around.',
+    touch2: 'Slide over the dog to stroke it. Slide anywhere else to look around.',
+    asks: { paw: 'Paw', paws: 'Other paw', sit: 'Sit', lie: 'Down', spin: 'Spin', speak: 'Speak', howl: 'Sing' },
+    good: 'Good dog.',
     back: 'Go back',
     place: 'Morning Meadow',
     seen: (n) => (n === 1 ? 'one morning' : `${n} mornings`),

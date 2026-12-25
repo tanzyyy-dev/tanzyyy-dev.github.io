@@ -5,10 +5,12 @@ import { GLOW, Glow } from '../beast/glow';
 import type { Driven, Pup } from '../beast/pup';
 import { clamp, mix } from '../core/director';
 import type { View } from '../core/rig';
+import { shared } from '../core/shared';
 import type { Realm, Stage } from '../stage';
 import { build } from './land';
-import { HOME, LAND, ROUND, START, colliders, floors, land, under, wet } from './place';
+import { HOME, LAND, LOGS, ROUND, SLAB, START, colliders, floors, land, under, wet } from './place';
 import { Play, type News } from './play';
+import { APART, Touch, WISHES } from './touch';
 
 const { sin, cos, atan2, hypot, exp, min, max, abs, floor, random, PI } = Math;
 const any = (n: number) => 1 + floor(random() * n);
@@ -33,7 +35,7 @@ export class Romp implements Realm {
   colliders = colliders;
   framing = { distance: 5.6, pitch: 0.12, rise: 1.45, fov: 46 };
   pace = 4.6;
-  chase: { view: View; ear: Vector3; lamp: Vector3; leap(): void } | null = null;
+  chase: { view: View; ear: Vector3; lamp: Vector3; leap(): void; near?: boolean } | null = null;
   private play!: Play;
   private land!: Awaited<ReturnType<typeof build>>;
   private glow = new Glow(30);
@@ -52,6 +54,11 @@ export class Romp implements Realm {
   private aim = new Vector3();
   private press: { x: number; y: number; t: number; way: number } | null = null;
   private wake = 0;
+  /** On her knees before the dog; `up` counts from when she is asked to rise. */
+  private touch: Touch | null = null;
+  private close = false;
+  private rising = false;
+  private sway = 0;
 
   constructor(private s: Stage) {}
   private get pup() {
@@ -95,14 +102,7 @@ export class Romp implements Realm {
       this.told = false;
       s.stand(START.x, START.z, START.heading, under(START.x, START.z));
       const { pup } = this;
-      if (pup) {
-        pup.come();
-        this.carry();
-        pup.place(this.play.x, this.play.z, this.play.heading, this.play.y);
-        pup.driven = this.driven;
-        pup.audience = null;
-        pup.loose = () => this.call();
-      }
+      if (pup) this.unleash(pup);
       this.watch(true);
       s.persist();
       await s.fade(1, 1.4);
@@ -110,8 +110,19 @@ export class Romp implements Realm {
     if (s.realm === this) s.ui.label(s.text.romp.work);
   }
 
+  /** From now on the rules of the meadow move it. */
+  private unleash(pup: Pup) {
+    pup.come();
+    this.carry();
+    pup.place(this.play.x, this.play.z, this.play.heading, this.play.y);
+    pup.driven = this.driven;
+    pup.audience = null;
+    pup.loose = () => this.call();
+  }
+
   left() {
     const { s, pup } = this;
+    this.part(true);
     this.chase = null;
     this.press = null;
     s.input.strike = null;
@@ -139,6 +150,155 @@ export class Romp implements Realm {
       s.persist();
       await s.fade(1, 1);
     });
+  }
+
+  /* --------------------------------------------------- on her knees */
+
+  /** Bones and hands are made while the dog already runs, as soon as there is a dog. */
+  private growing = false;
+  private async grow(pup: Pup) {
+    const { s } = this;
+    this.growing = true;
+    try {
+      s.step('meadow:body');
+      const { Whole } = await import('../body/whole');
+      const whole = s.figure.body ?? (await Whole.load(s.figure.moves, s.quality.mobile, () => new Promise((r) => setTimeout(r, 0))));
+      s.figure.grow(whole);
+      this.touch = new Touch(pup, whole, (what, at) => this.felt(what, at));
+    } catch (e) {
+      // Perhaps only the connection: the meadow is there all the same, and later it is tried again.
+      console.warn(e);
+      setTimeout(() => (this.growing = false), 6000);
+    }
+  }
+  /** Level ground near by, dry, and with nothing in the way. */
+  private clearing() {
+    const { player } = this.s;
+    let [best, at] = [Infinity, { x: player.x, z: player.z }];
+    for (let r = 0; r < 7; r += 0.7) for (let i = 0; i < (r ? 12 : 1); i++) {
+      const a = (i / 12) * 2 * PI;
+      const [x, z] = [player.x + sin(a) * r, player.z + cos(a) * r];
+      const h = land(x, z);
+      const rough = max(...[0, 1, 2, 3, 4, 5].map((k) => abs(land(x + sin(k) * 0.8, z + cos(k) * 0.8) - h)));
+      if (h < 0.12 || hypot(x, z) > LAND.r - 4 || [...ROUND, SLAB, ...LOGS.map((l) => ({ ...l, r: l.long }))].some((o) => hypot(x - o.x, z - o.z) < o.r + 2.2)) continue;
+      const cost = r + rough * 30;
+      if (cost < best) [best, at] = [cost, { x, z }];
+    }
+    return at;
+  }
+  private async kneel() {
+    this.s.step('meadow:kneel');
+    const { s, touch, play } = this;
+    if (!touch || this.close) return;
+    await s.director.scene(async () => {
+      await s.fade(0, 0.35);
+      const { x, z } = this.clearing();
+      // The low sun comes from the side: it is on both their faces.
+      const sun = shared.uSunDir.value;
+      const heading = atan2(sun.x, sun.z) + PI / 2;
+      const y = under(x, z);
+      s.stand(x, z, heading, y);
+      const [c, n] = [cos(heading), sin(heading)];
+      const up = (a: number, b: number) => land(x + c * a + n * b, z - n * a + c * b) - y;
+      const seat = { x: x + n * APART, z: z + c * APART };
+      if (hypot(play.x - seat.x, play.z - seat.z) > 4) Object.assign(play, { x: seat.x + n * 3 + c, z: seat.z + c * 3 - n, y: under(seat.x + n * 3 + c, seat.z + c * 3 - n), air: false });
+      play.visitor = { x, z, heading };
+      play.attend(seat, heading + PI);
+      touch.begin({ x, y, z, heading }, [up(0, 0), (up(0.3, 0) - up(-0.3, 0)) / 0.6, (up(0, 0.5) - up(0, -0.2)) / 0.7]);
+      this.close = true;
+      this.rising = this.told = false;
+      this.since = this.own = this.lift = this.sway = 0;
+      this.zoom = 1;
+      this.asked = '';
+      s.ui.ask(null);
+      s.ui.label(null);
+      const at = new Vector3(x + n * 0.42, y + 0.46, z + c * 0.42);
+      this.chase = { view: { eye: at.clone(), at, fov: 34 }, ear: at.clone(), lamp: new Vector3(), leap: () => this.part(), near: true };
+      this.sit(1);
+      s.input.strike = (px, py) => {
+        const { o, d } = s.ray(px, py);
+        const p = play.seated ? touch.meet(o, d) : null;
+        if (p) touch.stroke(p);
+      };
+      s.rig.view = this.chase.view;
+      s.rig.cut();
+      await s.fade(1, 0.6);
+    });
+    if (!this.close) return;
+    s.ui.deck([...WISHES.map((w): [string, () => void] => [s.text.romp.asks[w], () => {
+      if (play.seated && !this.rising && touch.ask(w)) s.ui.cry(s.text.romp.asks[w]);
+    }]), [s.text.romp.rise, () => this.part()]]);
+    s.ui.hint(document.body.dataset.touch ? s.text.romp.touch2 : s.text.romp.mouse2);
+  }
+  /** Up again; `now` if there is nobody to see it. */
+  private part(now = false) {
+    const { s, touch, play } = this;
+    if (!this.close || !touch) return;
+    if (!this.rising) {
+      touch.end();
+      play.dismiss();
+      s.ui.deck(null);
+      s.ui.hint(null);
+      s.input.strike = null;
+      this.rising = true;
+    }
+    if (now) s.figure.body?.reset();
+    if (s.figure.body?.up) return;
+    this.close = this.rising = false;
+    s.step('walking');
+    if (!now) this.walk();
+  }
+  /** The eyes beside the two of them. */
+  private sit(dt: number) {
+    const { s, touch, chase } = this;
+    if (!chase || !touch) return;
+    const { input, player } = s;
+    if (touch.stroking) {
+      if (!input.pressing || this.rising) touch.stroke(null);
+      else {
+        const { o, d } = s.ray(input.pointer.x, input.pointer.y);
+        const p = touch.meet(o, d, 0.16);
+        if (p) touch.stroke(p);
+      }
+    } else {
+      this.sway = clamp(this.sway - input.lookX * 2.6, -2.2, 1.6);
+      this.lift = clamp(this.lift + input.lookY * 1.6, -0.35, 1.3);
+    }
+    this.zoom = clamp(this.zoom * exp(input.zoom * 0.08), 0.7, 1.7);
+    if (this.since > 6 && (input.lookX || touch.stroked > 1.5)) s.ui.hint(null);
+    input.lookX = input.lookY = input.zoom = 0;
+    const upright = window.innerWidth < window.innerHeight;
+    const { eye, at } = chase.view;
+    // Standing she needs more room above her.
+    const d = (upright ? 3.5 : 2.35) * this.zoom * (1 + 0.55 * (1 - (s.figure.body?.limbs.k ?? 0)));
+    const a = player.heading - 1.32 + this.sway;
+    const high = 0.42 + this.lift;
+    const [c, n] = [cos(player.heading), sin(player.heading)];
+    // Buttons cover the lower edge.
+    const rise = s.figure.body?.limbs.k ?? 0;
+    const to = new Vector3(player.x + n * (upright ? 0.36 : 0.42), player.y + mix(0.75, upright ? 0.34 : 0.42, rise), player.z + c * (upright ? 0.36 : 0.42));
+    const want = new Vector3(to.x + sin(a) * d, to.y + high, to.z + cos(a) * d);
+    want.y = max(want.y, max(land(want.x, want.z), 0) + 0.3);
+    const k = 1 - exp(-dt * 5);
+    at.lerp(to, dt >= 1 ? 1 : k);
+    eye.lerp(want, dt >= 1 ? 1 : k);
+    chase.ear.copy(at);
+    chase.lamp.set(player.x - c * 0.55, player.y + 1.25 + 0.04 * sin(s.time * 1.7), player.z + n * 0.55);
+    this.land.grass.press(player.x + n * 0.3, player.z + c * 0.3, 0.75);
+  }
+  private felt(what: 'yap' | 'howl' | 'stroke' | 'happy' | 'flop' | 'step' | 'done', at: Vector3) {
+    const { s, pup } = this;
+    const { sound } = s;
+    if (what === 'yap') pup?.yap(0.42);
+    else if (what === 'howl') sound.play(`whine${any(3)}`, { gain: 0.45, rate: 0.9, at, reach: 6, echo: 0.4 });
+    else if (what === 'stroke') sound.play(`rustle${any(2)}`, { gain: 0.10, rate: 1.25 + random() * 0.2, at, reach: 4, echo: 0.05 });
+    else if (what === 'happy') sound.play(`sniff${any(2)}`, { gain: 0.2, rate: 0.85, at, reach: 4, echo: 0.1 });
+    else if (what === 'flop') sound.play(`rustle${any(2)}`, { gain: 0.26, rate: 0.9, at, reach: 5, echo: 0.1 });
+    else if (what === 'step') sound.play(`grass${any(4)}`, { gain: 0.12, rate: 1.4, at, reach: 4, echo: 0.05 });
+    else {
+      s.ui.cry(s.text.romp.good);
+      [77, 81].forEach((m, i) => sound.note('glass', m, { gain: 0.05, at, echo: 0.6, when: sound.now + i * 0.14 }));
+    }
   }
 
   /* ------------------------------------------------------- how it is seen */
@@ -285,19 +445,21 @@ export class Romp implements Realm {
     const t = s.text.romp;
     const free = s.walking && !s.director.playing && !!this.pup;
     this.still = free && !this.chase && hypot(player.vx, player.vz) < 0.2 ? this.still + dt : min(this.still, 0);
-    const key = !free ? '' : this.chase ? (this.since > 7 ? (play.ball ? 'busy' : 'watch') : '') : hypot(player.x - HOME.x, player.z - HOME.z) < 2 ? 'home' : this.still > 0.9 ? (play.ball ? 'still-busy' : 'still') : '';
-    if (key === this.asked) return;
-    this.asked = key;
+    const key = !free ? '' : this.chase ? (this.since > 4 ? (play.ball ? 'busy' : 'watch') : '') : hypot(player.x - HOME.x, player.z - HOME.z) < 2 ? 'home' : this.still > 0.9 ? (play.ball ? 'still-busy' : 'still') : '';
+    const full = key && this.touch ? `${key}+` : key;
+    if (full === this.asked) return;
+    this.asked = full;
     const act = (fn: () => void): (() => void) => () => {
       this.asked = '';
       fn();
     };
     const toss: [string, () => void] = [t.toss, act(() => this.throwAhead())];
     const back: [string, () => void] = [t.back, act(() => void this.back())];
+    const near: [string, () => void][] = this.touch && !play.ball ? [[t.near, act(() => void this.kneel())]] : [];
     if (!key) s.ui.ask(null);
     else if (key === 'home') s.ui.ask([back]);
-    else if (this.chase) s.ui.ask([...(key === 'watch' ? [toss] : []), [t.walk, act(() => this.walk())], back]);
-    else s.ui.ask([[t.watch, act(() => this.watch())], ...(key === 'still' ? [toss] : [])]);
+    else if (this.chase) s.ui.ask([...near, ...(key === 'watch' ? [toss] : []), [t.walk, act(() => this.walk())], back]);
+    else s.ui.ask([...near, [t.watch, act(() => this.watch())], ...(key === 'still' ? [toss] : [])]);
   }
 
   /* -------------------------------------------------------- every frame */
@@ -316,7 +478,15 @@ export class Romp implements Realm {
     const { s, play, pup } = this;
     const { player } = s;
     this.since += dt;
-    if (this.chase && hypot(s.input.move.x, s.input.move.y) > 0.3 && s.walking && !s.director.playing) this.walk();
+    // Whoever is quick was here before the dog was made.
+    if (pup && !pup.driven && !s.director.playing) this.unleash(pup);
+    if (pup && !this.growing && s.engine.fade > 0.9) void this.grow(pup);
+    if (this.chase && hypot(s.input.move.x, s.input.move.y) > 0.3 && s.walking && !s.director.playing) {
+      if (this.close) this.part();
+      else this.walk();
+    }
+    if (this.close) this.touch?.update(dt);
+    if (this.rising) this.part();
     play.visitor = { x: player.x, z: player.z, heading: player.heading };
     // It waits while the picture is still dark, and while it shows a trick.
     if (pup?.busy) {
@@ -329,12 +499,13 @@ export class Romp implements Realm {
     if (pup) pup.audience = play.act === 'called' ? { x: player.x, y: player.y + 1.4, z: player.z } : null;
     this.carry();
     this.traces(dt);
-    if (this.chase) this.look(dt);
-    if (this.chase && !this.told && this.since > 1.5 && s.walking && !s.director.playing) {
+    if (this.close) this.sit(dt);
+    else if (this.chase) this.look(dt);
+    if (this.chase && !this.close && !this.told && this.since > 1.5 && s.walking && !s.director.playing) {
       this.told = true;
       s.ui.hint(document.body.dataset.touch ? s.text.romp.touch1 : s.text.romp.mouse);
     }
-    this.offer(dt);
+    if (!this.close) this.offer(dt);
     this.shine(dt);
     this.land.flies.update(play.flies);
   }
@@ -342,8 +513,9 @@ export class Romp implements Realm {
   /** From the rules to the body. */
   private carry() {
     const { play: p, driven: d } = this;
-    Object.assign(d, { x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.speed, turning: p.turning, air: p.air, rise: p.rise });
-    d.pose = p.air || (p.hold === 'go' && p.speed > 1.4 && !p.look) ? null : (b, time) => this.pose(b, time);
+    const own = this.close && p.seated && this.touch;
+    Object.assign(d, { x: p.x, y: p.y, z: p.z, heading: p.heading + (own ? own.spin : 0), speed: p.speed, turning: p.turning, air: p.air, rise: p.rise });
+    d.pose = p.air || (p.hold === 'go' && p.speed > 1.4 && !p.look) ? null : own ? (b, time) => own.pose(b, time) : (b, time) => this.pose(b, time);
   }
   private pose(b: Body, time: number) {
     const { play: p } = this;

@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4, type IUniform, type ShaderMaterialParameters,
+  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
 import { shared } from '../core/shared';
@@ -410,6 +410,8 @@ export class Small {
     }));
   }
 
+  low: Matrix4 | null = null;
+  private up = new Matrix4();
   private part: Act | null = null;
   act(part: Act | null) {
     // She is found as the scene begins, without having to get there.
@@ -422,12 +424,15 @@ export class Small {
     const { part } = this;
     // Whoever comes round to the front and is near is looked at, and after a moment smiled at; but nobody is stared at.
     const [s, c] = [Math.sin(p.heading), Math.cos(p.heading)];
-    const { to } = this;
+    const { to, low: trunk } = this;
     /** Angles to a place, seen from the eyes: to the side, up. */
     const way = () => {
-      const [x, y, z] = [to.x - p.x, to.y - p.y - EYES.y, to.z - p.z];
-      const [a, b] = [x * c - z * s, x * s + z * c];
-      return [Math.atan2(a, b), Math.atan2(y, Math.hypot(a, b)), Math.hypot(x, y, z)];
+      const [x, z] = [to.x - p.x, to.z - p.z];
+      to.set(x * c - z * s, to.y - p.y, x * s + z * c);
+      // Whoever kneels sees everything from where her head is now.
+      if (trunk) to.applyMatrix4(this.up.copy(trunk).invert()).z -= EYES.z;
+      to.y -= EYES.y;
+      return [Math.atan2(to.x, to.z), Math.atan2(to.y, Math.hypot(to.x, to.z)), to.length()];
     };
     to.copy(eye);
     const viewer = way();
@@ -438,7 +443,7 @@ export class Small {
     if (this.turn < 0 || (sees && !this.saw)) {
       // Eye contact lasts for some breaths; then the eyes rest elsewhere for a while.
       const before = this.look;
-      this.look = sees && (before !== 'viewer' || !this.saw) ? 'viewer' : p.speed < 0.6 && Math.random() < 0.55 ? 'dog' : 'far';
+      this.look = trunk && (before !== 'dog' || Math.random() < 0.75) ? 'dog' : sees && (before !== 'viewer' || !this.saw) ? 'viewer' : p.speed < 0.6 && Math.random() < 0.55 ? 'dog' : 'far';
       this.turn = this.look === 'viewer' ? 4 + Math.random() * 4 : 1.8 + Math.random() * 2;
       this.aside = (Math.random() < 0.5 ? -1 : 1) * (0.16 + 0.16 * Math.random());
       if (before !== this.look && Math.random() < 0.6) this.next = Math.min(this.next, 0.05);
@@ -454,7 +459,7 @@ export class Small {
       const pup = shared.uPup.value;
       to.set(pup.x, pup.y + 0.35, pup.z);
       const dog = way();
-      if (dog[2] < 5 && Math.abs(dog[0]) < 1.1) [round, up] = dog;
+      if (dog[2] < 5 && (trunk || Math.abs(dog[0]) < 1.1)) [round, up] = dog;
     }
     if (p.speed >= 0.6) round = drift;
     const k = (rate: number) => 1 - Math.exp(-dt * rate);
@@ -468,7 +473,7 @@ export class Small {
     this.much += (wish - this.much) * k(this.posing ? 5 : 2.2);
     const { much } = this;
     if (mien) up = mix(up, up + (mien.look ?? 0) * 2, much);
-    let [hx, hy] = [this.posing ? clamp(round * 0.80, -0.55, 0.55) : clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72 + much * (mien?.nod ?? 0), -0.24, 0.20)];
+    let [hx, hy] = [this.posing ? clamp(round * 0.80, -0.55, 0.55) : clamp(round * 0.62, -0.34, 0.34), clamp(up * (trunk ? 0.86 : 0.72) + much * (mien?.nod ?? 0), trunk ? -0.62 : -0.24, 0.20)];
     if (part) [hx, hy] = [hx * 0.35 * part.meet, -part.nod];
     this.head.x += (hx + Math.sin(time * 0.61) * 0.012 + Math.sin(time * 0.29 + 2) * 0.014 - this.head.x) * k(2.4);
     this.head.y += (hy + Math.sin(time * 1.5 - 0.6) * 0.007 + Math.sin(time * 0.43) * 0.010 - this.head.y) * k(2.2);
@@ -483,9 +488,9 @@ export class Small {
     const calm = this.posing ? 0.3 : 1;
     let [aside, above] = [round - this.head.x, up - this.head.y];
     if (this.look === 'viewer' && p.speed < 0.6) {
-      const [x, y, z] = [eye.x - p.x, eye.y - p.y - EYES.y, eye.z - p.z];
-      const [a, b] = [(x * c - z * s) / 1.06, (x * s + z * c - EYES.z) / 1.06];
-      const ways = this.glance.ways(a, y / 1.06, b, this.head);
+      to.copy(eye);
+      way();
+      const ways = this.glance.ways(to.x / 1.06, to.y / 1.06, (to.z - (trunk ? 0 : EYES.z)) / 1.06, this.head);
       [aside, above] = [(ways[0][0] + ways[1][0]) / 2, (ways[0][1] + ways[1][1]) / 2];
       uAim.value.forEach((v, i) => v.lerp(this.pair.set(ways[i][0] - aside + (i ? -OUT : OUT), ways[i][1] - above), k(10)));
     } else uAim.value.forEach((v) => v.multiplyScalar(1 - k(6)));
