@@ -1,7 +1,8 @@
 import { BufferGeometry, GLSL3, Group, Mesh, ShaderMaterial, Vector3, type IUniform } from 'three';
 import type { Player } from '../core/player';
 import { GLSL } from '../core/shared';
-import { EYES, Small } from '../face/small';
+import { Small } from '../face/small';
+import { EYES } from '../face/worn';
 import { shape, type Figure } from '../world/figure';
 import { OPEN_AIR } from '../world/loose';
 import { ARM, SOLID, sew } from './cut';

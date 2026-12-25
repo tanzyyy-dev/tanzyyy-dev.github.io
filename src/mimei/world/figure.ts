@@ -227,9 +227,9 @@ export class Figure {
           out vec4 outColor;
           void main() {
             if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
-            /* With a face the darkness inside the hood gives way to the lining. */
             if (uFace > 2.5 && (vForm.z > 0.5 || vForm.y > 0.86)) discard;
-            if (uFace > 1.5 && uFace < 2.5 && (vForm.z > 0.5 || vForm.y > 0.80) || uFace > 0.5 && abs(vForm.z - 2.0) < 0.5) discard;
+            /* The face brings its own hood along, the one of the finale. */
+            if (uFace > 0.5 && uFace < 2.5 && (vForm.z > 0.5 || vForm.y > (uFace > 1.5 ? 0.80 : 0.83))) discard;
             vec3 V = normalize(cameraPosition - vWorld);
             float a = mod(vForm.x + PI, 2.0 * PI) - PI;
             float opening = 0.0;
@@ -274,8 +274,6 @@ export class Figure {
             E += sun * (1.0 - 0.8 * deep) * vec3(1.55, 1.06, 0.74);
             E += lampLight(vWorld, N) * 0.9;
             if (lining) E *= vForm.z > 0.5 ? mix(0.95, 0.10, deep) : 0.45;
-            /* The shoulders under the cape, seen past the chin. */
-            if (uFace > 0.5 && uFace < 2.5 && vForm.z < 0.5) E *= 1.0 - 0.92 * smoothstep(0.84, 0.91, vForm.y);
             vec3 c = albedo * E;
             /* Nap of the wool: light grazes along the outline of the body. The side of a fold looks at the next fold,
                not at the sky; lit as well, it would be a line thinner than a pixel and break into dots. */
