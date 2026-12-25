@@ -538,6 +538,31 @@ test('visitor: a mixed colour begins with the one there is, is kept, and is put 
   assert.deepEqual(me.painted(red), [me.LOOKS.lips.length - 1, 0, 0, 0]);
 });
 
+test('dress: brows follow the hair and are never lost on the skin, lashes are not', () => {
+  // As she came: not touched at all.
+  assert.equal(me.browsOf(me.FIRST).on, 0);
+  assert.equal(me.LASHES[me.FIRST.lashes], null);
+  assert.equal(me.changed(me.FIRST, 'brows', 'arch').wear, 'cloak');
+  const light = (c: readonly number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  for (const tint of me.LOOKS.tint) {
+    const l = me.changed(me.FIRST, 'tint', tint);
+    if (tint !== 'black') assert.equal(me.browsOf(l).on, 1);
+    for (const base of me.LOOKS.base) {
+      const { tone } = me.browsOf(me.changed(l, 'base', base));
+      assert.ok(tone.every((v) => v > 0 && v < 1.2), `${tint} on ${base}`);
+    }
+  }
+  // Pale hair on pale skin, and white hair, can both be seen.
+  const skin = light(me.HUES.base!.bare);
+  assert.ok(light(me.browOf(me.looksOf({ tint: 'flax' }))) < 0.75 * skin);
+  assert.ok(light(me.browOf(me.looksOf({ tint: me.MIXED, mix: { tint: '#ffffff' } }))) > 1.4 * skin);
+  // Every shape stays between the lid and the hair, and clear of the mark between the brows.
+  for (const [name, [from, to, begins, peaks, ends, at, half]] of Object.entries(me.BROWS)) {
+    assert.ok(from >= 30 && to <= 180 && from < to && at > 0 && at < 1, name);
+    for (const y of [begins, peaks, ends]) assert.ok(y - half >= 204 && y + half < 306, name);
+  }
+});
+
 test('visitor: every piece of cloth is whole inside its box, and every garment reaches the ground', () => {
   for (const [wear, pieces] of Object.entries(PATTERNS)) {
     let low = 9;

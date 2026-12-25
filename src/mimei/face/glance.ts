@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, type IUniform } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, type IUniform } from 'three';
+import type { Fringe } from '../wear/me';
 import { carry, light } from './worn';
 
 /** Eyes and lashes of the face that is walked about in. Both eyes are made of the same measures. */
@@ -13,6 +14,7 @@ export interface Lids {
   ends: number[][][];
 }
 const STEPS = 32;
+const DARK: [number, number, number] = [0.0110, 0.0075, 0.0062];
 
 /** A little smaller than it was measured, so that no coarse triangle of a lid cuts into it. */
 const BALL = 0.0143;
@@ -44,6 +46,8 @@ export class Glance {
     uEnds: { value: [new Vector2(), new Vector2()] },
     /** How much further each eye turns than both together: to the side, up. */
     uAim: { value: [new Vector2(), new Vector2()] },
+    /** Colour of the lashes, and how thick they are. */
+    uLash: { value: new Vector4(...DARK, 1) },
   };
   constructor(private d: Lids) {
     d.balls.forEach((b, k) => this.own.uBalls.value[k].fromArray(b));
@@ -167,6 +171,65 @@ export class Glance {
     }));
   }
 
+  /** The knots of all lashes, open and shut, as they are to be now. */
+  private knots(f: Record<string, ArrayLike<number>>, kind: Fringe | null) {
+    const open = Float32Array.from(f.lash);
+    const shut = Float32Array.from(f.lash, (v, i) => v + f.lashshut[i]);
+    if (!kind) return { open, shut };
+    const { strand } = this.d;
+    const count = f.lash.length / 3 / strand;
+    const { long, under, middle = 0, temple = 0, curl = 0, tuft = 0 } = kind;
+    const side = (i: number) => Math.sign(f.lash[i * strand * 3]);
+    const upper = (i: number) => f.lashkind[i * strand * 2 + 1] > 127;
+    const step = (a: number, b: number, v: number) => {
+      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    for (const at of [open, shut]) {
+      for (let i = 0; i < count; i++) {
+        const root = i * strand * 3;
+        // From the nose, 0, to the temple, 1.
+        const u = Math.min(1, Math.max(0, (Math.abs(f.lash[root]) - 0.0207) / 0.0215));
+        const more = upper(i) ? long + middle * Math.exp(-(((u - 0.45) / 0.22) ** 2)) + temple * step(0.45, 0.95, u) : under;
+        const reach = Math.hypot(...[0, 1, 2].map((c) => at[root + (strand - 1) * 3 + c] - at[root + c])) * more;
+        for (let j = 1; j < strand; j++) {
+          const [k, t] = [root + j * 3, j / (strand - 1)];
+          for (let c = 0; c < 3; c++) at[k + c] = at[root + c] + (at[k + c] - at[root + c]) * more;
+          if (upper(i)) at[k + 1] += reach * curl * t * t * (at === open ? 1 : 0.35);
+          if (upper(i)) at[k] += side(i) * reach * temple * 0.35 * u * t;
+        }
+      }
+      if (!tuft) continue;
+      // Neighbours on one lid lean towards the longest among them.
+      const lids = new Map<string, number[]>();
+      for (let i = 0; i < count; i++) {
+        const key = `${side(i)} ${upper(i)}`;
+        lids.set(key, [...(lids.get(key) ?? []), i]);
+      }
+      for (const [key, all] of lids) {
+        all.sort((a, b) => Math.abs(f.lash[a * strand * 3]) - Math.abs(f.lash[b * strand * 3]));
+        const size = key.endsWith('true') ? 6 : 3;
+        for (let from = 0; from < all.length; from += size) {
+          const few = all.slice(from, from + size);
+          const lead = few[few.length >> 1] * strand * 3;
+          for (const i of few) for (let j = 1; j < strand; j++) for (let c = 0; c < 3; c++) {
+            const k = (i * strand + j) * 3 + c;
+            at[k] += (at[lead + j * 3 + c] - at[k]) * tuft * (j / (strand - 1)) ** 0.8;
+          }
+        }
+      }
+    }
+    return { open, shut };
+  }
+  private fill: ((kind: Fringe | null) => void) | null = null;
+  private kind: Fringe | null = null;
+  fringe(kind: Fringe | null) {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    this.own.uLash.value.set(...(kind?.tone ?? DARK), kind?.thick ?? 1);
+    this.fill?.(kind);
+  }
+
   /** Ribbons rooted on the edges of the lids. Far away they become fainter, not thinner than a pixel. */
   lashes(f: Record<string, ArrayLike<number>>, u: Record<string, IUniform>) {
     const { strand } = this.d;
@@ -174,32 +237,43 @@ export class Glance {
     const make = (k: number) => new Float32Array(n * 2 * k);
     const [at, shut, smile, way, wayShut, info] = [make(3), make(3), make(3), make(3), make(3), make(4)];
     const index: number[] = [];
+    const fill = (kind: Fringe | null) => {
+      const now = this.knots(f, kind);
+      for (let i = 0; i < n; i++) {
+        const j = i % strand;
+        const [a, b] = [j ? i - 1 : i, j < strand - 1 ? i + 1 : i];
+        for (const s of [0, 1]) for (let c = 0; c < 3; c++) {
+          const v = (i * 2 + s) * 3 + c;
+          const [p, q, r] = [a, b, i].map((m) => m * 3 + c);
+          at[v] = now.open[r];
+          shut[v] = now.shut[r] - now.open[r];
+          way[v] = (now.open[q] - now.open[p]) * 1000;
+          wayShut[v] = (now.shut[q] - now.shut[p]) * 1000;
+        }
+      }
+    };
+    fill(this.kind);
     for (let i = 0; i < n; i++) {
       const j = i % strand;
-      const [a, b] = [j ? i - 1 : i, j < strand - 1 ? i + 1 : i];
       for (const s of [0, 1]) {
-        const v = i * 2 + s;
-        for (let c = 0; c < 3; c++) {
-          const [p, q, r] = [a, b, i].map((m) => m * 3 + c);
-          at[v * 3 + c] = f.lash[r];
-          shut[v * 3 + c] = f.lashshut[r];
-          smile[v * 3 + c] = f.lashsmile[r];
-          way[v * 3 + c] = (f.lash[q] - f.lash[p]) * 1000;
-          wayShut[v * 3 + c] = (f.lash[q] + f.lashshut[q] - f.lash[p] - f.lashshut[p]) * 1000;
-        }
-        info.set([s * 2 - 1, j / (strand - 1), f.lashkind[i * 2] / 255, f.lashkind[i * 2 + 1] / 255], v * 4);
+        for (let c = 0; c < 3; c++) smile[(i * 2 + s) * 3 + c] = f.lashsmile[i * 3 + c];
+        info.set([s * 2 - 1, j / (strand - 1), f.lashkind[i * 2] / 255, f.lashkind[i * 2 + 1] / 255], (i * 2 + s) * 4);
       }
       if (j < strand - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
     const g = new BufferGeometry();
     g.setIndex(index);
     for (const [name, a, k] of [['position', at, 3], ['aShut', shut, 3], ['aSmile', smile, 3], ['aWay', way, 3], ['aWayShut', wayShut, 3], ['aInfo', info, 4]] as const) g.setAttribute(name, new BufferAttribute(a, k));
+    this.fill = (kind) => {
+      fill(kind);
+      for (const name of ['position', 'aShut', 'aWay', 'aWayShut']) g.getAttribute(name).needsUpdate = true;
+    };
     const mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, transparent: true, depthWrite: false, uniforms: u,
       vertexShader: /* glsl */ `
         ${carry}
         ${turning}
-        uniform vec2 uResolution; uniform float uSmile; uniform vec3 uBrows, uMouth;
+        uniform vec2 uResolution; uniform float uSmile; uniform vec3 uBrows, uMouth; uniform vec4 uLash;
         in vec3 aShut, aSmile, aWay, aWayShut, aRaise, aWorry, aJoy, aDown, aPout, aGape; in vec4 aInfo;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec4 vInfo; out float vCover;
         void main() {
@@ -209,7 +283,7 @@ export class Glance {
           vIn = p; vInfo = aInfo; vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vec3 T = normalize(mat3(modelMatrix) * turned(normalize(mix(normalize(aWay + 1e-5), normalize(aWayShut + 1e-5), t))));
           vec3 V = normalize(cameraPosition - vWorld), side = normalize(cross(T, V) + 1e-5);
-          float wide = mix(0.000210, 0.000045, pow(aInfo.y, 0.8)) * mix(0.55, 1.0, aInfo.w) * (0.8 + 0.4 * aInfo.z);
+          float wide = mix(0.000210, 0.000045, pow(aInfo.y, 0.8)) * mix(0.55, 1.0, aInfo.w) * (0.8 + 0.4 * aInfo.z) * uLash.w;
           float real = max(wide, -(viewMatrix * vec4(vWorld, 1.0)).z * 2.5 / (projectionMatrix[1][1] * uResolution.y));
           vCover = wide / real;
           vWorld += side * aInfo.x * real * 0.5 + V * 0.0001;
@@ -218,10 +292,10 @@ export class Glance {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        in vec4 vInfo; in float vCover;
+        in vec4 vInfo; in float vCover; uniform vec4 uLash;
         void main() {
           dissolve();
-          show(vec3(0.0110, 0.0075, 0.0062) * (0.7 + 0.8 * vInfo.z) * (sky(normalize(vN)) + SUN * sunlit()));
+          show(uLash.rgb * (0.7 + 0.8 * vInfo.z) * (sky(normalize(vN)) + SUN * sunlit()));
           outColor.a = vCover * mix(0.50, 0.95, vInfo.w) * (1.0 - 0.75 * smoothstep(0.7, 1.0, vInfo.y)) * (1.0 - 0.35 * vInfo.x * vInfo.x);
         }`,
     }));

@@ -4,7 +4,7 @@ import {
 import { clamp, mix } from '../core/director';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
-import type { Mien } from '../wear/me';
+import type { Fringe, Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
 import { cowl, loadCowl } from './cowl';
@@ -138,6 +138,7 @@ export class Small {
           float sheen = 0.0, metal = 0.0;
           lids(vUv, vRest.x > 0.0 ? uBlink.x : uBlink.y, albedo);
           if (vTone.y > -0.5 && vTone.y < 1.01) powder(vUv, albedo, mix(vec3(luma(broad)), broad, 0.80) * vec3(1.0, 1.0, 1.04));
+          if (abs(vTone.y) < 1.01 && vTone.y > -0.5) brows(vUv, albedo);
           if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, albedo, sheen, metal, N, V);
           albedo *= mix(1.0, 0.30, smoothstep(0.35, 0.95, vTone.y));
           /* The back of the neck was never seen, and the picture is dark there. */
@@ -170,6 +171,14 @@ export class Small {
           show(c);
         }`,
     }));
+  }
+
+  dye([r, g, b]: readonly number[]) {
+    this.tint.set(r, g, b);
+  }
+  /** Other lashes. */
+  fringe(kind: Fringe | null) {
+    this.glance.fringe(kind);
   }
 
   /** Close the eyes for some seconds. */
