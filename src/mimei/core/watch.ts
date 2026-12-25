@@ -73,6 +73,8 @@ export class Watch {
   /** What comes next. Written down before it is done. */
   step(name: string) {
     if (this.over) return;
+    // What else is going on must not cover up which item a trial was at.
+    if (this.step_.startsWith('trial') && !name.startsWith('trial')) return;
     this.step_ = name;
     if (this.seen_ || this.kept.risk) this.kept.open = name;
     this.log.steps.push([name, Math.round(this.now() - this.log.from)]);

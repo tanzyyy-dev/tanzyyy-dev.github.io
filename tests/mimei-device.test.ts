@@ -127,6 +127,7 @@ test('museum: where the face has brought the browser down, nothing of the kind i
   w.pass('birds');
   w.step('trial-next');
   w.step('trial:face');
+  w.step('title'); // Something else on the page comes to its end in the middle of it.
   w.fall();
   const next = visit();
   assert.deepEqual(next.tried, { birds: 'ok', face: 'bad' });
