@@ -1,5 +1,6 @@
 import type { Looks, Trait } from '../beast/looks';
 import type { Looks as MyLooks, Trait as MyTrait } from '../wear/me';
+import type { Mixer } from './ui';
 
 export type Lang = 'ja' | 'en';
 
@@ -40,6 +41,8 @@ export interface DressText {
   shut: string;
   bare: string;
   first: string;
+  /** Mixing a colour: three sliders, the colour itself, and the way back to the ready ones. */
+  mixer: Mixer;
   my: { traits: Record<MyTrait, string>; kinds: { [K in MyTrait]: Record<MyLooks[K], string> } };
   back: string;
   done: string;
@@ -506,17 +509,18 @@ const ja: Text = {
     shut: '目を閉じる',
     bare: '素顔',
     first: 'もとの姿',
+    mixer: { hue: '色合い', depth: '鮮やかさ', light: '明るさ', pick: '色を選ぶ', back: '色見本' },
     my: {
       traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', cheeks: '頬', mark: '文様', mood: '表情' },
       kinds: {
         wear: { cloak: 'いつもの外套', down: 'フードを下ろす', robe: '長衣', haori: '羽織と袴', dress: 'ドレス' },
-        dye: { night: '夜', indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り' },
+        dye: { night: '夜', indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り', mixed: '色を作る' },
         hair: { own: '長い髪', bob: 'ボブ', short: '短い髪', up: '結い髪', braid: '三つ編み', fringe: '前髪ロング', wisp: '薄い前髪', swept: '流し前髪', wave: '波打つ髪', tail: 'ひとつ結び' },
-        tint: { black: '黒', chestnut: '栗色', flax: '亜麻色', ash: '灰', indigo: '藍' },
-        base: { bare: '素肌', even: '整え肌', dewy: '艶肌', porcelain: '白磁', petal: '桜肌', honey: '蜂蜜', amber: '琥珀', umber: '栗皮' },
-        lips: { bare: 'なし', cherry: '桜', red: '紅', grape: '葡萄', beetle: '玉虫', coral: '珊瑚', rose: '薔薇', nude: '肌色' },
-        eyes: { bare: 'なし', wisteria: '藤', vermilion: '朱', gold: '金', ink: '墨', petal: '花びら', smoke: '煙', celadon: '青磁' },
-        cheeks: { bare: 'なし', peach: '桃', evening: '夕映え', freckles: 'そばかす', tipsy: 'ほろ酔い', glow: '真珠' },
+        tint: { black: '黒', chestnut: '栗色', flax: '亜麻色', ash: '灰', indigo: '藍', mixed: '色を作る' },
+        base: { bare: '素肌', even: '整え肌', dewy: '艶肌', porcelain: '白磁', petal: '桜肌', honey: '蜂蜜', amber: '琥珀', umber: '栗皮', mixed: '色を作る' },
+        lips: { bare: 'なし', cherry: '桜', red: '紅', grape: '葡萄', beetle: '玉虫', coral: '珊瑚', rose: '薔薇', nude: '肌色', mixed: '色を作る' },
+        eyes: { bare: 'なし', wisteria: '藤', vermilion: '朱', gold: '金', ink: '墨', petal: '花びら', smoke: '煙', celadon: '青磁', mixed: '色を作る' },
+        cheeks: { bare: 'なし', peach: '桃', evening: '夕映え', freckles: 'そばかす', tipsy: 'ほろ酔い', glow: '真珠', mixed: '色を作る' },
         mark: { none: 'なし', blossom: '花', moon: '月', ring: '環', stars: '星', waves: '波', mole: '泣きぼくろ' },
         mood: { calm: '自然', smile: '微笑み', laugh: '笑顔', wink: '片目', wonder: '驚き', wistful: '憂い', sulk: 'すねる', drowsy: 'まどろみ' },
       },
@@ -534,7 +538,7 @@ const ja: Text = {
       cut: { plain: 'いつもの', show: '晴れ姿', teddy: 'まんまる', summer: '夏刈り', long: '伸びほうだい' },
       coat: { pepper: '胡椒と塩', black: '黒', silver: '黒と銀', white: '白' },
       wear: { none: 'なし', scarf: '首巻き', cape: '外套', hanten: '半纏', rain: '雨合羽' },
-      dye: { indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り' },
+      dye: { indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り', mixed: '色を作る' },
     },
     place: '水鏡の支度部屋',
     now: (l) => `${ja.dress.kinds.cut[l.cut]}・${l.wear === 'none' ? ja.dress.kinds.ears[l.ears] : ja.dress.kinds.wear[l.wear]}`,
@@ -829,17 +833,18 @@ const en: Text = {
     shut: 'Close eyes',
     bare: 'Bare face',
     first: 'As I came',
+    mixer: { hue: 'Hue', depth: 'Depth', light: 'Light', pick: 'Pick a colour', back: 'Swatches' },
     my: {
       traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look' },
       kinds: {
         wear: { cloak: 'The old cloak', down: 'Hood down', robe: 'Long robe', haori: 'Haori and hakama', dress: 'Dress' },
-        dye: { night: 'Night', indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed' },
+        dye: { night: 'Night', indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed', mixed: 'Mix my own' },
         hair: { own: 'Long', bob: 'Bob', short: 'Short', up: 'Put up', braid: 'Braid', fringe: 'Long, full fringe', wisp: 'Long, light fringe', swept: 'Long, swept fringe', wave: 'Waves', tail: 'Ponytail' },
-        tint: { black: 'Black', chestnut: 'Chestnut', flax: 'Flaxen', ash: 'Ash', indigo: 'Indigo' },
-        base: { bare: 'Bare', even: 'Even', dewy: 'Dewy', porcelain: 'Porcelain', petal: 'Petal', honey: 'Honey', amber: 'Amber', umber: 'Umber' },
-        lips: { bare: 'Bare', cherry: 'Cherry', red: 'Red', grape: 'Grape', beetle: 'Jewel beetle', coral: 'Coral', rose: 'Rose', nude: 'Nude' },
-        eyes: { bare: 'Bare', wisteria: 'Wisteria', vermilion: 'Vermilion', gold: 'Gold', ink: 'Ink', petal: 'Petal', smoke: 'Smoke', celadon: 'Celadon' },
-        cheeks: { bare: 'Bare', peach: 'Peach', evening: 'Evening', freckles: 'Freckles', tipsy: 'Tipsy', glow: 'Pearl' },
+        tint: { black: 'Black', chestnut: 'Chestnut', flax: 'Flaxen', ash: 'Ash', indigo: 'Indigo', mixed: 'Mix my own' },
+        base: { bare: 'Bare', even: 'Even', dewy: 'Dewy', porcelain: 'Porcelain', petal: 'Petal', honey: 'Honey', amber: 'Amber', umber: 'Umber', mixed: 'Mix my own' },
+        lips: { bare: 'Bare', cherry: 'Cherry', red: 'Red', grape: 'Grape', beetle: 'Jewel beetle', coral: 'Coral', rose: 'Rose', nude: 'Nude', mixed: 'Mix my own' },
+        eyes: { bare: 'Bare', wisteria: 'Wisteria', vermilion: 'Vermilion', gold: 'Gold', ink: 'Ink', petal: 'Petal', smoke: 'Smoke', celadon: 'Celadon', mixed: 'Mix my own' },
+        cheeks: { bare: 'Bare', peach: 'Peach', evening: 'Evening', freckles: 'Freckles', tipsy: 'Tipsy', glow: 'Pearl', mixed: 'Mix my own' },
         mark: { none: 'None', blossom: 'Blossom', moon: 'Moon', ring: 'Ring', stars: 'Stars', waves: 'Waves', mole: 'Beauty mark' },
         mood: { calm: 'Natural', smile: 'Smile', laugh: 'Beam', wink: 'Wink', wonder: 'Wonder', wistful: 'Wistful', sulk: 'Sulk', drowsy: 'Drowsy' },
       },
@@ -857,7 +862,7 @@ const en: Text = {
       cut: { plain: 'As ever', show: 'Sunday best', teddy: 'All round', summer: 'Summer clip', long: 'Overgrown' },
       coat: { pepper: 'Salt and pepper', black: 'Black', silver: 'Black and silver', white: 'White' },
       wear: { none: 'Nothing', scarf: 'Neckerchief', cape: 'Cape', hanten: 'Hanten', rain: 'Raincoat' },
-      dye: { indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed' },
+      dye: { indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed', mixed: 'Mix my own' },
     },
     place: 'Room of the Standing Water',
     now: (l) => `${en.dress.kinds.cut[l.cut]}, ${(l.wear === 'none' ? en.dress.kinds.ears[l.ears] : en.dress.kinds.wear[l.wear]).toLowerCase()}`,

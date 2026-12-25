@@ -6,6 +6,7 @@
 export const PAINT = /* glsl */ `
   /* What lies on all of the skin: its colour; how well it covers, how much it shines. */
   uniform vec3 uTone; uniform vec2 uVeil;
+  uniform vec3 uMix[3];   /* colours the visitor has mixed for lips, eyes and cheeks */
   uniform ivec4 uPaint;   /* lips, eyes, cheeks, mark: the order of LOOKS, 0 is bare */
   /* Everything small and dark that is not a brow, an eye, a nostril or a mouth goes under the powder. broad is the skin without anything small. */
   void powder(vec2 uv, inout vec3 skin, vec3 broad) {
@@ -43,7 +44,10 @@ export const PAINT = /* glsl */ `
     if (uPaint.z > 0) {
       vec2 apple = (m - vec2(150.0, 440.0)) / vec2(74.0, 56.0);
       float soft = exp(-dot(apple, apple) * 1.5);
-      if (uPaint.z == 4) {
+      if (uPaint.z == 6) {
+        /* The visitor's own colour, breathed on: it keeps the light and shade of the cheek. */
+        skin = mix(skin, uMix[2] * (0.45 + 1.7 * lum), 0.50 * soft);
+      } else if (uPaint.z == 4) {
         /* High under the eyes, as after a cup of wine. */
         vec2 q = (m - vec2(118.0, 408.0)) / vec2(70.0, 27.0);
         skin = mix(skin, skin * vec3(1.07, 0.56, 0.57), 0.78 * exp(-dot(q, q) * 1.3));
@@ -92,6 +96,10 @@ export const PAINT = /* glsl */ `
         float under = smoothstep(4.0, 22.0, e.x) * step(0.0, e.y) * smoothstep(8.0, 1.0, abs(d - 2.0)) * 0.6;
         skin = mix(skin, vec3(0.50, 0.040, 0.022) * (0.6 + 0.9 * lum), clamp(max(flick, under) * 0.90, 0.0, 1.0));
         skin = mix(skin, vec3(0.040, 0.012, 0.010), line * 0.70 * (1.0 - 0.4 * wing));
+      } else if (uPaint.y == 8) {
+        skin = mix(skin, uMix[1] * (0.55 + 1.1 * lum), lid * (0.50 + 0.28 * out_));
+        skin = mix(skin, mix(vec3(0.014, 0.010, 0.011), uMix[1], 0.08), line * 0.72 * (1.0 - 0.5 * wing));
+        sheen += lid * 0.4;
       } else if (uPaint.y == 3) {
         float dust = lid * (0.55 + 0.45 * smoothstep(0.35, 0.65, grain));
         skin = mix(skin, vec3(0.58, 0.36, 0.13), dust * 0.72);
@@ -127,7 +135,7 @@ export const PAINT = /* glsl */ `
       float lips = smoothstep(px + 1.2, -px - 0.6, max(top - m.y, m.y - low)) * smoothstep(68.0, 60.0, m.x);
       /* Creases stay, and so does the shade between the lips. */
       float deep = clamp(lum / 0.17, 0.12, 1.55);
-      vec3 rouge = uPaint.x == 1 ? vec3(0.50, 0.150, 0.155) : uPaint.x == 2 ? vec3(0.40, 0.020, 0.022) : uPaint.x == 3 ? vec3(0.135, 0.016, 0.050) : uPaint.x == 4 ? vec3(0.27, 0.022, 0.026) : uPaint.x == 5 ? vec3(0.56, 0.150, 0.085) : uPaint.x == 6 ? vec3(0.33, 0.105, 0.120) : vec3(0.43, 0.215, 0.160);
+      vec3 rouge = uPaint.x == 8 ? uMix[0] : uPaint.x == 1 ? vec3(0.50, 0.150, 0.155) : uPaint.x == 2 ? vec3(0.40, 0.020, 0.022) : uPaint.x == 3 ? vec3(0.135, 0.016, 0.050) : uPaint.x == 4 ? vec3(0.27, 0.022, 0.026) : uPaint.x == 5 ? vec3(0.56, 0.150, 0.085) : uPaint.x == 6 ? vec3(0.33, 0.105, 0.120) : vec3(0.43, 0.215, 0.160);
       /* Safflower red laid on thickly shines green, like a jewel beetle. */
       if (uPaint.x == 4) rouge = mix(rouge, vec3(0.085, 0.165, 0.055), (0.25 + 0.65 * smoothstep(596.0, 603.0, m.y)) * smoothstep(0.35, 0.95, sat(dot(N, V))) * (0.6 + 0.4 * grain));
       skin = mix(skin, rouge * deep, lips * (uPaint.x == 1 ? 0.62 : uPaint.x > 4 ? 0.78 : 0.88));

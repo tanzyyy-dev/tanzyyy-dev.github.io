@@ -151,6 +151,8 @@ export class Pup {
     this.lead = null;
     this.stay = false;
     this.s.companion = this;
+    // The visitor may have gone through a lantern while it was still being made.
+    this.s.engine.scene.add(this.group);
     this.crumbs = [];
   }
 

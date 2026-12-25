@@ -6,7 +6,7 @@ import { GIANT } from './form';
 import { GLOW, type Glow } from './glow';
 import { STONES, carveStone, type StoneName } from './shapes';
 import { pressed, sew } from './clothes';
-import { BORN, DYES, alike, type Looks } from './looks';
+import { BORN, alike, clothOf, type Looks } from './looks';
 import { Coat, partOf, skinOf, type Joint, type Skin } from './young';
 
 /**
@@ -210,7 +210,7 @@ export class Body {
     if (!coat) return false;
     const wish = (this.wish = {});
     coat.colour(to.coat);
-    DYES[to.dye].forEach((c, i) => coat.clothes.dye[i].setRGB(...c));
+    clothOf(to).forEach((c, i) => coat.clothes.dye[i].setRGB(...c));
     const [skins, cloth] = await Promise.all([
       alike(to, this.looks, ['ears', 'cut']) ? null : this.skin(to, wait),
       // Clothes are cut to the natural dog, so that they fit after every visit to the hairdresser.

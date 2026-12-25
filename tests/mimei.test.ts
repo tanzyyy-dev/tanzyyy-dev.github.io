@@ -10,7 +10,7 @@ import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '..
 import { moment } from '../src/mimei/face/portrait';
 import { EVERY, GATES, HALF, MOTES, OBSTACLES, ROUND, Run, TICK, follow, gateAt, paved, pilot, spot, trail, type Happening } from '../src/mimei/race/course';
 import { APART, ENTER, HOURS as MOMENTS, PAPERS, SPEED, head, spot as wayOf, where } from '../src/mimei/parade/line';
-import { BORN, LOOKS, TRAITS, looksOf } from '../src/mimei/beast/looks';
+import { BORN, DYES, LOOKS, MIXED, TRAITS, alike, changed, clothOf, looksOf } from '../src/mimei/beast/looks';
 import { partOf } from '../src/mimei/beast/young';
 import * as room from '../src/mimei/dress/place';
 import { PATTERNS, SOLID } from '../src/mimei/wear/cut';
@@ -466,7 +466,7 @@ test('dressing room: the dog and the visitor find their places, and every way th
   const back = room.START.heading + Math.PI;
   for (let s = 0.6; s < 5.4; s += 0.2) assert.ok(!ground.solid(room.START.x + Math.sin(back) * s, room.FLOOR.y + 1.55 + 0.1 * s, room.START.z + Math.cos(back) * s, 0.22), `eyes at ${s}`);
   assert.ok(Math.hypot(room.START.x - room.HOME.x, room.START.z - room.HOME.z) > 1.9);
-  assert.equal(room.CLOTHS.length, LOOKS.dye.length);
+  assert.equal(room.CLOTHS.length, LOOKS.dye.length - 1);
 });
 
 test('looks: whatever was remembered becomes something that can be worn, and has a name', () => {
@@ -496,13 +496,46 @@ test('visitor: whatever was remembered can be worn, has a name, and hair is neve
     }
     assert.ok(worn(me.FIRST).length > 4);
   }
-  for (const dye of me.LOOKS.dye) assert.ok(me.CLOTH[dye]);
+  for (const dye of me.LOOKS.dye) assert.ok(me.clothOf(me.changed(me.FIRST, 'dye', dye)).flat().every((v) => v > 0));
   // Every look is chosen in one of the two panels; paint does not take the hood down, and the first face is bare.
   assert.deepEqual([...me.WORN, ...me.PAINTED, ...me.FELT], me.TRAITS);
   assert.equal(me.changed(me.FIRST, 'lips', 'red').wear, 'cloak');
   assert.deepEqual(me.painted(me.FIRST), [0, 0, 0, 0]);
   assert.deepEqual(new Figure().moves.uPaint.value.toArray(), [0, 0, 0, 0]);
   assert.deepEqual(me.painted(me.looksOf({ lips: 'beetle', eyes: 'gold', mark: 'moon' })), [4, 3, 0, 2]);
+});
+
+test('dog: a mixed dye begins with the one there is, is kept, and is put right when it was spoilt', () => {
+  const own = changed({ ...BORN, wear: 'cape', dye: 'pine' }, 'dye', MIXED);
+  assert.equal(own.mix, me.seen(DYES.pine[0]));
+  assert.equal(changed(changed(own, 'dye', 'ink'), 'dye', MIXED).mix, own.mix);
+  assert.equal(changed(own, 'ears', 'prick').mix, own.mix);
+  assert.deepEqual(looksOf({ dye: MIXED, mix: 'pine' }), BORN);
+  assert.ok(!alike(own, { ...own, mix: '#123456' }));
+  for (const mix of ['#000000', '#ffffff', '#ff0000']) for (const v of clothOf({ ...own, mix }).flat()) assert.ok(v > 0 && v < 1);
+});
+
+test('visitor: a mixed colour begins with the one there is, is kept, and is put right when it was spoilt', () => {
+  const red = me.changed(me.changed(me.FIRST, 'lips', 'red'), 'lips', me.MIXED);
+  assert.equal(red.mix?.lips, me.seen(me.HUES.lips!.red));
+  // Another choice lays it aside, and coming back finds it again.
+  assert.equal(me.changed(me.changed(red, 'lips', 'rose'), 'lips', me.MIXED).mix?.lips, red.mix?.lips);
+  assert.equal(me.changed(me.FIRST, 'tint', me.MIXED).wear, 'down');
+  for (const t of me.HUED) {
+    assert.ok(!me.hued('wear') && me.hued(t));
+    assert.equal(me.LOOKS[t].at(-1), me.MIXED);
+    assert.match(me.changed(me.FIRST, t, me.MIXED).mix![t]!, /^#[0-9a-f]{6}$/);
+    assert.equal(me.looksOf({ [t]: me.MIXED, mix: { [t]: 'red' } })[t], me.FIRST[t]);
+    assert.equal(me.looksOf({ [t]: me.MIXED })[t], me.FIRST[t]);
+  }
+  for (const hex of ['#000000', '#ffffff', '#12ab9f']) {
+    assert.equal(me.seen(me.meant(hex)), hex);
+    const l = me.looksOf({ dye: me.MIXED, tint: me.MIXED, base: me.MIXED, mix: { dye: hex, tint: hex, base: hex } });
+    for (const v of [...me.clothOf(l).flat(), ...me.tintOf(l), ...me.baseOf(l).tone]) assert.ok(v > 0 && v < 4);
+  }
+  assert.ok(!me.alike({ ...red, mix: { lips: '#112233' } }, red));
+  assert.ok(me.alike({ ...me.FIRST, mix: { lips: '#112233' } }, me.FIRST));
+  assert.deepEqual(me.painted(red), [me.LOOKS.lips.length - 1, 0, 0, 0]);
 });
 
 test('visitor: every piece of cloth is whole inside its box, and every garment reaches the ground', () => {

@@ -27,7 +27,7 @@ export interface UiActions {
 /** What can be worn, in rows of one kind each. */
 export interface Wardrobe {
   name: string;
-  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void }[];
+  rows: { key: string; name: string; options: { id: string; name: string; tint?: string }[]; go?: () => void; mix?: Mix }[];
   now(): Record<string, string>;
   /** A row that has no effect at the moment. One with `go` leads to another panel instead. */
   idle(key: string): boolean;
@@ -38,7 +38,11 @@ export interface Wardrobe {
   pick(key: string, id: string): void;
   acts: [name: string, fn: () => void][];
   done: [name: string, fn: () => void];
+  mixer?: Mixer;
 }
+export interface Mixer { hue: string; depth: string; light: string; pick: string; back: string }
+/** A colour of one's own, as #rrggbb: the option that stands for it, and what happens while and after it is changed. */
+export interface Mix { id: string; now(): string; set(hex: string): void; done(): void }
 
 const PLACE_Z = [103, 62, 64, 78, 66, 68, 66];
 
@@ -437,17 +441,27 @@ export class Ui {
         if (!w.rows[i].go) b.setAttribute('aria-pressed', String(w.rows[i] === row));
         (b as HTMLButtonElement).disabled = w.idle(w.rows[i].key);
       });
-      [...options.children].forEach((b, i) => b.setAttribute('aria-pressed', String(row.options[i].id === now[row.key])));
+      if (!mixing) [...options.children].forEach((b, i) => b.setAttribute('aria-pressed', String(row.options[i].id === now[row.key])));
     };
-    const turn = (to: Wardrobe['rows'][number]) => {
+    let mixing = false;
+    const turn = (to: Wardrobe['rows'][number], ready = false) => {
       row = to;
       w.open?.(row.key);
       options.setAttribute('aria-label', row.name);
-      options.replaceChildren(...row.options.map((o) => {
+      mixing = !!row.mix && !!w.mixer && !ready && w.now()[row.key] === row.mix.id;
+      if (mixing) options.replaceChildren(mixer(row.mix!, w.mixer!, button(w.mixer!.back, () => {
+        turn(row, true);
+        options.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      })));
+      else options.replaceChildren(...row.options.map((o) => {
+        const own = o.id === row.mix?.id;
         const b = button(o.name, () => {
           w.pick(row.key, o.id);
-          paint();
-        });
+          if (own) {
+            turn(row);
+            options.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+          } else paint();
+        }, own ? 'own' : '');
         if (o.tint) {
           b.classList.add('tint');
           b.style.setProperty('--tint', o.tint);
@@ -463,6 +477,8 @@ export class Ui {
     acts.append(...w.acts.map(([name, fn]) => button(name, () => {
       fn();
       if (w.idle(row.key)) turn(w.rows[0]);
+      // What was mixed may have been laid aside, or the other way round.
+      else if (mixing) turn(row);
       paint();
     })), button(w.done[0], w.done[1], 'done'));
     // One panel may lead to another: the keys stay in it.
@@ -498,4 +514,62 @@ export class Ui {
     this.ready(false);
     $('#start').textContent = this.text.reopen;
   }
+}
+
+/** Three sliders and the colour itself, which opens whatever the device has for choosing one. */
+function mixer(mix: Mix, t: Mixer, back: HTMLElement) {
+  const box = Object.assign(document.createElement('div'), { className: 'mixer' });
+  let [h, s, v] = hsv(mix.now());
+  const swatch = Object.assign(document.createElement('input'), { type: 'color', title: t.pick });
+  swatch.setAttribute('aria-label', t.pick);
+  const show = () => {
+    const hex = rgb(h, s, v);
+    swatch.value = hex;
+    const ramp = (n: number, f: (q: number) => string) => `linear-gradient(90deg, ${Array.from({ length: n }, (_, i) => f(i / (n - 1))).join(', ')})`;
+    [ramp(7, (q) => rgb(q * 360, 0.35 + 0.65 * s, 0.45 + 0.55 * v)), ramp(3, (q) => rgb(h, q, v)), ramp(3, (q) => rgb(h, s, q))].forEach((g, i) => sliders[i].style.setProperty('--ramp', g));
+    [h, s * 100, v * 100].forEach((q, i) => (sliders[i].value = String(Math.round(q))));
+    return hex;
+  };
+  const sliders = ([[t.hue, 359], [t.depth, 100], [t.light, 100]] as const).map(([name, most], i) => {
+    const q = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: String(most), step: '1' });
+    q.addEventListener('input', () => {
+      const to = Number(q.value);
+      if (i === 0) h = to;
+      else if (i === 1) s = to / 100;
+      else v = to / 100;
+      mix.set(show());
+    });
+    q.addEventListener('change', () => mix.done());
+    const label = Object.assign(document.createElement('label'), { textContent: name });
+    label.append(q);
+    box.append(label);
+    return q;
+  });
+  swatch.addEventListener('input', () => {
+    [h, s, v] = hsv(swatch.value, h, s);
+    mix.set(show());
+  });
+  swatch.addEventListener('change', () => mix.done());
+  // Here the arrows move a slider and nobody walks.
+  box.addEventListener('keydown', (e) => e.target instanceof HTMLInputElement && e.key !== 'Escape' && e.stopPropagation());
+  box.append(swatch, back);
+  show();
+  return box;
+}
+/** Hue in degrees, the others from 0 to 1. Greys have no hue of their own and keep the one there was. */
+function hsv(hex: string, h = 0, s = 0): [number, number, number] {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const [v, low] = [Math.max(...c), Math.min(...c)];
+  const d = v - low;
+  if (!v) return [h, s, 0];
+  if (!d) return [h, 0, v];
+  const k = c.indexOf(v);
+  return [(60 * (k * 2 + (c[(k + 1) % 3] - c[(k + 2) % 3]) / d) + 360) % 360, d / v, v];
+}
+function rgb(h: number, s: number, v: number) {
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0');
+  };
+  return `#${f(5)}${f(3)}${f(1)}`;
 }

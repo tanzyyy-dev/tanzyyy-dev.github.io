@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D } from 'three';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
-import { BASES, FIRST, MIENS, painted, type Looks, type Mien } from '../wear/me';
+import { FIRST, MIENS, baseOf, mixed, painted, type Looks, type Mien } from '../wear/me';
 import type { Outfit } from '../wear/outfit';
 
 /**
@@ -177,6 +177,7 @@ export class Figure {
     uLining: { value: new Vector3(1, 1, 1) },
     /** What is painted on the face, whichever head is worn. */
     uPaint: { value: new Vector4(0, 0, 0, 0) },
+    uMix: { value: [new Vector3(), new Vector3(), new Vector3()] },
     uTone: { value: new Vector3(1, 1, 1) },
     uVeil: { value: new Vector2(0, 0) },
     /** The sun as seen from inside the hood. */
@@ -345,7 +346,8 @@ export class Figure {
   /** Make-up, and the look on her face. */
   paint(me: Looks) {
     this.own.uPaint.value.fromArray(painted(me));
-    const { tone, cover, dew } = BASES[me.base];
+    (['lips', 'eyes', 'cheeks'] as const).forEach((t, i) => this.own.uMix.value[i].set(...(mixed(me, t) ?? [0, 0, 0])));
+    const { tone, cover, dew } = baseOf(me);
     this.own.uTone.value.set(...tone);
     this.own.uVeil.value.set(cover, dew);
     this.mood = me.mood;

@@ -1,5 +1,5 @@
 import type { Under } from '../core/ground';
-import { LOOKS } from '../beast/looks';
+import { DYED } from '../beast/looks';
 import type { Collider } from '../world/kit';
 
 /** The dressing room as numbers: a round floor on the sea, a standing water, and the cloths around it. */
@@ -13,7 +13,7 @@ export const MIRROR = { r: 4.7, high: 1.62, wide: 1.28 };
 const at = (a: number, r: number) => ({ x: sin(FACING + a) * r, z: cos(FACING + a) * r, a: FACING + a });
 export const mirror = at(0, MIRROR.r);
 /** One length of cloth for every dye. */
-export const CLOTHS = LOOKS.dye.map((dye, i) => ({ dye, ...at(0.98 + (i * (2 * PI - 1.96)) / (LOOKS.dye.length - 1), 5.75) }));
+export const CLOTHS = DYED.map((dye, i) => ({ dye, ...at(0.98 + (i * (2 * PI - 1.96)) / (DYED.length - 1), 5.75) }));
 /** The lantern that leads home, between two of them. */
 export const HOME = at(PI - 0.36, 5.3);
 /** Where the visitor arrives, with a gap between the cloths behind them for the eyes, and where they stand while the dog is looked at. */
