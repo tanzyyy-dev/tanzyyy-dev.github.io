@@ -28,14 +28,18 @@ const bend = (t: number, az: number) => {
 };
 /** Lids turn around the ball instead of cutting through it. `shut` reaches from the open to the closed eye. */
 export const turning = /* glsl */ `
-  uniform vec3 uBalls[2]; uniform vec2 uBlink; uniform vec2 uEye;
+  uniform vec3 uBalls[2]; uniform vec2 uBlink; uniform vec3 uEye;
+  /* An eye that is longer or aslant is still round for whatever turns in it. */
+  vec3 rounded(vec3 a, float side) { float c = cos(uEye.y * side), s = sin(uEye.y * side); return vec3((a.x * c + a.y * s) / uEye.z, a.y * c - a.x * s, a.z); }
+  vec3 shaped(vec3 a, float side) { float c = cos(uEye.y * side), s = sin(uEye.y * side); a.x *= uEye.z; return vec3(a.x * c - a.y * s, a.y * c + a.x * s, a.z); }
   float bend(float t, float az) { return t + ${ARCH.toFixed(2)} * max(0.0, t * (1.0 - t)) * (smoothstep(0.0, 0.75, abs(az - 0.12)) - 0.35); }
   vec3 lidded(vec3 p, vec3 shut, float near, float far) {
-    vec3 C = p.x > 0.0 ? uBalls[0] : uBalls[1], a = p - C; float t = p.x > 0.0 ? uBlink.x : uBlink.y;
-    t = bend(t, atan(a.x * sign(p.x), max(a.z, 1e-4)));
+    vec3 C = p.x > 0.0 ? uBalls[0] : uBalls[1], a = p - C; float side = p.x > 0.0 ? 1.0 : -1.0, t = p.x > 0.0 ? uBlink.x : uBlink.y;
+    a = rounded(a, side); shut = rounded(shut, side);
+    t = bend(t, atan(a.x * side, max(a.z, 1e-4)));
     vec3 q = a + shut * t; float ra = length(a), rb = length(a + shut);
     float hold = smoothstep(far * uEye.x, near * uEye.x, min(ra, rb)) * step(0.0, a.z);
-    return C + q * mix(1.0, mix(ra, rb, t) / max(length(q), 1e-5), hold);
+    return C + shaped(q * mix(1.0, mix(ra, rb, t) / max(length(q), 1e-5), hold), side);
   }
 `;
 
@@ -49,8 +53,8 @@ export class Glance {
     uAim: { value: [new Vector2(), new Vector2()] },
     /** Colour of the lashes, and how thick they are. */
     uLash: { value: new Vector4(...DARK, 1) },
-    /** Size of the eyes, as a multiple, and how far their outer corners are turned up. */
-    uEye: { value: new Vector2(1, 0) },
+    /** Size of the eyes, as a multiple, how far their outer corners are turned up, and their length, again as a multiple. */
+    uEye: { value: new Vector3(1, 0, 1) },
   };
   constructor(private d: Lids) {
     d.balls.forEach((b, k) => this.own.uBalls.value[k].fromArray(b));
@@ -104,12 +108,15 @@ export class Glance {
       glslVersion: GLSL3, side: DoubleSide, uniforms: u,
       vertexShader: /* glsl */ `
         ${carry}
-        uniform vec3 uBalls[2]; uniform vec2 uEye;
+        uniform vec3 uBalls[2]; uniform vec3 uEye;
         in float aEye;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL; flat out int vEye; flat out vec3 vFace;
         void main() {
           vEye = int(aEye + 0.5);
-          vec3 p = place(uBalls[vEye] + position * ${BALL.toFixed(4)} * uEye.x);
+          float t = uEye.y * (vEye == 0 ? 1.0 : -1.0), c = cos(t), s = sin(t);
+          vec3 q = position * ${BALL.toFixed(4)} * uEye.x;
+          float more = (q.x * c + q.y * s) * (uEye.z - 1.0);
+          vec3 p = place(uBalls[vEye] + q + more * vec3(c, s, 0.0));
           vIn = p; vL = position; vFace = mat3(modelMatrix) * turned(vec3(0.0, 0.10, 0.995));
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vN = mat3(modelMatrix) * turned(position);
@@ -117,17 +124,19 @@ export class Glance {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec2 uEye;
+        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec3 uEye;
         in vec3 vL; flat in int vEye; flat in vec3 vFace;
         void main() {
           dissolve();
           vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
           float side = vEye == 0 ? 1.0 : -1.0;
           vec3 gaze = normalize(uGaze + vec3(uAim[vEye], 0.0));
-          float a = acos(clamp(dot(L, gaze), -1.0, 1.0)), soft = fwidth(a) + 0.012;
+          float slant = uEye.y * side, cs = cos(slant), sn = sin(slant);
+          /* A longer eye has more white, not an oval iris. */
+          vec3 off = L - gaze; off += (off.x * cs + off.y * sn) * (uEye.z - 1.0) * vec3(cs, sn, 0.0);
+          float a = 2.0 * asin(clamp(0.5 * length(off), 0.0, 1.0)), soft = fwidth(a) + 0.012;
 
           /* Where between the lids this is, in millimetres: under the upper one, above the lower one, from the temple, from the nose. */
-          float slant = uEye.y * side, cs = cos(slant), sn = sin(slant);
           vec3 M = vec3(L.x * cs + L.y * sn, L.y * cs - L.x * sn, L.z);   /* as it was before the eye was set aslant */
           float az = atan(M.x, M.z), el = asin(clamp(M.y, -1.0, 1.0));
           float x = clamp((degrees(az) + 60.0) / 120.0 * ${(STEPS - 1).toFixed(1)}, 0.0, ${(STEPS - 1.001).toFixed(3)}); int i = int(x) + vEye * ${STEPS};
@@ -231,7 +240,7 @@ export class Glance {
   mould(form: Mould | null) {
     this.form = form;
     this.own.uBalls.value.forEach((v, k) => v.fromArray(pushed(this.d.balls[k], form?.push)));
-    this.own.uEye.value.set(form?.eye.size ?? 1, form?.eye.slant ?? 0);
+    this.own.uEye.value.set(form?.eye.size ?? 1, form?.eye.slant ?? 0, form?.eye.wide ?? 1);
     this.fill?.(this.kind);
   }
   private fill: ((kind: Fringe | null) => void) | null = null;

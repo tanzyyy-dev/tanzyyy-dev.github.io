@@ -7,6 +7,7 @@ import type { View } from '../core/rig';
 import type { Playing } from '../core/sound';
 import { GLSL, uniforms } from '../core/shared';
 import type { Realm, Stage } from '../stage';
+import { EYES } from '../face/worn';
 import * as me from '../wear/me';
 import { block, carve, geometry, hew, limb, open, type Field, type P } from '../world/carve';
 import { OPEN_AIR } from '../world/loose';
@@ -214,7 +215,12 @@ export class Room implements Realm {
     const door = (name: string, to: 'clothes' | 'face' | 'form') => ({ key: '', name, options: [], go: () => this.showMe(to) });
     const any = (all: readonly me.Trait[]) => this.wear(me.looksOf({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>((k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k]).filter((id) => id !== me.MIXED), now()[k])])) }));
     this.closer = page === 'clothes' ? 0 : 2;
+    this.part = page === 'form' ? me.PARTS[0] : null;
     if (page === 'form') {
+      const measure = (id: me.Measure) => {
+        const way = me.turned.includes(id) ? -1 : 1;
+        return { name: t.my.measures[id], now: () => way * (now().form?.[id] ?? 0), set: (v: number) => this.reshape({ ...now().form, [id]: way * v }), done: () => s.persist() };
+      };
       s.ui.wardrobe({
         name: t.form,
         rows: [
@@ -222,20 +228,25 @@ export class Room implements Realm {
             key: k as string,
             name: t.my.parts[k],
             options: [],
-            sliders: me.MEASURES[k].map((id) => ({ name: t.my.measures[id], now: () => now().form?.[id] ?? 0, set: (v: number) => this.reshape({ ...now().form, [id]: v }), done: () => s.persist() })),
+            pads: me.PADS[k].map(([name, x, y]) => ({ name: t.my.pads[name], x: measure(x), y: measure(y) })),
+            sliders: me.MEASURES[k].filter((id) => !me.PADS[k].some((p) => (p as readonly string[]).includes(id, 1))).map(measure),
           })),
           door(t.face, 'face'), door(t.clothes, 'clothes'),
         ],
         now: () => ({}),
         idle: () => false,
         tall: true,
+        open: (k) => (this.part = k as me.Part),
         pick: () => {},
         acts: [
           [t.any, () => (this.reshape(me.anyForm()), s.persist())],
+          [t.partless, () => (this.reshape(me.without(now().form, this.part!)), s.persist())],
           [t.formless, () => (this.reshape(undefined), s.persist())],
         ],
         done: [t.done, () => this.close()],
       });
+      s.ui.hint(t.shaping);
+      this.since = 0;
       return;
     }
     s.ui.wardrobe({
@@ -266,6 +277,20 @@ export class Room implements Realm {
     });
   }
   private shaping = false;
+  /** The part of the face that is being shaped. */
+  private part: me.Part | null = null;
+  /** Which part a finger has met: the nearest one, as long as it is on the head at all. */
+  private feature(o: Vector3, d: Vector3): me.Part | null {
+    const { player } = this.s;
+    const [c, n] = [cos(player.heading), sin(player.heading)];
+    const off = ([x, y, z]: readonly number[]) => {
+      const [hx, hy, hz] = [EYES.x + 1.06 * x, EYES.y + 1.06 * y, EYES.z + 1.06 * z];
+      return new Vector3(player.x + hx * c + hz * n, player.y + hy, player.z + hz * c - hx * n).sub(o).cross(d).length();
+    };
+    const near = ([['brow', 0.034, 0.021, 0.015], ['brow', -0.034, 0.021, 0.015], ['eye', 0.030, 0, 0.012], ['eye', -0.030, 0, 0.012], ['nose', 0, -0.030, 0.035], ['mouth', 0.010, -0.068, 0.020], ['mouth', -0.010, -0.068, 0.020]] as const)
+      .map(([k, ...at]) => [k, off(at)] as const).sort((a, b) => a[1] - b[1])[0];
+    return near[1] < 0.022 ? near[0] : off([0, -0.03, -0.02]) < 0.11 ? 'outline' : null;
+  }
   /** The colour changes under the finger, without a sound. */
   private mix(k: me.Hued, hex: string) {
     const { s } = this;
@@ -373,8 +398,10 @@ export class Room implements Realm {
       this.press.way += abs(input.lookX) + abs(input.lookY);
       if (this.press.way > 0.012 || this.press.t > 0.4) this.press = null;
       else if (!input.pressing) {
-        if (this.who === 'me') this.twirl ||= 2 * PI;
         const { o, d } = s.ray(this.press.x, this.press.y);
+        const part = this.part && this.feature(o, d);
+        if (part) s.ui.turnTo?.(part);
+        else if (this.who === 'me' && !this.part) this.twirl ||= 2 * PI;
         this.press = null;
         pup.touch(o, d);
       }
