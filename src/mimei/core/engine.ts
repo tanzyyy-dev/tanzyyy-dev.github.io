@@ -3,6 +3,7 @@ import {
   Matrix4, Mesh, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer,
   WebGLRenderTarget, type Texture, type Object3D,
 } from 'three';
+import { device, handheld } from './device';
 import { shared } from './shared';
 
 export interface Quality {
@@ -16,10 +17,10 @@ export interface Quality {
   stars: number;
 }
 
-export function detectQuality(): Quality {
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const small = Math.min(screen.width, screen.height) < 820;
-  const mobile = coarse && small;
+/** `careful`: the last visit was cut off, so ask for less than ever. */
+export function detectQuality(careful = false): Quality {
+  if (careful) return { mobile: true, megapixels: 0.7, maxRatio: 2, samples: 0, mirror: 0.35, dust: 900, stars: 1100 };
+  const mobile = handheld(device());
   return mobile
     ? { mobile, megapixels: 1.15, maxRatio: 2, samples: 2, mirror: 0.42, dust: 1400, stars: 1100 }
     : { mobile, megapixels: 2.9, maxRatio: 2, samples: 4, mirror: 0.5, dust: 3600, stars: 2400 };
