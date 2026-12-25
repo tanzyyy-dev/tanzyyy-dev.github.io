@@ -145,7 +145,10 @@ export class Room implements Realm {
       near: who === 'me',
       leap: () => {},
     };
-    if (who === 'me') this.showMe();
+    if (who === 'me') {
+      s.figure.pose(true);
+      this.showMe();
+    }
     else this.show();
     this.look(0);
     s.rig.blendTime = 1.9;
@@ -169,6 +172,7 @@ export class Room implements Realm {
     if (pup) {
       pup.driven = pup.audience = pup.lead = null;
     }
+    s.figure.pose(false);
     s.persist();
   }
 
@@ -208,14 +212,14 @@ export class Room implements Realm {
     this.closer = face ? 2 : 0;
     s.ui.wardrobe({
       name: face ? t.face : t.mine,
-      rows: face ? [...me.PAINTED.map(row), door(t.clothes, false)] : [...me.WORN.map(row), door(t.face, true)],
+      rows: face ? [...me.PAINTED.map(row), ...me.FELT.map(row), door(t.clothes, false)] : [...me.WORN.map(row), door(t.face, true)],
       now,
       idle: () => false,
       tall: true,
       open: (k) => (this.closer = face ? 2 : k === 'hair' || k === 'tint' ? 1 : 0),
       pick: (k, id) => this.wear(me.changed(now(), k as me.Trait, id)),
       acts: face
-        ? [[t.shut, () => s.figure.rest(2.6)], [t.any, () => any(me.PAINTED)], [t.bare, () => this.wear({ ...now(), lips: 'bare', eyes: 'bare', cheeks: 'bare', mark: 'none' })]]
+        ? [[t.shut, () => s.figure.rest(2.6)], [t.any, () => any(me.PAINTED)], [t.bare, () => this.wear({ ...now(), ...me.BARE })]]
         : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST })]],
       done: [t.done, () => this.close()],
     });
@@ -228,7 +232,7 @@ export class Room implements Realm {
     s.save.me = to;
     s.persist();
     const news = me.TRAITS.filter((k) => from[k] !== to[k]);
-    s.figure.paint(me.painted(to));
+    s.figure.paint(to);
     s.ui.tell(news.map((k) => (s.text.dress.my.kinds[k] as Record<string, string>)[to[k]]).join(' '));
     const sewn = !me.alike(from, to, me.WORN);
     void (sewn ? s.wardrobe().then((o) => o.dress(to)) : Promise.resolve(true)).then((ok) => {
@@ -238,7 +242,7 @@ export class Room implements Realm {
       const at = { x: player.x, y: player.y + (cloth ? 0.9 : 1.55), z: player.z };
       if (cloth) sound.play(`cloth${any(4)}`, { gain: 0.7, rate: 0.9 + random() * 0.15, at, echo: 0.2 });
       if (cloth || from.hair !== to.hair) s.spray.burst(at, { count: 60, out: 0.7, up: 0.5, wide: cloth ? 0.42 : 0.2, size: 0.013, glow: 1, weight: 0.06, life: 1.1 });
-      sound.note('glass', [74, 77, 81, 86, 88, 84, 79, 91][me.TRAITS.indexOf(news[0])] ?? 81, { gain: 0.16, at, echo: 0.6 });
+      sound.note('glass', [74, 77, 81, 86, 72, 88, 84, 79, 91, 93][me.TRAITS.indexOf(news[0])] ?? 81, { gain: 0.16, at, echo: 0.6 });
     }).catch(console.warn);
   }
   /** Something else than now, in every respect that can be seen. */

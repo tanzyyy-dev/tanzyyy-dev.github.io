@@ -6,7 +6,7 @@ import { EYES } from '../face/worn';
 import { shape, type Figure } from '../world/figure';
 import { OPEN_AIR } from '../world/loose';
 import { ARM, SOLID, sew } from './cut';
-import { CLOTH, FIRST, TINTS, type Looks } from './me';
+import { CLOTH, FIRST, TINTS, type Looks, type Mien } from './me';
 import { comb, skull, type Skull, type Tresses } from './tresses';
 
 const KIND: Record<Looks['wear'], number> = { cloak: 0, down: 1, robe: 2, haori: 3, dress: 4 };
@@ -77,6 +77,9 @@ export class Outfit {
   rest(seconds: number) {
     this.head.rest(seconds);
   }
+  feel(mien: Mien | null, held: boolean) {
+    this.head.feel(mien, held);
+  }
   update(dt: number, time: number, p: Player, eye: Vector3) {
     if (this.group.visible) this.head.update(dt, time, p, eye);
   }
@@ -139,7 +142,7 @@ function gown(uniforms: Record<string, IUniform>) {
     fragmentShader: /* glsl */ `
       ${GLSL}
       ${OPEN_AIR}
-      uniform float uAmbient, uShow; uniform vec4 uGait; uniform int uKind; uniform vec3 uCloth, uLine;
+      uniform float uAmbient, uShow; uniform vec4 uGait; uniform int uKind; uniform vec3 uCloth, uLine, uTone;
       in vec3 vWorld; in vec3 vN; in vec3 vRest; in vec3 vWay; in vec3 vCloth; in vec3 vB; flat in float vSide; out vec4 outColor;
       const float TURN = 6.2831853;
       float edge(float d) { float w = fwidth(d) * 0.8 + 1e-5; return smoothstep(w, -w, d); }
@@ -221,7 +224,7 @@ function gown(uniforms: Record<string, IUniform>) {
           albedo *= mix(1.0, 0.86 + 0.26 * (0.5 + 0.5 * sin(thread.x) * sin(thread.y)), close * (1.0 - 0.7 * silk)) * (1.0 + 0.24 * (fine.b - 0.5));
           float damp = uGait.w * (1.0 - smoothstep(0.02, 0.36, P.y)) * (sleeve ? 0.0 : 1.0);
           albedo *= 1.0 - 0.6 * damp;
-        } else albedo = vec3(0.40, 0.250, 0.190) * (0.94 + 0.12 * wide.b) * mix(vec3(1.0, 0.86, 0.82), vec3(1.0), smoothstep(0.70, 0.79, P.y));
+        } else albedo = uTone * vec3(0.40, 0.250, 0.190) * (0.94 + 0.12 * wide.b) * mix(vec3(1.0, 0.86, 0.82), vec3(1.0), smoothstep(0.70, 0.79, P.y));
         vec3 T = normalize(cross(vec3(0.0, 1.0, 0.02), N)), B = cross(N, T);
         vec2 slope = stuff == 3 ? vec2(0.0) : (wide.rg - 0.5) * 0.35 * (1.0 - 0.4 * silk) + (fine.rg - 0.5) * 0.16;
         vec3 n = normalize(N - T * slope.x - B * slope.y);

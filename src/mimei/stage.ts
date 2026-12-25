@@ -16,7 +16,7 @@ import type { Text } from './ui/text';
 import type { Driven } from './beast/pup';
 import { Depths } from './world/depths';
 import { createDust } from './world/dust';
-import { FIRST, WORN, alike, painted } from './wear/me';
+import { FIRST, WORN, alike } from './wear/me';
 import type { Outfit } from './wear/outfit';
 import { Figure } from './world/figure';
 import { Flora } from './world/flora';
@@ -320,7 +320,7 @@ export class Stage {
   private async redress() {
     const { me } = this.save;
     if (!me) return;
-    this.figure.paint(painted(me));
+    this.figure.paint(me);
     if (alike(me, FIRST, WORN)) return;
     try {
       await (await this.wardrobe()).dress(me);

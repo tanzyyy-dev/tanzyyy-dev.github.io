@@ -498,7 +498,7 @@ test('visitor: whatever was remembered can be worn, has a name, and hair is neve
   }
   for (const dye of me.LOOKS.dye) assert.ok(me.CLOTH[dye]);
   // Every look is chosen in one of the two panels; paint does not take the hood down, and the first face is bare.
-  assert.deepEqual([...me.WORN, ...me.PAINTED], me.TRAITS);
+  assert.deepEqual([...me.WORN, ...me.PAINTED, ...me.FELT], me.TRAITS);
   assert.equal(me.changed(me.FIRST, 'lips', 'red').wear, 'cloak');
   assert.deepEqual(me.painted(me.FIRST), [0, 0, 0, 0]);
   assert.deepEqual(new Figure().moves.uPaint.value.toArray(), [0, 0, 0, 0]);
