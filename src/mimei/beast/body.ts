@@ -196,7 +196,7 @@ export class Body {
   private skin(looks: Looks, wait: () => Promise<unknown>) {
     return recall(this.skins, `${looks.ears} ${looks.cut}`, 4, async () => {
       const skins = [];
-      for (const h of [this.cell, this.cell * 1.8]) skins.push(await skinOf(this.joints4(looks), [-1.75, -0.12, -3.4], [1.75, 8.2, 7.4], h, wait));
+      for (const h of [this.cell, this.cell * 1.8]) skins.push(await skinOf(this.joints4(looks), [-1.75, -0.12 - 2 * h, -3.4], [1.75, 8.2, 7.4], h, wait));
       return skins;
     });
   }
@@ -387,18 +387,20 @@ export class Body {
       put(at, qa.copy(skullQ).multiply(qb.setFromAxisAngle(Z, side * (-0.22 - 0.35 * Math.max(0, -tip)))).multiply(qc.setFromAxisAngle(X, -tip * 0.55)));
     }
 
-    // Legs. The front ones bend backwards, the hind ones forwards.
+    // Legs. The front ones bend backwards, the hind ones forwards. On its back the paws hang over.
+    const over = clamp((Math.abs(p.roll) - 0.7) / 1.4) * p.roll;
+    const [os, oc] = [sin(over), cos(over)];
     for (let f = 0; f < 2; f++) {
       const foot = this.feet[f].now;
       const side = f ? -1 : 1;
       const top = t1.set(side * form.shoulder[0], form.shoulder[1], form.shoulder[2]).applyQuaternion(chestQ).add(chest);
-      const wrist = t2.set(foot.x, foot.y + 0.5, foot.z);
+      const wrist = t2.set(foot.x - 0.5 * os, foot.y + 0.5 * oc, foot.z);
       const elbow = bend(top, wrist, form.front[0], form.front[1], t4.set(side * 0.12, 0, -1), t3);
       along(qa, top, elbow, Z);
       put(top, qa);
       along(qa, elbow, wrist, Z);
       put(elbow, qa);
-      put(wrist, qa.setFromAxisAngle(X, clamp(foot.y / 1.6) * 0.75));
+      put(wrist, qa.setFromAxisAngle(Z, over).multiply(qb.setFromAxisAngle(X, clamp(foot.y / 1.6) * 0.75)));
       j[2 + f * 3].copy(top);
       j[3 + f * 3].copy(elbow);
       j[4 + f * 3].copy(wrist);
@@ -409,13 +411,13 @@ export class Body {
       const side = f ? -1 : 1;
       const top = t1.set(side * form.hip[0], form.hip[1], form.hip[2]).applyQuaternion(hipsQ).add(hips);
       const lift = clamp(foot.y / 1.5) * 0.6;
-      const hock = t2.set(foot.x, foot.y + form.hock * cos(flat), foot.z - 0.3 - 0.9 * form.hock * sin(flat));
+      const hock = t2.set(foot.x - form.hock * cos(flat) * os, foot.y + form.hock * cos(flat) * oc, foot.z - 0.3 - 0.9 * form.hock * sin(flat));
       const knee = bend(top, hock, form.hind[0], form.hind[1], t4.set(side * 0.3, 0.1, 1), t3);
       along(qa, top, knee, Z);
       put(top, qa);
       along(qa, knee, hock, Z);
       put(knee, qa);
-      put(hock, qa.setFromAxisAngle(X, lift - flat));
+      put(hock, qa.setFromAxisAngle(Z, over).multiply(qb.setFromAxisAngle(X, lift - flat)));
       j[8 + f * 3].copy(top);
       j[9 + f * 3].copy(knee);
       j[10 + f * 3].copy(hock);

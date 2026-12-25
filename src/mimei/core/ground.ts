@@ -5,6 +5,8 @@ export interface Field {
   kind: 'field';
   r: number;
   at(x: number, z: number): number;
+  /** Where water stands on it. */
+  wet?(x: number, z: number): boolean;
 }
 export type Under = Floor | Field;
 
@@ -38,7 +40,7 @@ export class Ground {
         if (Math.hypot(x, z) > f.r) continue;
         h = f.at(x, z);
         if (h > y + up || h < y - down) continue;
-        if (!best || h > best.y) best = { y: h, wet: false };
+        if (!best || h > best.y) best = { y: h, wet: !!f.wet?.(x, z) };
         continue;
       }
       const dx = x - f.x;

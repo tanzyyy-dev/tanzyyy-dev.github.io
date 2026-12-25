@@ -84,6 +84,8 @@ export interface Realm {
   tap?(x: number, y: number): boolean;
   /** E or Enter, where nothing else has asked for it. */
   hand?(): boolean;
+  /** One walks on grass here. */
+  soft?: boolean;
   /** It lies under the open sky and on the open sea: both come along. */
   outside?: boolean;
   /** While this is set the visitor stands still, and what the hands do is done by somebody else. */

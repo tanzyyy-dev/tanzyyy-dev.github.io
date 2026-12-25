@@ -26,6 +26,8 @@ export class Score {
   private dance: Playing | null = null;
   private small: Playing | null = null;
   private chase: Playing | null = null;
+  /** The birds stay. */
+  private singing = false;
   /** The music of the day keeps quiet until then. */
   private hold = 0;
   private last: Playing | null = null;
@@ -76,7 +78,7 @@ export class Score {
     for (const { files } of SONGS) if (files.length === 1 && files[0] !== 'deep') this.keep(files[0], tuned(files[0]), hunt ? 0.6 : away ? 1.2 : 9);
     this.keep('deep', deep ? 0.6 : tuned('deep'), deep || day ? 8 : 1.5);
     this.keep('under', deep ? 0.5 : 0, deep ? 1.5 : 0.8, 'sfx');
-    this.keep('birds', day ? 0.2 : 0, hunt ? 0.4 : away ? 0.6 : 12, 'sfx');
+    this.keep('birds', day || (this.singing && this.mode === 'race') ? 0.2 : 0, hunt ? 0.4 : away ? 0.6 : 12, 'sfx');
   }
 
   /** Begin the last piece. */
@@ -118,8 +120,9 @@ export class Score {
     this.hold = 0;
   }
   /** Night again, and quiet, until somebody runs. */
-  race(running: boolean, piece: 'race' | 'words' | 'climb' = 'race') {
+  race(running: boolean, piece: 'race' | 'words' | 'climb' | 'romp' = 'race') {
     this.mode = 'race';
+    this.singing = running && piece === 'romp';
     this.wait = 0;
     this.small?.stop(1);
     this.last?.stop(1);

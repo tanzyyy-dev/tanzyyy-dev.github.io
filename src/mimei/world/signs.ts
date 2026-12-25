@@ -1,4 +1,4 @@
-import { CustomBlending, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, type CanvasTexture, type Vector3Like } from 'three';
+import { CustomBlending, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, type CanvasTexture, type Vector3Like } from 'three';
 import { GLSL, uniforms } from '../core/shared';
 import { FONT, sheet } from './script';
 
@@ -12,16 +12,21 @@ export interface Sign {
 /** Pixels of one sign, and its size in metres where it is read from nearby. */
 const [W, H] = [1024, 288];
 const WIDE = 4;
+/** Nobody is told from afar: this close one has to be before a sign appears, and this far away before it goes. */
+const NEAR = [7.5, 9];
 
 /**
  * Small plates that hang in the air and always face the visitor. Unlike the
- * carved names they are for finding one's way, so they are plain to read.
+ * carved names they are for finding one's way, so they are plain to read, and
+ * they show only to whoever has come close.
  */
 export class Signs {
   mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private map: CanvasTexture;
   private c: CanvasRenderingContext2D;
   private written = false;
+  private shown: InstancedBufferAttribute;
+  private close: boolean[];
 
   constructor(private signs: Sign[]) {
     const { c, t } = sheet(W, H * signs.length);
@@ -33,31 +38,34 @@ export class Signs {
     g.setAttribute('position', plane.attributes.position);
     g.setAttribute('uv', plane.attributes.uv);
     g.setAttribute('aAt', new InstancedBufferAttribute(new Float32Array(signs.flatMap(({ at }) => [at.x, at.y, at.z])), 3));
+    this.shown = new InstancedBufferAttribute(new Float32Array(signs.length), 1).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+    this.close = signs.map(() => false);
+    g.setAttribute('aShown', this.shown);
     g.instanceCount = signs.length;
     this.mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-      uniforms: uniforms({ uMap: { value: t }, uShown: { value: 0 } }),
+      uniforms: uniforms({ uMap: { value: t } }),
       vertexShader: /* glsl */ `
-        in vec3 aAt; out vec2 vUv; out float vNear;
+        in vec3 aAt; in float aShown; out vec2 vUv; out float vNear;
         void main() {
           float away = distance(aAt, cameraPosition);
           vUv = vec2(uv.x, 1.0 - (float(gl_InstanceID) + 1.0 - uv.y) / ${signs.length.toFixed(1)});
-          vNear = smoothstep(60.0, 44.0, away);
-          /* Grows with the distance, so that it can still be read from the pool. */
-          float size = ${WIDE.toFixed(1)} * clamp(away / 11.0, 0.8, 2.3);
+          vNear = aShown;
+          /* Grows a little with the distance of the eyes, so that it stays as easy to read. */
+          float size = ${WIDE.toFixed(1)} * clamp(away / 11.0, 0.8, 1.6);
           float tall = size * ${(H / W).toFixed(5)};
-          vec4 p = viewMatrix * vec4(aAt + vec3(0.0, 0.95 + tall * 0.5, 0.0), 1.0);
+          vec4 p = viewMatrix * vec4(aAt + vec3(0.0, 0.95 + tall * 0.5 - 0.18 * (1.0 - aShown), 0.0), 1.0);
           p.xy += position.xy * vec2(size, tall);
-          gl_Position = projectionMatrix * p;
+          gl_Position = aShown > 0.004 ? projectionMatrix * p : vec4(0.0, 0.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
-        uniform sampler2D uMap; uniform float uShown;
+        uniform sampler2D uMap;
         in vec2 vUv; in float vNear; out vec4 outColor;
         void main() {
           vec2 m = texture(uMap, vUv).rg; /* letters, plate */
-          float a = max(m.r, m.g * 0.86) * uShown * vNear;
+          float a = max(m.r, m.g * 0.86) * vNear;
           if (a < 0.004) discard;
           outColor = vec4(mix(vec3(0.006, 0.007, 0.009), vec3(1.35, 1.27, 1.14), m.r) * a, a);
         }`,
@@ -92,13 +100,23 @@ export class Signs {
     this.map.needsUpdate = true;
   }
 
-  show(on: boolean, dt: number) {
-    if (on && !this.written) {
+  /** `on` is whether they may be seen at all; `who` is the one who has to be near. */
+  show(on: boolean, dt: number, who: { x: number; z: number }) {
+    let any = false;
+    const k = 1 - Math.exp(-dt * 4.5);
+    this.signs.forEach(({ at }, i) => {
+      const away = Math.hypot(who.x - at.x, who.z - at.z);
+      this.close[i] = on && away < NEAR[this.close[i] ? 1 : 0];
+      const was = this.shown.getX(i);
+      const now = was + ((this.close[i] ? 1 : 0) - was) * k;
+      if (this.close[i] || now > 0.004) any = true;
+      this.shown.setX(i, now);
+    });
+    if (any && !this.written) {
       this.written = true;
       this.write();
     }
-    const shown = this.mesh.material.uniforms.uShown;
-    shown.value += ((on ? 1 : 0) - shown.value) * (1 - Math.exp(-dt * 4));
-    this.mesh.visible = on || shown.value > 0.01;
+    this.shown.needsUpdate = any;
+    this.mesh.visible = any;
   }
 }

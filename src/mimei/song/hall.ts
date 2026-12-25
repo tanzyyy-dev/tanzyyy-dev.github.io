@@ -372,7 +372,7 @@ export class Hall implements Realm {
     const home = { x: GATE.x, y: RING.y + 1.02, z: GATE.z };
     glow.add(home, 0.9, 1.2 * day, GLOW.light, 9);
     lights.sort((a, b) => b.w - a.w);
-    lights.splice(FIRES - 1, 9, { ...home, w: 1.2 * day });
+    lights.splice(FIRES - 1, lights.length, { ...home, w: 1.2 * day });
     lights.forEach((l, i) => fires[i].set(l.x, l.y, l.z, l.w));
     glow.end();
   }
@@ -420,7 +420,7 @@ function put(x: number, y: number, z: number, yaw: number, wide = 1, tall = wide
 
 function ground() {
   const k = new Mason();
-  paving(k, [[1, 1.5], [8, 2.6], [12, 3.7], [16, 5.1], [24, 6.4], [24, 7.9], [32, RING.r]], RING.y, 2.6);
+  paving(k, [[1, 1.5], [8, 2.6], [12, 3.7], [16, 5.1], [24, 6.7], [24, 8.5], [32, RING.r]], RING.y, 2.6);
   return k.build();
 }
 

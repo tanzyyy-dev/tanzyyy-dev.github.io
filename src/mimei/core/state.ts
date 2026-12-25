@@ -38,6 +38,8 @@ export interface Save {
   climb?: { best: number; dew: number; runs: number };
   /** The dream of the small dog: the quickest end in seconds, the fewest blows taken in one, and how often it was dreamt to its end. */
   dream?: { best: number; blows: number; runs: number };
+  /** How many mornings the small dog has been let loose on the meadow. */
+  romp?: number;
   /** What the small dog looks like, once somebody has changed it. */
   dog?: Looks;
   /** What the visitor wears, once they have changed. */
@@ -93,6 +95,7 @@ export function load(): Save | null {
     if (s.words && !(s.words.best >= 0 && s.words.runs > 0 && s.words.whole >= 0)) delete s.words;
     if (s.climb && !(s.climb.best > 0 && s.climb.dew >= 0 && s.climb.runs > 0)) delete s.climb;
     if (s.dream && !(s.dream.best > 0 && s.dream.blows >= 0 && s.dream.runs > 0)) delete s.dream;
+    if (s.romp !== undefined && !(Number.isInteger(s.romp) && s.romp > 0)) delete s.romp;
     if (s.dog) s.dog = looksOf(s.dog);
     if (s.me) s.me = mine(s.me);
     return s;
