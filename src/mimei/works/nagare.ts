@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { clamp } from '../core/director';
 import { Pass } from '../core/engine';
+import { gpu, mirrored } from '../core/gpu';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Playing } from '../core/sound';
 import type { Stage } from '../stage';
@@ -209,7 +210,7 @@ export class Nagare extends Work {
 
     const frame = { value: new Vector4(cx, cz, Math.cos(axisAngle(K)), Math.sin(axisAngle(K))) };
     const seen = {
-      uMirror: { value: s.engine.mirror.texture }, uMirrorMatrix: { value: s.engine.mirrorMatrix }, uSpark: { value: this.spark.a.texture },
+      uMirror: { value: gpu.mirror ? s.engine.mirror.texture : null }, uMirrorMatrix: { value: s.engine.mirrorMatrix }, uSpark: { value: this.spark.a.texture },
       uWave: { value: this.wave.a.texture }, uFlowMap: { value: this.flow.a.texture }, uFrame: frame, uCellW: { value: 1 / (this.n * 2) },
     };
     this.surface = new Mesh(new CircleGeometry(NAGARE.r + 0.02, 96), new ShaderMaterial({
@@ -243,7 +244,8 @@ export class Nagare extends Work {
 
           vec4 m = uMirrorMatrix * vec4(vWorld, 1.0);
           vec2 bend = n.xz * vec2(1.0, 1.7) * (0.10 + 0.8 / (1.0 + dist * 0.12));
-          vec3 refl = texture(uMirror, clamp(m.xy / m.w + bend, 0.001, 0.999)).rgb;
+          vec3 back = reflect(-v, n);
+          vec3 refl = ${mirrored('texture(uMirror, clamp(m.xy / m.w + bend, 0.001, 0.999)).rgb', 'back')};
           float cosv = sat(dot(v, n));
           float F = mix(0.05, 1.0, pow(1.0 - cosv, 3.6));
 
@@ -388,6 +390,15 @@ export class Nagare extends Work {
     this.hand = null;
   }
 
+  /** Its pictures are given back to the graphics card, and made anew when somebody comes near. */
+  giveBack() {
+    for (const p of [this.flow, this.press, this.spark, this.wave]) [p.a, p.b].forEach((t) => t.dispose());
+    this.div.dispose();
+    this.bed.dispose();
+    this.freed = true;
+  }
+  private freed = false;
+
   private simulate(dt: number) {
     const { gl } = this.s.engine;
     const P = this.passes;
@@ -442,6 +453,7 @@ export class Nagare extends Work {
     const away = Math.hypot(lx, lz);
     this.floats.visible = away < 42;
     if (away > 60 && this.warm) return;
+    if (this.freed) this.warm = this.freed = false;
 
     this.used = 0;
     for (const k of this.knots) {

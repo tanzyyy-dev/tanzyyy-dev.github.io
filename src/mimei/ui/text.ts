@@ -290,6 +290,13 @@ export interface Text {
   stopped: string;
   lost: string;
   reopen: string;
+  /** What is offered when the graphics have failed, and the record of what happened. */
+  aid: {
+    fell: string; none: string; quit: string;
+    light: string; still: string; walk: string; again: string; over: string;
+    report: string; reportNote: string; copy: string; copied: string;
+    ending: string; endings: { auto: string; gentle: string; still: string };
+  };
   noScript: string;
   tanka: string[][];
 }
@@ -648,6 +655,14 @@ const ja: Text = {
   stopped: '読み込みが途中で止まりました。',
   lost: '画面が途切れました。ここまでの足跡は残っています。',
   reopen: '開き直す',
+  aid: {
+    fell: '前に開いたとき、画面が途切れました。ここまでの足跡は残っています。',
+    none: '今は、この場所を立体で表示できません。ここまでの足跡は残っています。',
+    quit: '画面の乱れが残っているときは、ブラウザを一度終了してから開いてください。',
+    light: '軽い表示で開く', still: '終幕を絵で見る', walk: '朝を歩く', again: 'もう一度開く', over: '夜が明けました。',
+    report: '動作の記録', reportNote: '不具合を調べるための記録です。この端末の中だけに残ります。', copy: 'コピーする', copied: 'コピーしました',
+    ending: '終幕の見せ方', endings: { auto: '自動', gentle: '立体', still: '絵' },
+  },
   noScript: 'この場所を歩くには JavaScript を有効にしてください。',
   tanka: [
     ['水底に', '暁に', '掌に', '石の上に', '遠空に', '眠る間に', '眼裏に'],
@@ -987,6 +1002,14 @@ const en: Text = {
   stopped: 'Loading stopped halfway.',
   lost: 'The picture was interrupted. The path you have walked is safe.',
   reopen: 'Open it again',
+  aid: {
+    fell: 'The picture was interrupted last time. The path you have walked is safe.',
+    none: 'This place cannot be shown in three dimensions right now. The path you have walked is safe.',
+    quit: 'If pictures still look broken, quit the browser once and then open this page again.',
+    light: 'Open in light quality', still: 'See the finale in pictures', walk: 'Walk in the morning', again: 'Open it again', over: 'The night has ended.',
+    report: 'Technical record', reportNote: 'A record for finding faults. It stays on this device.', copy: 'Copy', copied: 'Copied',
+    ending: 'How the finale is shown', endings: { auto: 'Automatic', gentle: 'Moving', still: 'Pictures' },
+  },
   noScript: 'Please enable JavaScript to walk through this place.',
   tanka: [
     ['On the seafloor,', 'At the break of night,', 'In an open palm,', 'Upon the stone,', 'In the distant sky,', 'While all things sleep,', 'Behind closed eyes,'],

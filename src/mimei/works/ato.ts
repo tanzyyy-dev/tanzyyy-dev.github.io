@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type { View } from '../core/rig';
 import { clamp, ease, easeInOut, mix } from '../core/director';
+import { gpu, off } from '../core/gpu';
 import { GLSL, uniforms } from '../core/shared';
 import { Gentle } from '../face/gentle';
 import type { Finale } from '../face/scene';
@@ -345,15 +346,19 @@ export class Ato extends Work {
     // that cannot bear it could not even be opened again.
     if (!this.asked && s.walking && !this.awake && s.save.awake.length === 6 && !s.director.playing) {
       this.asked = true;
-      if (s.fine()) {
-        s.bearing(true);
-        void import('../face/portrait').then((m) => m.Portrait.load(s)).then((p) => (this.awake ? this.release(p) : (this.portrait = p))).catch((e) => {
-          s.bearing(false);
-          console.warn(e);
-        });
+      const ending = s.ending();
+      s.watch?.facts({ finale: ending });
+      if (off.has('face') || ending === 'still') this.portrait = null;
+      else if (ending === 'portrait') {
+        s.step('finale:portrait:load');
+        void import('../face/portrait').then((m) => m.Portrait.load(s)).then((p) => {
+          if (this.awake) this.release(p);
+          else this.portrait = p;
+          if (!s.director.playing) s.step('finale:portrait:ready');
+        }).catch((e) => console.warn(e));
       } else this.portrait = new Gentle(s);
     }
-    if (here && !this.awake && !this.closing && s.save.awake.length === 6 && r < 3.2 && s.walking && !s.director.playing) void this.finale();
+    if (here && !this.awake && !this.closing && s.save.awake.length === 6 && r < 3.2 && s.walking && !s.director.playing) void (s.ending() === 'still' ? this.pictures() : this.finale());
   }
 
   /** The lamp waits beside the thread at the height it is pointed to. */
@@ -364,8 +369,52 @@ export class Ato extends Work {
   }
 
   private release(face: Finale) {
-    face.leave();
-    this.s.bearing(false);
+    face.leave(off.has('release'));
+  }
+
+  /** The night ends in pictures: nothing is drawn meanwhile. */
+  private async pictures() {
+    const { s } = this;
+    this.closing = true;
+    s.input.release();
+    s.persist();
+    s.watch?.facts({ finale: 'still' });
+    await s.director.scene(async () => {
+      s.ui.label(null);
+      const { still } = await import('../ui/still');
+      await still({
+        text: s.text, ui: s.ui, score: s.score, sound: s.sound, director: s.director, points: s.trace.points, calm: s.settings.calm,
+        dark: () => (s.engine.resting = true),
+        light: () => {
+          s.player.place(0, 8.2, 0, 1.2);
+          s.figure.perch(s.player, s.lamp.pos);
+          this.morning();
+          s.engine.fade = 1;
+          s.engine.resting = false;
+          void s.flock();
+        },
+      });
+      this.told();
+    });
+    this.closing = false;
+    s.persist();
+  }
+  /** The world as the finale leaves it. */
+  private morning() {
+    const { s } = this;
+    s.dawn(1);
+    s.ringLight = 0;
+    s.ui.day(true);
+    s.score.day();
+    s.rig.snap(s.player, Math.PI);
+    s.rig.view = null;
+    this.finished();
+    s.save.done = true;
+  }
+  private told() {
+    const { s } = this;
+    const { steps, seconds } = s.save;
+    s.ui.say(s.text.record(steps, Math.round(s.walked), Math.max(1, Math.round(seconds / 60))), 9);
   }
 
   /** The night ends. */
@@ -373,6 +422,11 @@ export class Ato extends Work {
     const { s } = this;
     this.closing = true;
     s.input.release();
+    // Whatever happens now, the walk that led here is kept.
+    s.persist();
+    s.watch?.risk(true);
+    s.step('finale:begin');
+    if (!gpu.half) for (const w of s.works) w.giveBack?.();
     await s.director.scene(async () => {
       const { ui, text } = s;
       ui.label(null);
@@ -408,18 +462,28 @@ export class Ato extends Work {
         }
       };
       const LENGTH = 86;
+      // With little to spare, what the morning needs comes one after another, and long before it is seen.
+      const [veil, wings] = gpu.half ? [50, 50.1] : [27, 43];
+      let drawn = 0;
       await s.director.to(LENGTH, (q) => {
         const t = q * LENGTH;
         // The gentle one has no other face than the one that is put on in the air.
         if (t < FACE - 1.2) face = this.portrait instanceof Gentle && !s.figure.faced ? null : this.portrait;
-        s.dawn(clamp((t - 30) / 38));
+        s.dawn(off.has('sun') ? 0 : clamp((t - 30) / 38));
         const back = FACE + (face?.length ?? 0);
-        if (face && t >= FACE && t < back) s.engine.fade = face.play(t - FACE, view);
+        if (face && t >= FACE && t < back) {
+          if (!drawn) s.step('finale:face:first');
+          s.engine.fade = face.play(t - FACE, view);
+          if (++drawn === 5) s.step('finale:face:drawn');
+          for (const [n, name] of [[4, 'dawn'], [8, 'open'], [12, 'smile']] as const) once(FACE + n, t, () => s.step(`finale:face:${name}`));
+        }
         else {
           s.engine.fade = flight(t, view) * (face ? ease(clamp(Math.max(FACE - 0.1 - t, t - back))) : 1);
           if (t >= back && this.portrait) {
+            s.step('finale:release');
             this.release(this.portrait);
             this.portrait = null;
+            s.step('finale:back');
           }
         }
         s.rig.view = view;
@@ -441,10 +505,12 @@ export class Ato extends Work {
         once(29.5, t, () => s.sound.play('lock', { gain: 0.55, bus: 'music' }));
         once(47, t, () => ui.day(true));
         // From up here nobody sees it being put on.
-        once(50, t, () => {
-          void s.unveil();
+        once(veil, t, () => void s.unveil('finale:face'));
+        once(wings, t, () => {
+          s.step('finale:birds');
           void s.flock();
         });
+        once(FACE - 2, t, () => s.step('finale:before-face'));
         once(75.4, t, () => void s.flock().then((b) => b?.greet()));
         // The music has just fallen silent.
         once(77.1, t, () => {
@@ -452,21 +518,15 @@ export class Ato extends Work {
           ui.say(text.morning, 5);
         });
       });
-      s.dawn(1);
-      s.ringLight = 0;
-      ui.day(true);
-      s.score.day();
-      s.rig.snap(s.player, Math.PI);
-      s.rig.view = null;
       ui.skippable(false);
       ui.quiet(false);
-      this.finished();
-      s.save.done = true;
-      const { steps, seconds } = s.save;
-      ui.say(text.record(steps, Math.round(s.walked), Math.max(1, Math.round(seconds / 60))), 9);
+      this.morning();
+      this.told();
     });
     this.closing = false;
     s.persist();
+    s.watch?.risk(false);
+    s.step('walking');
   }
 
   private async seal() {

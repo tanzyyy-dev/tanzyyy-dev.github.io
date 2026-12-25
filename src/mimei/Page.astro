@@ -1,11 +1,21 @@
 ---
 import { text, type Lang } from './ui/text';
+import { execSync } from 'node:child_process';
 import Lines from './ui/Lines.astro';
+function revision() {
+  try {
+    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'unknown';
+  }
+}
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = text[lang];
 const home = lang === 'en' ? '/en/' : '/';
 const site = Astro.site ?? new URL('https://tanzyyy-dev.github.io');
+// Which state of the source this is: the first thing to know when something goes wrong.
+const build = (process.env.GITHUB_SHA ?? revision()).slice(0, 12);
 const here = lang === 'en' ? '/en/mimei/' : '/mimei/';
 const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
 ---
@@ -31,7 +41,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/mimei/type/mincho.woff2" as="font" type="font/woff2" crossorigin />
   </head>
-  <body data-lang={lang} data-light="night">
+  <body data-lang={lang} data-light="night" data-build={build}>
     <canvas id="world" tabindex="0" aria-label={t.description}></canvas>
 
     <header class="hud">
@@ -61,13 +71,14 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
       </div>
       <div class="entry">
         <p class="wait">{t.preparing}<span class="line"><span id="bar"></span></span></p>
-        <p class="fail">{t.unsupported}</p>
         <noscript><p class="nojs">{t.noScript}</p></noscript>
         <div class="doors">
           <button type="button" id="start">{t.start}</button>
           <button type="button" id="afresh" hidden>{t.afresh}</button>
+          <div id="choices"></div>
           <small>{t.sound}</small>
         </div>
+        <button type="button" class="record" data-report>{t.aid.report}</button>
       </div>
     </main>
 
@@ -98,6 +109,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
             <p class="links">
               <a href={other} hreflang={lang === 'en' ? 'ja' : 'en'} lang={lang === 'en' ? 'ja' : 'en'}>{t.other}</a>
               <button type="button" id="restart">{t.restart}</button>
+              <button type="button" data-report>{t.aid.report}</button>
               <a href={home} data-leave>{t.back}</a>
             </p>
           </div>
@@ -111,6 +123,17 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
         <img alt={t.sealNote} />
         <p class="note"><Lines text={t.sealNote} /></p>
         <p class="links"><a class="save" download>{t.save}</a></p>
+      </div>
+    </dialog>
+    <dialog id="report" aria-labelledby="report-title">
+      <div class="sheet narrow">
+        <div class="top"><h2 id="report-title">{t.aid.report}</h2><button type="button" data-close>{t.close}</button></div>
+        <p class="note"><Lines text={t.aid.reportNote} /></p>
+        <div class="row" role="radiogroup" aria-labelledby="ending-name"><span id="ending-name">{t.aid.ending}</span>
+          {(['auto', 'gentle', 'still'] as const).map((q) => <label><input type="radio" name="ending" value={q} />{t.aid.endings[q]}</label>)}
+        </div>
+        <pre></pre>
+        <p class="links"><button type="button" id="copy">{t.aid.copy}</button></p>
       </div>
     </dialog>
     <script>
@@ -329,13 +352,22 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   .wait { font-size: 14px; color: var(--dim); }
   .line { display: block; width: min(260px, 60vw); height: 1px; margin: 14px auto 0; background: rgb(236 235 230 / 0.2); overflow: hidden; }
   #bar { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform 0.4s; }
-  .doors, .fail { visibility: hidden; opacity: 0; transition: opacity 1.2s; }
+  .doors { visibility: hidden; opacity: 0; transition: opacity 1.2s; }
   .doors button { min-height: 52px; padding: 0 26px; margin: 0 8px; font-size: 19px; border-bottom: 1px solid var(--dim); transition: border-color 0.3s; }
   .doors button:hover { border-color: var(--ink); }
   .doors #afresh { font-size: 15px; color: var(--dim); border-color: transparent; }
+  .entry .record { grid-area: 2 / 1; min-height: 44px; margin-top: 6px; padding: 0 14px; font-size: 12px; color: var(--dim); }
+  .entry .record:hover { color: var(--ink); }
+  #still { position: fixed; z-index: 1; inset: 0; background: #0b0c0e; transition: opacity 1.8s; }
+  #still[data-gone] { opacity: 0; pointer-events: none; }
+  #still > div { position: absolute; inset: 0; opacity: 0; transition: opacity 0.8s; }
+  #still > div[data-on] { opacity: 1; transition: opacity 1s 0.7s; }
+  #still img, #still svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #still path { fill: none; stroke: #ffc9a0; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  #report pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; margin: 14px 0; }
   .doors small { display: block; margin-top: 16px; font-size: 13px; color: var(--dim); text-wrap: balance; }
-  #veil[data-state='ready'] .wait, #veil[data-state='failed'] .wait, #veil[data-state='gone'] .wait { visibility: hidden; }
-  #veil[data-state='ready'] .doors, #veil[data-state='failed'] .fail { visibility: visible; opacity: 1; }
+  #veil[data-state='ready'] .wait, #veil[data-state='gone'] .wait { visibility: hidden; }
+  #veil[data-state='ready'] .doors { visibility: visible; opacity: 1; }
 
   dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: #ecebe6; background: rgb(11 12 14 / 0.94); overflow: auto; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; --ink: #ecebe6; --dim: rgb(236 235 230 / 0.66); }
   dialog::backdrop { background: transparent; }

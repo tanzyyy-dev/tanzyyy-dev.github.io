@@ -100,7 +100,7 @@ function gown(uniforms: Record<string, IUniform>) {
       ${shape}
       uniform int uKind;
       in vec3 aCloth; in vec3 aArm;
-      out vec3 vWorld; out vec3 vN; out vec3 vRest; out vec3 vWay; out vec3 vCloth; out vec3 vB; flat out float vSide;
+      out vec3 vWorld; out vec3 vN; out vec3 vRest; out vec3 vWay; out vec3 vCloth; out vec3 vB; out float vSide;
       const vec3 S = ${v3(ARM[0])}, E = ${v3(ARM[1])};
       void tilt(inout vec3 p, vec3 c, float a) { float k = cos(a), s = sin(a); vec3 q = p - c; p = c + vec3(q.x, q.y * k + q.z * s, q.z * k - q.y * s); }
       void lift(inout vec3 p, vec3 c, float a) { float k = cos(a), s = sin(a); vec3 q = p - c; p = c + vec3(q.x * k - q.y * s, q.x * s + q.y * k, q.z); }
@@ -150,7 +150,7 @@ function gown(uniforms: Record<string, IUniform>) {
       ${GLSL}
       ${OPEN_AIR}
       uniform float uAmbient, uShow; uniform vec4 uGait; uniform int uKind; uniform vec3 uCloth, uLine, uTone;
-      in vec3 vWorld; in vec3 vN; in vec3 vRest; in vec3 vWay; in vec3 vCloth; in vec3 vB; flat in float vSide; out vec4 outColor;
+      in vec3 vWorld; in vec3 vN; in vec3 vRest; in vec3 vWay; in vec3 vCloth; in vec3 vB; in float vSide; out vec4 outColor;
       const float TURN = 6.2831853;
       float edge(float d) { float w = fwidth(d) * 0.8 + 1e-5; return smoothstep(w, -w, d); }
       const vec3 W = ${v3(ARM[2])}, E = ${v3(ARM[1])};

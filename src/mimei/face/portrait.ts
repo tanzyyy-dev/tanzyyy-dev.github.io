@@ -160,7 +160,7 @@ export class Portrait implements Finale {
   }
 
   /** The scene is over, or came too late to be played: the figure is whole again, and the memory is free. */
-  leave() {
+  leave(keep = false) {
     const { s, her } = this;
     if (this.on) {
       s.portrait = null;
@@ -175,6 +175,7 @@ export class Portrait implements Finale {
       s.engine.scene.remove(her.group);
       s.engine.notMirrored = s.engine.notMirrored.filter((o) => o !== her.group);
     }
+    if (keep) return;
     her.group.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh<BufferGeometry, Material & { uniforms?: Record<string, { value: unknown }> }>>;
       for (const u of Object.values(material?.uniforms ?? {})) if ((u.value as Texture | null)?.isTexture && u.value !== shared.uNoise.value) (u.value as Texture).dispose();

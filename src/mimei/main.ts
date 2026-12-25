@@ -1,8 +1,13 @@
 import { ImageBitmapLoader, LinearFilter, NoColorSpace, Texture, Vector3 } from 'three';
-import { Watch, device, tablet } from './core/device';
-import { detectQuality } from './core/engine';
+import { apple, device, handheld } from './core/device';
+import { Director } from './core/director';
+import { qualityOf, share } from './core/engine';
+import { asked, endingOf, gpu, levelOf, off, settle } from './core/gpu';
+import { Score } from './core/score';
+import { Sound } from './core/sound';
+import { Watch } from './core/watch';
 import { shared } from './core/shared';
-import { again, evening, forget, load, loadSettings, storeSettings } from './core/state';
+import { again, blank, evening, forget, load, loadSettings, store, storeSettings } from './core/state';
 import { Stage } from './stage';
 import { createInscriptions } from './world/script';
 import { text, type Lang } from './ui/text';
@@ -47,6 +52,22 @@ const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 let stage: Stage | null = null;
 let broken = false;
 
+const dev = device();
+const wish = asked(location.search);
+const watch = new Watch((() => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+})(), document.body.dataset.build, apple(dev));
+const level = levelOf(dev, watch.careful, wish.level);
+// Before anything is built: every shader and every picture depends on it.
+settle(level, wish);
+const ending = () => endingOf(dev, gpu, {
+  high: settings.quality === 'high', careful: watch.careful, fell: watch.falls.filter((f) => f.step.startsWith('finale')).length, wish: wish.finale ?? watch.wish,
+});
+
 const ui = new Ui(t, {
   start: (fresh) => (broken ? location.reload() : void begin(fresh)),
   travel: (k) => void stage?.travel(k),
@@ -63,8 +84,7 @@ const ui = new Ui(t, {
   quality(q) {
     settings.quality = q;
     storeSettings(settings);
-    watch.chosen(q === 'high');
-    chosen = true;
+    watch.chosen();
     applyQuality();
   },
   menu(open) {
@@ -80,8 +100,11 @@ const ui = new Ui(t, {
     if (down) stage?.input.leap();
     else if (stage) stage.input.rising = false;
   },
+  report,
+  ending: (way) => (watch.wish = way),
   leave(href) {
     stage?.persist();
+    watch.left();
     if (!stage) {
       location.href = href;
       return;
@@ -107,27 +130,17 @@ async function startOver() {
     await Promise.race([stage.fade(0, 0.6), new Promise((r) => setTimeout(r, 1200))]);
   }
   forget();
+  watch.left();
   if (again) history.replaceState(null, '', location.pathname);
   location.reload();
 }
 
-const watch = new Watch((() => {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-})());
-let chosen = false;
-const quality = detectQuality(watch.careful);
+const quality = qualityOf(level);
 const best = { ...quality };
 function applyQuality() {
   if (!stage) return;
   const q = stage.engine.quality;
-  // After a fall the wish for a high quality of an earlier day does not count, only one made now.
-  const wary = watch.careful && !chosen;
-  const k = settings.quality === 'low' ? (wary ? 0.7 : 0.45) : settings.quality === 'high' && !wary ? 1.5 : 1;
-  q.megapixels = best.megapixels * k;
+  q.megapixels = best.megapixels * share(settings.quality, level);
   stage.engine.scale = 1;
   resize();
 }
@@ -135,19 +148,126 @@ function resize() {
   stage?.engine.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
 }
 
+/** What has happened, for whoever looks for a fault. */
+function report() {
+  const time = (at: number) => new Date(at).toLocaleString();
+  const { width, height } = screen;
+  if (stage && !broken) watch.facts(stage.engine.facts());
+  const visit = (l: typeof watch.log) => [
+    `build ${l.build}  ${time(l.from)}${l.lost ? '  CONTEXT LOST' : ''}`,
+    ...Object.entries(l.facts).map(([k, v]) => `${k}: ${v}`),
+    `steps: ${l.steps.map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)}s`).join(' > ')}`,
+  ];
+  return [
+    `build: ${watch.log.build}`,
+    `device: ${apple(dev) ? 'apple handheld' : handheld(dev) ? 'handheld' : 'computer'}, fingers ${dev.fingers}, coarse ${dev.coarse}, screen ${width}x${height} @${devicePixelRatio}`,
+    `agent: ${dev.agent}`,
+    `level: ${level}, wish ${settings.quality}, up to ${(best.megapixels * share(settings.quality, level)).toFixed(2)} MP, ratio ${best.maxRatio}`,
+    `gpu: ${Object.entries(gpu).map(([k, v]) => `${v ? '+' : '-'}${k}`).join(' ')}${off.size ? `  left out: ${[...off].join(', ')}` : ''}`,
+    `finale: ${ending()}`,
+    `context lost: ${watch.log.lost ? 'yes' : 'no'}`,
+    '', '[this visit]', ...visit(watch.log),
+    ...(watch.before ? ['', '[the last visit that was cut off]', ...visit(watch.before)] : []),
+    ...(watch.falls.length ? ['', '[cut off]', ...watch.falls.map((f) => `${time(f.at)}  at ${f.step}${f.lost ? ' (context lost)' : ''}  ${f.build}`)] : []),
+  ].join('\n');
+}
+
+/** Only pictures and sound: for whoever cannot, or should not, have the graphics card drawn on. */
+async function pictures() {
+  const save = stage?.save ?? saved ?? blank();
+  const director = new Director();
+  const sound = stage?.sound ?? new Sound();
+  const score = stage?.score ?? new Score(sound);
+  sound.start(settings.volume);
+  sound.setVolume(settings.volume);
+  ui.aside();
+  let last = performance.now();
+  let on = true;
+  const beat = (now: number) => {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    director.update(dt);
+    score.update(dt, [0, 1, 1, 1, 1, 1, 1]);
+    if (on) requestAnimationFrame(beat);
+  };
+  requestAnimationFrame(beat);
+  const skip = (e: KeyboardEvent) => ['Space', 'Enter', 'Escape'].includes(e.code) && director.skip();
+  addEventListener('keydown', skip);
+  await director.scene(async () => {
+    const { still } = await import('./ui/still');
+    await still({ text: t, ui, score, sound, director, points: save.path, calm: settings.calm, stay: true });
+  });
+  removeEventListener('keydown', skip);
+  score.day();
+  save.done = true;
+  save.at = [0, 8.2, 0, 1.2];
+  store(save);
+  ui.say(t.record(save.steps, Math.round(save.metres), Math.max(1, Math.round(save.seconds / 60))), 9);
+  ui.gate(t.aid.over, [[t.aid.walk, () => {
+    on = false;
+    watch.left();
+    // In the way of a trial nothing is kept, so the morning has to be asked for.
+    if (again) location.hash = '#morning';
+    location.reload();
+  }]]);
+}
+const waiting = () => {
+  const s = stage?.save ?? saved;
+  return !!s && !s.done && s.awake.length === 6;
+};
+/** The graphics have failed, now or last time. Nothing is tried again before somebody asks for it. */
+function gate(why: string, go: [name: string, fn: () => void]) {
+  broken = true;
+  const still: [string, () => void] = [t.aid.still, () => void pictures()];
+  ui.gate(apple(dev) ? why + (document.body.dataset.lang === 'en' ? ' ' : '') + t.aid.quit : why, waiting() ? (stage || watch.finaleFell ? [still, go] : [go, still]) : [go]);
+}
+const reload: [string, () => void] = [t.aid.again, () => location.reload()];
+
+/** A page that was closed by the device is opened again by the browser itself: without this it would fall again and again. */
+function open() {
+  if (!('WebGL2RenderingContext' in window)) {
+    gate(t.unsupported, reload);
+    return;
+  }
+  if (watch.fallen && (handheld(dev) || watch.often > 1)) {
+    gate(t.aid.fell, [t.aid.light, () => {
+      broken = false;
+      ui.wait();
+      start();
+    }]);
+    return;
+  }
+  start();
+}
+function start() {
+  boot().catch((e) => {
+    console.error(e);
+    // Another canvas is not tried here: where the card has given up, every new context makes it worse.
+    gate(stage ? t.stopped : t.aid.none, reload);
+  });
+}
+
 async function boot() {
   const look = () => watch.seen(!document.hidden);
   look();
   document.addEventListener('visibilitychange', look);
   addEventListener('pagehide', () => watch.seen(false));
+  watch.facts({ level, finale: ending() });
+  watch.step('boot');
   ui.progress(0.12);
   const small = quality.mobile || settings.quality === 'low';
   const light = await lightmap('a', small);
   ui.progress(0.5);
   await new Promise((r) => setTimeout(r));
+  // Before the renderer hears of it: a picture that was taken away is not asked back, and nothing is drawn any more.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.stopImmediatePropagation();
+    lost();
+  });
+  watch.step('world');
   stage = new Stage(canvas, quality, light, ui, t, settings, saved);
-  stage.fine = () => !watch.tooHeavy && (settings.quality === 'high' || !tablet(device()));
-  stage.bearing = (on) => watch.bearing(on);
+  stage.watch = watch;
+  stage.ending = ending;
   // Letters are painted onto stone, so the typeface has to be there first.
   await Promise.race([document.fonts?.load("40px 'Mimei Mincho'", t.title), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   stage.engine.scene.add(createInscriptions(t, lang));
@@ -155,7 +275,9 @@ async function boot() {
   ui.progress(0.72);
   applyQuality();
   addEventListener('resize', resize);
+  stage.step('compile');
   await stage.engine.compile();
+  stage.step('title');
   ui.progress(1);
 
   // The world is already there behind the title, seen from the shore.
@@ -167,24 +289,22 @@ async function boot() {
   s.engine.fade = 0;
   void s.director.to(2.4, (v) => (s.engine.fade = v * v * (3 - 2 * v)));
   let last = performance.now();
+  let looked = 0;
   s.engine.gl.setAnimationLoop((now: number) => {
     const ms = now - last;
     last = now;
-    if (s.portrait ? s.portrait.pace(ms) : settings.quality === 'auto' && s.engine.pace(ms)) resize();
+    // Some browsers take the picture away without saying so.
+    if (now - looked > 1000) {
+      looked = now;
+      if (s.engine.gl.getContext().isContextLost()) return lost();
+    }
+    if (s.portrait ? s.portrait.pace(ms) : settings.quality === 'auto' && (gpu.half || !s.director.playing) && s.engine.pace(ms)) resize();
     s.frame(Math.min(0.05, Math.max(0.001, ms / 1000)));
-  });
-  // Phones may take the graphics away from a page that was in the background.
-  canvas.addEventListener('webglcontextlost', () => {
-    if (!document.hidden) watch.fall();
-    if (s.walking) s.persist();
-    s.walking = s.input.enabled = false;
-    s.sound.setVolume(0);
-    stopped(t.lost);
   });
   addEventListener('pagehide', () => s.walking && s.persist());
   // Coming back with the browser's own button finds the page as it was left: washed out.
   addEventListener('pageshow', (e) => {
-    if (e.persisted) location.reload();
+    if (e.persisted && !broken) location.reload();
   });
   ui.ready(!!saved?.path.length);
   document.body.dataset.ready = '1';
@@ -233,13 +353,21 @@ async function begin(fresh: boolean) {
   }, 400);
 }
 
-function stopped(why: string) {
-  broken = true;
-  ui.broken(why);
+/** The picture has been taken away: no more is drawn, and nothing new is asked of the card. */
+function lost() {
+  const s = stage;
+  if (broken) return;
+  watch.fall();
+  s?.engine.gl.setAnimationLoop(null);
+  if (s) {
+    s.engine.resting = true;
+    if (s.walking) s.persist();
+    s.walking = s.input.enabled = false;
+    s.sound.setVolume(0);
+  }
+  gate(t.lost, reload);
 }
 
-boot().catch((e) => {
-  console.error(e);
-  if (document.createElement('canvas').getContext('webgl2')) stopped(t.stopped);
-  else ui.fail();
-});
+open();
+ui.showEnding(watch.wish);
+if (wish.open) ui.openReport(watch.wish);

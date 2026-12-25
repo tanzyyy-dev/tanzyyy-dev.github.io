@@ -1,6 +1,7 @@
 import { Matrix4, Vector2, Vector3, Vector4, type Object3D, type Scene, type Texture } from 'three';
 import { Director, clamp, ease, easeInOut, mix } from './core/director';
 import { Engine, type Quality } from './core/engine';
+import { gpu, off, type Ending } from './core/gpu';
 import { Ground, type Under } from './core/ground';
 import { Input } from './core/input';
 import { noiseTexture } from './core/noise';
@@ -10,6 +11,7 @@ import { Score } from './core/score';
 import { shared } from './core/shared';
 import { Sound } from './core/sound';
 import { Trace, blank, store, type Save, type Settings } from './core/state';
+import type { Watch } from './core/watch';
 import type { Finale } from './face/scene';
 import type { Ui } from './ui/ui';
 import type { Text } from './ui/text';
@@ -152,9 +154,10 @@ export class Stage {
   realm: Realm | null = null;
   /** The face of the finale, for as long as it is on the stage. */
   portrait: Finale | null = null;
-  /** Whether the finale can have its fine portrait here, and who is told that it is there. */
-  fine = () => true;
-  bearing: (on: boolean) => void = () => {};
+  /** How the finale is shown on this device. */
+  ending: () => Ending = () => 'portrait';
+  /** Writes down what comes next, so that it is known where a visit was cut off. */
+  watch: Watch | null = null;
   onStep: ((x: number, z: number, wet: boolean) => void)[] = [];
   onLand: ((impact: number, wet: boolean) => void)[] = [];
   onFrame: ((dt: number) => void)[] = [];
@@ -178,7 +181,7 @@ export class Stage {
     u.uBobs.value = Array.from({ length: 37 }, () => new Vector4());
     this.sky = createSky(quality.stars);
     this.dust = createDust(quality.dust);
-    this.sea.uniforms.uMirror.value = this.engine.mirror.texture;
+    this.sea.uniforms.uMirror.value = gpu.mirror ? this.engine.mirror.texture : null;
     this.sea.uniforms.uMirrorMatrix.value = this.engine.mirrorMatrix;
     const flames = createFlames(this.world.lanterns);
     this.engine.scene.add(
@@ -294,17 +297,32 @@ export class Stage {
       this.score.choose(this.save.songs?.tune);
       this.score.day();
       this.ui.day(true);
-      void this.unveil().then(() => this.redress());
+      void this.unveil().then(() => this.redress()).then(() => setTimeout(() => this.director.playing || this.step(this.walking ? 'walking' : 'title'), 6000));
       void this.flock();
     }
     this.apply();
   }
 
-  /** The visitor has a face again. If it does not arrive, the hood stays dark. */
-  async unveil() {
+  /** Something is about to be done. */
+  step(name: string) {
+    this.watch?.step(name);
+    this.watch?.facts(this.engine.facts());
+  }
+
+  /** The visitor has a face again. If it does not arrive, or was too much here once, the hood stays dark. */
+  async unveil(part = 'face') {
+    if (off.has('face') || this.figure.faced || (this.watch?.faceFell && this.watch.wish !== 'gentle')) return;
     try {
+      this.step(`${part}:load`);
       const { Small } = await import('./face/small');
-      this.figure.wear(await Small.load());
+      const small = await Small.load();
+      const { gl, camera, scene } = this.engine;
+      this.step(`${part}:compile`);
+      // Everything is ready before it is shown, so that no picture has to wait for it.
+      small.wear(this.figure.moves);
+      await gl.compileAsync(small.group, camera, scene).catch(() => {});
+      this.step(`${part}:worn`);
+      this.figure.wear(small);
     } catch (e) {
       console.warn(e);
     }
@@ -312,6 +330,7 @@ export class Stage {
 
   /** The birds of the morning; without them it is only quieter. */
   flock() {
+    if (off.has('birds')) return Promise.resolve(null);
     return (this.birds ??= import('./world/birds').then(({ Birds }) => new Birds(this)).catch(() => {
       this.birds = null;
       return null;
@@ -765,6 +784,7 @@ export class Stage {
   }
 
   begin() {
+    this.step('walking');
     // Someone who left inside a work comes back inside it: enter it again, now that it can be heard.
     this.active?.leave?.();
     this.active = null;

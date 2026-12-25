@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { gpu, off } from '../core/gpu';
 import type { View } from '../core/rig';
 import type { Stage } from '../stage';
 import { SCENE, UP, frame, moment, rad, type Finale } from './scene';
@@ -25,11 +26,12 @@ export class Gentle implements Finale {
       s.portrait = this;
       s.lamp.size = 0.16;
     }
-    s.dawn(m.dawn);
+    if (!off.has('sun')) s.dawn(m.dawn);
     p.heading = m.turn * rad;
     frame(s, m, lamp.copy(EYES).applyAxisAngle(UP, p.heading).toArray(), view, eye);
     s.lamp.jump(lamp.fromArray(m.lamp).multiplyScalar(0.001).add(EYES).applyAxisAngle(UP, p.heading).add(this.floor.set(p.x, p.y, p.z)));
-    s.figure.act({ nod: m.nod * rad, open: m.open / 0.9, smile: m.smile, meet: m.meet, veil: EYES.y + m.veil * 0.001 });
+    const a = off.has('act') ? moment(10, true) : m;
+    s.figure.act({ nod: a.nod * rad, open: a.open / 0.9, smile: a.smile, meet: a.meet, veil: EYES.y + a.veil * 0.001 });
     return m.fade;
   }
   private floor = new Vector3();
@@ -45,6 +47,7 @@ export class Gentle implements Finale {
   }
   /** The size of the picture is looked after as everywhere else. */
   pace(ms: number) {
-    return this.s.settings.quality === 'auto' && this.s.engine.pace(ms);
+    // A new size means new pictures for everything, and this is the worst moment for it.
+    return gpu.half && this.s.settings.quality === 'auto' && this.s.engine.pace(ms);
   }
 }

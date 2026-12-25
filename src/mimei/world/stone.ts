@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, GLSL3, Mesh, ShaderMaterial, Sphere, Vector3, Vector4, type Texture } from 'three';
+import { softly } from '../core/gpu';
 import { GLSL, uniforms } from '../core/shared';
 import { RADIAL_SLAB, type Kit } from './kit';
 import { LIGHT_RANGE } from './light';
@@ -23,23 +24,25 @@ out vec3 vWorld;
 out vec3 vN;
 out vec2 vUv;
 out vec2 vLight;
-flat out vec3 vInfo;
+out vec3 vKind;
 void main() {
   vWorld = position;
   vN = normal;
   vUv = uv;
   vLight = aLight;
-  vInfo = aInfo.xyz;
+  vKind = aInfo.xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`;
 
-const fragment = /* glsl */ `
+const fragment = () => /* glsl */ `
 ${GLSL}
 in vec3 vWorld;
 in vec3 vN;
 in vec2 vUv;
 in vec2 vLight;
-flat in vec3 vInfo;
+/* The same at all three corners. Never flat: that word has cost Safari on tablets the graphics of every tab. */
+in vec3 vKind;
+#define vInfo floor(vKind + 0.5)
 out vec4 outColor;
 
 uniform sampler2D uLightA;
@@ -50,6 +53,7 @@ uniform vec3 uLocal[16];
 uniform vec4 uGate;
 /* Work 2 lends its floor; work 3 its row of swinging lights. */
 uniform sampler2D uSpectrum;
+${softly()}
 uniform sampler2D uWall;
 uniform mat4 uSpectrumFrame;
 uniform float uSpectrumPower;
@@ -194,7 +198,7 @@ void main() {
     vec3 nl = mat3(uSpectrumFrame) * N;
     vec2 s = l.xz / 22.0 + 0.5;
     if (max(abs(l.x) - 9.7, abs(l.z) - 10.8) < 0.0) {
-      local += textureLod(uSpectrum, clamp(s, 0.06, 0.94), mix(5.5, 7.5, sat(l.y / 8.0))).rgb * uSpectrumPower * 4.0;
+      local += softly(clamp(s, 0.06, 0.94), mix(5.5, 7.5, sat(l.y / 8.0))) * uSpectrumPower * 4.0;
       if (nl.y > 0.7) E += textureLod(uSpectrum, s, 0.0).rgb * uSpectrumPower * smoothstep(0.3, 0.0, l.y);
       else if (abs(nl.y) < 0.5) {
         float around = abs(nl.x) < abs(nl.z)
@@ -272,6 +276,7 @@ export function createStone(kit: Kit, lightA: Texture) {
     uLightB: { value: null as Texture | null },
     uSunReady: { value: 0 },
     uSpectrum: { value: null as Texture | null },
+    uSoft: { value: null as Texture | null },
     uWall: { value: null as Texture | null },
     uSpectrumFrame: { value: null as unknown },
     uSpectrumPower: { value: 0 },
@@ -283,7 +288,7 @@ export function createStone(kit: Kit, lightA: Texture) {
     uShowHue: { value: [[1, 0.72, 0.42], [1, 0.5, 0.2], [1, 0.42, 0.62], [1, 0.55, 0.26], [0.3, 0.55, 1], [0.95, 0.82, 0.62], [0.42, 0.92, 0.48]].map((c) => new Vector3(...c)) },
   });
   const make = (defines: Record<string, string>) =>
-    new ShaderMaterial({ glslVersion: GLSL3, uniforms: own, vertexShader: vertex, fragmentShader: fragment, defines });
+    new ShaderMaterial({ glslVersion: GLSL3, uniforms: own, vertexShader: vertex, fragmentShader: fragment(), defines });
   const material = make({});
   const mirror = make({ MIRROR: '' });
   const mesh = new Mesh(stoneGeometry(kit), material);
@@ -308,16 +313,17 @@ export function createModel(stone: Stone) {
     vertexShader: /* glsl */ `
       in vec2 aLight; in vec4 aInfo;
       uniform vec4 uSeat; uniform float uTall;
-      out vec3 vWorld, vHere, vN; out vec2 vLight; flat out vec3 vInfo;
+      out vec3 vWorld, vHere, vN; out vec2 vLight; out vec3 vKind;
       void main() {
-        vWorld = position; vN = normal; vLight = aLight; vInfo = aInfo.xyz;
+        vWorld = position; vN = normal; vLight = aLight; vKind = aInfo.xyz;
         vHere = uSeat.xyz + position * vec3(1.0, uTall, 1.0) * uSeat.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(vHere, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       ${GLSL}
       uniform sampler2D uLightA, uLightB; uniform float uSunReady, uShaft; uniform vec3 uLocal[16];
-      in vec3 vWorld, vHere, vN; in vec2 vLight; flat in vec3 vInfo; out vec4 outColor;
+      in vec3 vWorld, vHere, vN; in vec2 vLight; in vec3 vKind; out vec4 outColor;
+      #define vInfo floor(vKind + 0.5)
       void main() {
         if (vWorld.y < -0.03 || length(vWorld.xz) > 118.0) discard;
         vec3 N = normalize(vN);

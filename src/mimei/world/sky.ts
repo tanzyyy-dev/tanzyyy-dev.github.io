@@ -1,6 +1,13 @@
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, GLSL3, Mesh, Points, ShaderMaterial, SphereGeometry, Vector4 } from 'three';
+import { gpu, mirrored } from '../core/gpu';
 import { GLSL, shared, uniforms } from '../core/shared';
 import { mulberry } from './kit';
+
+/** What the bloom would lay around the sun, where there is none. */
+const HALO = /* glsl */ `
+          float away = acos(min(s, 1.0)) * 57.2958;
+          c += vec3(1.0, 0.72, 0.44) * (2.6 * exp(-away * 0.9) + 0.55 * exp(-away * 0.17)) * k * (1.0 - uEclipse.x);
+`;
 
 /** Dome with cloud bands; the disc of the sun; stars that wait for time. */
 export function createSky(starCount: number) {
@@ -69,7 +76,7 @@ export function createSky(starCount: number) {
             c += ring * uEclipse.w * (1.0 - ball) * above;
           }
           c += disc * vec3(26.0, 14.0, 6.5) * above;
-          float reach = max(uChroma.w, smoothstep(180.0, 420.0, uChroma.z));
+${gpu.bloom ? '' : HALO}          float reach = max(uChroma.w, smoothstep(180.0, 420.0, uChroma.z));
           outColor = vec4(tint(c, reach), 1.0);
         }`,
     }),
@@ -230,7 +237,8 @@ export function createSea() {
           vec4 m = uMirrorMatrix * vec4(vWorld, 1.0);
           vec2 uvm = m.xy / m.w;
           vec2 bend = n.xz * vec2(1.0, 1.7) * (0.10 + 0.55 / (1.0 + dist * 0.06));
-          vec3 refl = textureLod(uMirror, clamp(uvm + bend, 0.001, 0.999), swell * 1.6).rgb;
+          vec3 back = reflect(-v, n);
+          vec3 refl = ${mirrored('textureLod(uMirror, clamp(uvm + bend, 0.001, 0.999), swell * 1.6).rgb', 'back')};
 
           float cosv = sat(dot(v, n));
           float f = mix(0.13, 1.0, pow(1.0 - cosv, 3.2));

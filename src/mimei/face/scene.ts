@@ -8,7 +8,8 @@ export interface Finale {
   readonly length: number;
   /** Second t of the scene; returns how bright the picture is. */
   play(t: number, view: View): number;
-  leave(): void;
+  /** `keep`: nothing is given back to the graphics card, to find out whether that is what fails. */
+  leave(keep?: boolean): void;
   /** Told how long a picture took; returns true when the size of the picture has changed. */
   pace(ms: number): boolean;
 }
