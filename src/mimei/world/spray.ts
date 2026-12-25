@@ -9,7 +9,7 @@ export interface Burst {
   /** Radius of the place it starts from. */
   wide?: number;
   size?: number;
-  /** 0 is water, 1 is light. */
+  /** 0 is water, 1 is light, 2 is sand. */
   glow?: number;
   life?: number;
   /** How much it falls: 1 for water, less for sparks. */
@@ -48,7 +48,7 @@ export class Spray {
         void main() {
           float t = uTime - aWay.w;
           float weight = fract(aInfo.z) * 2.0;
-          vGlow = step(1.0, aInfo.z);
+          vGlow = floor(aInfo.z);
           /* Air slows small things down. */
           float s = (1.0 - exp(-t * 1.1)) / 1.1;
           vWorld = position + aWay.xyz * s - vec3(0.0, 4.6 * weight * t * t, 0.0);
@@ -68,7 +68,8 @@ export class Spray {
           float day = smoothstep(0.3, 1.0, uDawn) * (1.0 - uEclipse.x);
           if (day > 0.0) water += vec3(2.5, 1.7, 1.1) * day * (0.16 + 1.7 * pow(sat(0.5 + 0.5 * dot(normalize(vWorld - cameraPosition), uSunDir)), 9.0)) * smoothstep(1.0, 0.25, d);
           vec3 light = vec3(1.0, 0.62, 0.30) * (smoothstep(0.42, 0.1, d) * 4.0 + pow(max(0.0, 1.0 - d), 2.5) * 0.8);
-          outColor = vec4(develop(mix(water, light, vGlow) * vA, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
+          vec3 sand = vec3(0.30, 0.215, 0.13) * (0.45 + 0.55 * day) * smoothstep(1.0, 0.55, d);
+          outColor = vec4(develop((vGlow > 1.5 ? sand : mix(water, light, vGlow)) * vA, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
         }`,
     }));
     this.points.frustumCulled = false;
@@ -90,7 +91,7 @@ export class Spray {
       const [ax, ay, az] = b.along ?? [0, 0, 0];
       this.from.setXYZW(i, at.x + Math.sin(a) * r, at.y, at.z + Math.cos(a) * r, 1);
       this.way.setXYZW(i, Math.sin(a) * out + ax, up + ay, Math.cos(a) * out + az, now + Math.random() * 0.05);
-      this.info.setXYZ(i, (b.size ?? 0.05) * (0.5 + Math.random()), life * (0.5 + 0.6 * Math.random()), (b.glow ? 1 : 0) + Math.min(0.99, (b.weight ?? 1) * 0.5));
+      this.info.setXYZ(i, (b.size ?? 0.05) * (0.5 + Math.random()), life * (0.5 + 0.6 * Math.random()), (b.glow ?? 0) + Math.min(0.99, (b.weight ?? 1) * 0.5));
     }
     for (const q of [this.from, this.way, this.info]) q.needsUpdate = true;
     this.till = Math.max(this.till, now + life * 1.2);

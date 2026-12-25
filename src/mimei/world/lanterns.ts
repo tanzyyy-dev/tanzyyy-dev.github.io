@@ -7,7 +7,7 @@ const { sin, cos, hypot, atan2, random } = Math;
 const RADIUS = 26.2;
 
 interface Way {
-  /** The work whose gate it stands beside. */
+  /** The work whose gate it stands beside; the seventh stands beside the causeway. */
   k: number;
   /** Loads what lies behind it. */
   load: () => Promise<() => Promise<void>>;
@@ -93,6 +93,16 @@ export class Lanterns {
         await c.prepare();
         return () => c.enter();
       },
+    }, {
+      k: 7,
+      known: () => !!s.save.romp,
+      text: s.text.romp,
+      load: async () => {
+        const { Romp } = await import('../romp/romp');
+        const r = new Romp(s);
+        await r.prepare();
+        return () => r.enter();
+      },
     }];
     this.signs = new Signs(this.ways.map((w) => ({ at: Lanterns.at(w.k), name: w.text.place, kind: w.text.kind })));
     s.onFrame.push((dt) => this.update(dt));
@@ -122,7 +132,7 @@ export class Lanterns {
     const { player, save } = s;
     const open = !!save.pup && save.done && !s.arena;
     glow.points.visible = open;
-    this.signs.show(open && s.walking, dt);
+    this.signs.show(open && s.walking, dt, player);
     if (!open || !s.walking) {
       if (this.near) this.leave();
       return;

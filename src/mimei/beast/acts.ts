@@ -236,6 +236,79 @@ export function dizzy(b: Body, time: number, t: number, length: number) {
   p.jaw = 0.4 * k;
   p.ears = -0.3 * k;
 }
+/** Nose to the ground, reading. */
+export function sniff(b: Body, time: number, k: number) {
+  const p = rest(b, time);
+  p.pitch = -0.66 * k;
+  p.lift = -1.75 * k;
+  p.neck -= 0.46 * k;
+  p.head = (-0.86 + 0.05 * sin(time * 11)) * k;
+  p.neckYaw = 0.32 * k * sin(time * 1.3);
+  p.jaw = 0.03;
+  p.ears = 0.25 * k;
+  p.wag = 0.4 * sin(time * 7);
+}
+/** Low, and quite still but for the rump: something is about to be caught. */
+export function crouch(b: Body, time: number, k: number) {
+  const p = rest(b, time);
+  p.lift = -1.35 * k;
+  p.pitch = -0.10 * k;
+  p.surge = -0.25 * k;
+  p.neck -= 0.55 * k;
+  p.head = 0.12 * k;
+  p.jaw = 0.04;
+  p.ears = 0.7 * k;
+  p.sway = 0.16 * k * sin(time * 9);
+  p.wag = 0.25 * k * sin(time * 9);
+  b.quick = 12;
+}
+/** Both forepaws in the sand, one after the other. */
+export function dig(b: Body, time: number, k: number) {
+  const p = rest(b, time);
+  const w = time * 13;
+  p.pitch = (-0.60 + 0.03 * sin(w * 2)) * k;
+  p.lift = -1.5 * k;
+  p.surge = 0.15 * k;
+  p.sway = 0.10 * k * sin(w);
+  p.neck -= 0.42 * k;
+  p.head = -0.7 * k;
+  p.jaw = 0.12;
+  p.ears = 0.3 * k * sin(w);
+  p.wag = 0.55 * sin(time * 12);
+  for (const i of [0, 1]) {
+    const a = w + i * 3.1416;
+    foot(b, i, (i ? -1 : 1) * 0.72, max(0, sin(a)) * 1.0 - 0.25, 2.5 + 1.15 * cos(a), k);
+  }
+  for (const i of [2, 3]) foot(b, i, i === 3 ? -1.35 : 1.35, 0, -2.3, k);
+  b.quick = 26;
+}
+/** On its back and wriggling; `t` of `length` seconds, `way` is the side it goes down on. */
+export function roll(b: Body, time: number, t: number, length: number, way: number) {
+  const p = rest(b, time);
+  const down = ramp(t, 0, 0.45);
+  const over = ramp(t, 0.35, 0.95) * (1 - ramp(t, length - 0.9, length - 0.3));
+  const up = ramp(t, length - 0.55, length);
+  const k = down * (1 - up);
+  const w = sin(time * 6.5) * over;
+  p.lift = -2.75 * k;
+  p.roll = way * (0.9 * k * (1 - over) + (2.95 + 0.28 * w) * over);
+  p.headRoll = p.roll * 0.96 - way * 0.2 * over;
+  p.bend = 0.42 * w;
+  p.neck = REST.neck * (1 - k) + (0.05 - 0.15 * over) * k;
+  p.neckYaw = -0.4 * w;
+  p.head = 0.15 * over;
+  p.jaw = 0.1 + 0.2 * over;
+  p.wag = 0.5 * w;
+  p.ears = -0.4 * over;
+  for (const i of [0, 1, 2, 3]) {
+    const s = i % 2 ? -1 : 1;
+    const kick = sin(time * 8 + i * 1.9);
+    // The legs go over with the body, and paw at the sky.
+    const side = s * mix(1.1, -0.8, over);
+    foot(b, i, side + way * 0.9 * k * (1 - over), (4.3 + 0.5 * kick) * over, (i < 2 ? 2.0 : -1.7) + 0.5 * over * cos(time * 8 + i * 1.9), k);
+  }
+  b.quick = 14;
+}
 /** A knot has burst: thrown sideways, almost to its knees. */
 export function reel(b: Body, time: number, t: number, side: number) {
   const p = rest(b, time);

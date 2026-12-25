@@ -73,7 +73,7 @@ class Prints {
 }
 
 /** Somebody else decides where it runs. `rise` is its speed upwards in the air, `dazed` 1 after a bump. */
-export interface Driven { x: number; y: number; z: number; heading: number; speed: number; turning: number; air: boolean; rise: number; dazed: number }
+export interface Driven { x: number; y: number; z: number; heading: number; speed: number; turning: number; air: boolean; rise: number; dazed: number; /** How it holds itself meanwhile, if not simply on its way. */ pose?: ((b: Body, time: number) => void) | null }
 
 /* --------------------------------------------------------------- the dog */
 
@@ -105,6 +105,8 @@ export class Pup {
   audience: { x: number; y: number; z: number } | null = null;
   /** While it is held: 1 lies there with its eyes shut. */
   asleep = 0;
+  /** Let loose: who calls it is answered by somebody else. */
+  loose: (() => void) | null = null;
   private speed = 0;
   private prints = new Prints();
   private trick: { name: Trick; t: number; long: number } | null = null;
@@ -161,8 +163,12 @@ export class Pup {
     this.call();
     return true;
   }
-  /** Asked for a trick: it shows what the beast could do, one after another. */
   call() {
+    if (this.loose) this.loose();
+    else this.ask();
+  }
+  /** Asked for a trick: it shows what the beast could do, one after another. */
+  ask() {
     const { s } = this;
     if (!this.shown || this.trick || this.hop || this.lead) return;
     if (hypot(s.player.x - this.x, s.player.z - this.z) > 9) {
@@ -178,6 +184,10 @@ export class Pup {
   /** In the middle of a trick. */
   get busy() {
     return !!this.trick;
+  }
+  /** How loud it is just now. */
+  get voice() {
+    return this.bark;
   }
   private get who() {
     const { player } = this.s;
@@ -209,8 +219,10 @@ export class Pup {
     if (wet) {
       this.damp = 60;
       if (Math.random() < 0.4) this.s.sea.ring(x, z, 0.09);
-    } else if (this.damp > 0 && f) this.prints.add(x, f.y, z, this.heading, clamp(this.damp-- / 34));
-    if (Math.random() < 0.55) this.s.sound.play(wet ? `water${any(5)}` : `stone${any(8)}`, { gain: wet ? 0.13 : 0.11, rate: wet ? 1.7 : 2.1 + Math.random() * 0.3, at: this.spot, reach: 5, echo: 0.6 });
+    } else if (this.damp > 0 && f && !this.s.realm?.soft) this.prints.add(x, f.y, z, this.heading, clamp(this.damp-- / 34));
+    if (!wet && this.s.realm?.soft) {
+      if (Math.random() < 0.4) this.s.sound.play(`grass${any(4)}`, { gain: 0.10, rate: 1.35 + Math.random() * 0.3, at: this.spot, reach: 5, echo: 0.2 });
+    } else if (Math.random() < 0.55) this.s.sound.play(wet ? `water${any(5)}` : `stone${any(8)}`, { gain: wet ? 0.13 : 0.11, rate: wet ? 1.7 : 2.1 + Math.random() * 0.3, at: this.spot, reach: 5, echo: 0.6 });
   }
 
   update(dt: number) {
@@ -280,6 +292,10 @@ export class Pup {
     this.trick = this.hop = null;
     this.crumbs = [];
     body.turning = d.air ? 0 : d.turning;
+    if (d.pose) {
+      d.pose(body, time);
+      return;
+    }
     const p = rest(body, time, 0.5);
     if (d.speed > 3) Object.assign(p, { neck: 0.7, ears: -0.6, jaw: 0.4 });
     p.wag = 0.3 * sin(this.s.time * 13);

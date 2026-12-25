@@ -98,10 +98,10 @@ function stem(top: number, own: ReturnType<typeof juice>, mobile: boolean) {
   return mesh;
 }
 
-const juice = () => uniforms({ uGrow: { value: 0 }, uSap: { value: -9 }, uCarry: { value: 0 }, uCrown: { value: 0 } });
+export const juice = () => uniforms({ uGrow: { value: 0 }, uSap: { value: -9 }, uCarry: { value: 0 }, uCrown: { value: 0 } });
 
 /** A tube bent once between two places; thousands of vertices for one call. */
-function tubes(own: ReturnType<typeof juice>, count: number, along: number, around: number) {
+export function tubes(own: ReturnType<typeof juice>, count: number, along: number, around: number) {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let j = 0; j <= along; j++) for (let i = 0; i <= around; i++) pos.push(j / along, i / around, 0);

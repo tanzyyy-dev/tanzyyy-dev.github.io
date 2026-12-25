@@ -71,6 +71,22 @@ export interface ParadeText {
   seen: (n: number) => string;
 }
 
+/** The meadow on which the dog runs as it likes. */
+export interface RompText {
+  call: string;
+  /** What one does there, for the sign over its lantern. */
+  kind: string;
+  work: WorkText;
+  mouse: string;
+  touch1: string;
+  watch: string;
+  walk: string;
+  toss: string;
+  back: string;
+  place: string;
+  seen: (n: number) => string;
+}
+
 /** Letters that have been spilled, and the poem they belong to. */
 export interface WordsText {
   call: string;
@@ -256,6 +272,7 @@ export interface Text {
   song: SongText;
   dress: DressText;
   parade: ParadeText;
+  romp: RompText;
   words: WordsText;
   climb: ClimbText;
   stele: string[];
@@ -448,7 +465,7 @@ const ja: Text = {
   song: {
     call: '響きの灯籠が、聴いた音を覚えている。',
     kind: '音楽を聴く',
-    work: { title: '曲の眠る環', media: '十二の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
+    work: { title: '曲の眠る環', media: '十三の石、海、あなたの聴いた音', how: '石のそばで耳を寄せると、眠っていた曲が目を覚ます。', returned: '' },
     songs: [
       { title: '六つの夜', media: '六つの作品が、ひとつずつ返した音', how: '足もとの六つの灯をくぐると、その音が抜けたり、戻ったりする。', returned: '' },
       { title: '夜の明けるまで', media: '環が閉じて、朝が来るまで', how: '', returned: '' },
@@ -462,6 +479,7 @@ const ja: Text = {
       { title: '散らし書き', media: '墨の海、ほどけていく文字', how: '', returned: '' },
       { title: '天つ梢', media: '伸びる木、先を行く犬', how: '', returned: '' },
       { title: '星を食べる夢', media: '太鼓、走る弦、眠る犬', how: '', returned: '' },
+      { title: '朝の原っぱ', media: '草、風、放たれた犬', how: '', returned: '' },
     ],
     play: '耳を寄せる',
     stop: '眠らせる',
@@ -531,6 +549,19 @@ const ja: Text = {
     over: '灯は空へ帰り、朝になった。',
     place: '灯の行列',
     seen: (n) => `見送った夜 ${n}`,
+  },
+  romp: {
+    call: '七つめの灯籠から、草の匂いがする。',
+    kind: 'ドッグランで犬を眺める',
+    work: { title: '朝の原っぱ', media: '草、風、砂、放たれた犬', how: '犬を放して、気ままに遊ぶところを眺める。', returned: '' },
+    mouse: 'ドラッグで見まわす。草の上をクリックすると光の玉を投げ、犬をクリックすると呼べる。',
+    touch1: 'なぞって見まわす。草に触れると光の玉を投げ、犬に触れると呼べる。',
+    watch: '眺める',
+    walk: '歩く',
+    toss: '光を投げる',
+    back: '美術館へ戻る',
+    place: '朝の原っぱ',
+    seen: (n) => `犬を放した朝 ${n}`,
   },
   words: {
     call: '言の灯籠から、文字がこぼれている。',
@@ -755,7 +786,7 @@ const en: Text = {
   song: {
     call: 'The lantern of sound remembers what you have heard.',
     kind: 'Listen to the music',
-    work: { title: 'Where the Music Sleeps', media: 'Twelve stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
+    work: { title: 'Where the Music Sleeps', media: 'Thirteen stones, the sea, what you have heard', how: 'Put your ear to a stone, and the piece asleep in it wakes up.', returned: '' },
     songs: [
       { title: 'Six Nights', media: 'The sounds six works gave back', how: 'Walk through the six small lights to take a sound away or bring it back.', returned: '' },
       { title: 'Until Daybreak', media: 'From the closing of the ring to the morning', how: '', returned: '' },
@@ -769,6 +800,7 @@ const en: Text = {
       { title: 'Scattered Writing', media: 'A sea of ink, letters coming undone', how: '', returned: '' },
       { title: 'The Topmost Bough', media: 'A growing tree, a dog ahead', how: '', returned: '' },
       { title: 'A Dream of Eating Stars', media: 'Drums, running strings, a sleeping dog', how: '', returned: '' },
+      { title: 'Morning Meadow', media: 'Grass, wind, a dog let loose', how: '', returned: '' },
     ],
     play: 'Listen',
     stop: 'Let it sleep',
@@ -838,6 +870,19 @@ const en: Text = {
     over: 'The lights have gone home, and it is morning.',
     place: 'Procession of Lights',
     seen: (n) => (n === 1 ? 'seen once' : `seen ${n} times`),
+  },
+  romp: {
+    call: 'The seventh lantern smells of grass.',
+    kind: 'Dog run: watch your dog play',
+    work: { title: 'Morning Meadow', media: 'Grass, wind, sand, a dog let loose', how: 'Let the dog off and watch it play as it likes.', returned: '' },
+    mouse: 'Drag to look around. Click the grass to throw a ball of light, click the dog to call it.',
+    touch1: 'Slide to look around. Touch the grass to throw a ball of light, touch the dog to call it.',
+    watch: 'Watch',
+    walk: 'Walk',
+    toss: 'Throw light',
+    back: 'Go back',
+    place: 'Morning Meadow',
+    seen: (n) => (n === 1 ? 'one morning' : `${n} mornings`),
   },
   words: {
     call: 'Letters are spilling from the lantern of words.',

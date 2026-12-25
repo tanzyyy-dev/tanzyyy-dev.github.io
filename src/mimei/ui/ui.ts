@@ -310,6 +310,7 @@ export class Ui {
     if (s?.done && s.parade) this.door(list, 14, this.text.parade.place, this.text.parade.seen(s.parade));
     if (s?.done && s.words) this.door(list, 15, this.text.words.place, this.text.words.most(s.words.best));
     if (s?.done && s.climb) this.door(list, 16, this.text.climb.place, this.text.climb.best(s.climb.best, s.climb.dew));
+    if (s?.done && s.romp) this.door(list, 17, this.text.romp.place, this.text.romp.seen(s.romp));
   }
 
   /** A place that is only in the plan for whoever has found it. */
