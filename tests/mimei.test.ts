@@ -335,7 +335,7 @@ test('museum: every sound it asks for exists, and none is left over', () => {
 });
 
 test('museum: the face asks for the files that exist, and none is left over', () => {
-  const code = ['parts', 'small'].map((f) => fs.readFileSync(`src/mimei/face/${f}.ts`, 'utf8')).join('\n');
+  const code = ['parts', 'small', 'cowl'].map((f) => fs.readFileSync(`src/mimei/face/${f}.ts`, 'utf8')).join('\n');
   const asked = new Set([...code.matchAll(/'(?:\/mimei\/face\/)?([a-z]+\.(?:bin|webp|json))'/g)].map(([, name]) => name));
   assert.deepEqual([...asked].sort(), fs.readdirSync('public/mimei/face').sort());
 });

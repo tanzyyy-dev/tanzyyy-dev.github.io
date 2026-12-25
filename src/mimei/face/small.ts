@@ -2,50 +2,18 @@ import {
   BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
-import { GLSL } from '../core/shared';
+import { shared } from '../core/shared';
 import type { Player } from '../core/player';
-import { shape } from '../world/figure';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
+import { cowl, loadCowl } from './cowl';
 import { bytes, decode } from './packed';
-
-/** Where the eyes are in the figure; a little further out of the hood than in the finale, so that one sees them from the side as well. */
-export const EYES = new Vector3(0, 1.538, 0.066);
-
-const carry = /* glsl */ `
-  #define PI 3.14159265359
-  ${shape}
-  uniform vec2 uHead;   /* where the head turns to inside the hood, in radians: to the side, up */
-  const vec3 EYES = vec3(${EYES.toArray().map((v) => v.toFixed(3)).join(', ')});
-  const vec3 NECK = vec3(0.0, -0.100, -0.055);
-  vec3 turned(vec3 v) {
-    float c = cos(uHead.y), s = sin(uHead.y); v = vec3(v.x, v.y * c + v.z * s, v.z * c - v.y * s);
-    c = cos(uHead.x); s = sin(uHead.x); return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s);
-  }
-  /* A place on the head, in metres from the middle between the eyes. Below the jaw the neck stays where it is. */
-  vec3 place(vec3 p) { return carried(EYES + 1.06 * mix(p, NECK + turned(p - NECK), smoothstep(-0.150, -0.095, p.y))); }
-`;
-const light = /* glsl */ `
-  ${GLSL}
-  uniform float uAmbient; uniform float uShow; uniform vec3 uSunIn;
-  /* 1: the hood is down, and nothing keeps the light away. */
-  uniform float uOpen; uniform vec3 uHair;
-  in vec3 vWorld; in vec3 vN; in vec3 vIn; out vec4 outColor;
-  void dissolve() { if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard; }
-  /* The sun comes in through the opening of the hood only, and so does most of the sky. */
-  float sunlit() {
-    vec2 h = (vIn.xy + uSunIn.xy * ((0.165 - vIn.z) / max(uSunIn.z, 0.02)) - vec2(0.0, 1.518)) / vec2(0.116, 0.136);
-    return mix(smoothstep(1.14, 0.84, length(h)) * smoothstep(0.02, 0.14, uSunIn.z), 1.0, uOpen) * uAmbient;
-  }
-  vec3 sky(vec3 n) {
-    vec3 c = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * n.y) * 0.40 + atmosphere(normalize(vec3(n.x, 0.04, n.z) + 1e-4)) * 0.45 * (1.0 - 0.4 * abs(n.y));
-    return c * mix(0.42, 1.0, max(uOpen, smoothstep(-0.03, 0.14, vIn.z))) * uAmbient;
-  }
-  const vec3 SUN = vec3(0.53, 0.395, 0.275);
-  void show(vec3 c) { outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0); }
-`;
+import { carry, EYES, light } from './worn';
 
 interface Data { balls: number[][]; knots: number }
+
+/** How far the lids are from where the head was made: a little wider awake. */
+const OPEN = -0.2;
 
 /**
  * The face the visitor has got back, small enough to walk about with. It is
@@ -58,6 +26,14 @@ export class Small {
   private gaze = new Vector2();
   private smile = 0.1;
   private met = 0;
+  /** What the eyes rest on, for how long still, and whether somebody was there a moment ago. */
+  private look: 'viewer' | 'dog' | 'far' = 'far';
+  private turn = 0;
+  private saw = false;
+  private aside = 0;
+  private fresh = 1;
+  private jump = 0;
+  private dart = new Vector2();
   private next = 2;
   private shut = 1;
   private to = new Vector3();
@@ -70,16 +46,16 @@ export class Small {
 
   /** The whole head for whoever takes the hood down, or only what a hood shows. */
   static async load(whole = false) {
-    const [raw, skin] = await Promise.all([bytes(whole ? '/mimei/face/whole.bin' : '/mimei/face/small.bin'), bytes('/mimei/face/small.webp')]);
+    const [raw, skin, hood] = await Promise.all([bytes(whole ? '/mimei/face/whole.bin' : '/mimei/face/small.bin'), bytes('/mimei/face/small.webp'), whole ? null : loadCowl()]);
     const picture = new Texture(await createImageBitmap(new Blob([skin], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     picture.flipY = false;
     picture.colorSpace = SRGBColorSpace;
     picture.anisotropy = 4;
     picture.needsUpdate = true;
-    return new Small(raw, picture, whole);
+    return new Small(raw, picture, whole, hood);
   }
 
-  private constructor(raw: ArrayBuffer, private skin: Texture, whole: boolean) {
+  private constructor(raw: ArrayBuffer, private skin: Texture, whole: boolean, hood: BufferGeometry | null) {
     const { meta, f } = decode<Data>(raw);
     this.own.uOpen.value = whole ? 1 : 0;
     this.data = f;
@@ -88,6 +64,7 @@ export class Small {
       (u) => this.face(f, u),
       (u) => (this.tresses = this.hair(this.locks, u)),
       (u) => this.eyes(meta.balls, u),
+      ...(hood ? [(u: Record<string, IUniform>) => cowl(hood, u)] : []),
     ];
   }
   private make: ((u: Record<string, IUniform>) => Mesh)[];
@@ -117,9 +94,9 @@ export class Small {
         ${carry}
         in vec3 aShut; in vec3 aSmile; in vec2 aUv; in vec2 aTone;
         uniform float uBlink; uniform float uSmile;
-        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vUv; out vec2 vTone; out vec3 vRest;
+        out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vUv; out vec2 vTone; out vec3 vRest; out vec3 vTurn;
         void main() {
-          vRest = position;
+          vRest = position; vTurn = turned(normal);
           vec3 p = place(position + aShut * uBlink + aSmile * uSmile);
           vIn = p; vUv = aUv; vTone = aTone;
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
@@ -128,13 +105,18 @@ export class Small {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; uniform float uBlink;
+        uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; in vec3 vTurn; uniform float uBlink;
         ${PAINT}
         void main() {
           dissolve();
           vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), H = normalize(V + uSunDir);
           /* lashes: a dark line along the upper lid */
           vec3 albedo = texture(uSkin, vUv).rgb;
+          /* The picture was a photograph's equal, and nothing else in this world is: its small contrasts are halved, its orange
+             gives way to the rose and grey of the morning. Brows, lids and lips are what she is known by, and stay. */
+          vec3 broad = textureLod(uSkin, vUv, 4.0).rgb;
+          albedo = mix(albedo, broad, 0.42 * smoothstep(0.10, 0.02, abs(luma(albedo) - luma(broad))));
+          albedo = mix(vec3(luma(albedo)), albedo, 0.80) * vec3(1.0, 1.0, 1.04);
           float sheen = 0.0, metal = 0.0;
           lids(vUv, uBlink, albedo);
           if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, albedo, sheen, metal, N, V);
@@ -148,12 +130,16 @@ export class Small {
           albedo = mix(albedo, uHair * 0.8, max(hairy, step(1.5, vTone.y)));
           float nl = dot(N, uSunDir), sun = sunlit();
           /* Red light travels furthest inside the skin and comes out beyond the edge of the shade. */
-          vec3 far = vec3(0.26, 0.11, 0.07), lit = clamp((nl + far) / (1.0 + far), 0.0, 1.0);
-          vec3 E = sky(N) * free + SUN * sun * lit + lampLight(vWorld, N) * 0.16 * uAmbient;
-          /* what the red lining throws back from the sides */
-          E += vec3(0.045, 0.007, 0.005) * (1.0 - uOpen) * smoothstep(0.2, 1.0, abs(vN.x)) * (0.3 + sun);
+          vec3 far = vec3(0.42, 0.27, 0.22), lit = clamp((nl + far) / (1.0 + far), 0.0, 1.0); lit *= lit * (3.0 - 2.0 * lit) * 0.35 + 0.65;
+          /* Under the hood the sky is a window in front of the face, and all around it is lining. */
+          vec3 F = normalize(vTurn);
+          float window = mix(smoothstep(-0.55, 0.85, F.z + 0.18 * F.y) * mix(0.55, 1.0, smoothstep(0.0, 0.115, vIn.z)), 1.0, uOpen);
+          float day = smoothstep(0.35, 1.0, uDawn);
+          vec3 E = sky(N) * mix(0.5, 1.0, free) * window * mix(1.30, 1.0, uOpen) + SUN * sun * lit * 0.92 + lampLight(vWorld, N) * 0.16 * uAmbient;
+          /* What wool and red silk throw back, from below and from the sides. */
+          E += (vec3(0.120, 0.066, 0.058) * (0.45 + 0.55 * day) + vec3(0.060, 0.022, 0.020) * sun) * (1.0 - uOpen) * (1.0 - 0.75 * window * smoothstep(0.3, -0.5, F.y)) * mix(0.5, 1.0, free) * uAmbient;
           float rim = pow(1.0 - sat(dot(N, V)), 4.0) * free;
-          vec3 c = albedo * E + SUN * sun * sat(nl) * (pow(sat(dot(N, H)), 18.0) * 0.050 + pow(sat(dot(N, H)), 60.0) * 0.045) + sky(reflect(-V, N)) * (0.012 + 0.10 * rim) * free;
+          vec3 c = albedo * E + SUN * sun * sat(nl) * (pow(sat(dot(N, H)), 14.0) * 0.045 + pow(sat(dot(N, H)), 48.0) * 0.022) + sky(reflect(-V, N)) * (0.012 + 0.10 * rim) * free;
           /* What has been painted on shines by itself; gold leaf gives back the sky. */
           if (sheen + metal > 0.0) {
             c += (SUN * sun * sat(nl + 0.2) * pow(sat(dot(N, H)), 46.0) * 0.16 + sky(reflect(-V, N)) * 0.045) * sheen;
@@ -302,48 +288,91 @@ export class Small {
           dissolve();
           vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
           float a = acos(clamp(dot(L, uGaze), -1.0, 1.0)), soft = fwidth(a) + 0.02;
-          vec3 iris = mix(vec3(0.026, 0.0135, 0.0095), vec3(0.008, 0.005, 0.0045), smoothstep(0.24, 0.41, a));
+          vec3 iris = mix(vec3(0.030, 0.0145, 0.0090), vec3(0.006, 0.004, 0.0036), smoothstep(0.24, 0.41, a));
           iris = mix(vec3(0.0025), iris, smoothstep(0.17 - soft, 0.17 + soft, a));
-          vec3 c = mix(iris, vec3(0.60, 0.545, 0.52), smoothstep(0.425 - soft, 0.425 + soft, a));
+          vec3 c = mix(iris, vec3(0.46, 0.40, 0.375), smoothstep(0.44 - soft, 0.44 + soft, a));
           /* the upper lid throws its shade on the ball */
-          float shade = mix(1.0, 0.28, smoothstep(0.02, 0.36, L.y)) * mix(1.0, 0.55, smoothstep(0.45, 0.85, abs(L.x)));
+          float shade = mix(1.0, 0.34, smoothstep(0.02, 0.36, L.y)) * mix(1.0, 0.55, smoothstep(0.45, 0.85, abs(L.x)));
           float sun = sunlit() * smoothstep(0.34, 0.12, L.y);
           c *= (sky(N) * 0.75 + SUN * sun * sat(dot(N, uSunDir) + 0.1) * 0.7) * shade;
-          c += (SUN * (0.25 + sun) * pow(sat(dot(N, normalize(V + uSunDir + vec3(0.0, 0.42, 0.0)))), 260.0) * 1.6) * uAmbient * smoothstep(0.55, 0.40, a);
+          /* One small light in each eye, wherever they look: without it a face is asleep. */
+          vec2 spot = L.xy - uGaze.xy - vec2(-0.10, 0.13);
+          c += sky(vec3(0.0, 0.8, 0.0)) * 0.55 * smoothstep(0.075 + soft, 0.045, length(spot)) * (1.0 - 0.6 * uOpen);
+          c += (SUN * (0.25 + sun) * pow(sat(dot(N, normalize(V + uSunDir + vec3(0.0, 0.42, 0.0)))), 260.0) * 1.0) * uAmbient * smoothstep(0.55, 0.40, a);
           show(c);
         }`,
     }));
   }
 
   update(dt: number, time: number, p: Player, eye: Vector3) {
-    // Whoever comes round to the front and is near is looked at, and after a moment smiled at.
-    const { to } = this;
-    to.set(eye.x - p.x, eye.y - p.y - EYES.y, eye.z - p.z);
-    const far = to.length();
+    // Whoever comes round to the front and is near is looked at, and after a moment smiled at; but nobody is stared at.
     const [s, c] = [Math.sin(p.heading), Math.cos(p.heading)];
-    const [x, z] = [to.x * c - to.z * s, to.x * s + to.z * c];
-    const round = Math.atan2(x, z);
-    const up = Math.atan2(to.y, Math.hypot(x, z));
-    const sees = p.speed < 0.6 && far < 11 && Math.abs(round) < 1.25;
-    this.met = sees && Math.abs(round) < 0.9 ? Math.min(3, this.met + dt) : Math.max(0, this.met - dt * 2);
+    const { to } = this;
+    /** Angles to a place, seen from the eyes: to the side, up. */
+    const way = () => {
+      const [x, y, z] = [to.x - p.x, to.y - p.y - EYES.y, to.z - p.z];
+      const [a, b] = [x * c - z * s, x * s + z * c];
+      return [Math.atan2(a, b), Math.atan2(y, Math.hypot(a, b)), Math.hypot(x, y, z)];
+    };
+    to.copy(eye);
+    const viewer = way();
+    const sees = p.speed < 0.6 && viewer[2] < 11 && Math.abs(viewer[0]) < 1.25;
+    this.met = sees && Math.abs(viewer[0]) < 0.9 ? Math.min(3, this.met + dt) : Math.max(0, this.met - dt * 2);
+
+    this.turn -= dt;
+    if (this.turn < 0 || (sees && !this.saw)) {
+      // Eye contact lasts for some breaths; then the eyes rest elsewhere for a while.
+      const before = this.look;
+      this.look = sees && (before !== 'viewer' || !this.saw) ? 'viewer' : p.speed < 0.6 && Math.random() < 0.55 ? 'dog' : 'far';
+      this.turn = this.look === 'viewer' ? 4 + Math.random() * 4 : 1.8 + Math.random() * 2;
+      this.aside = (Math.random() < 0.5 ? -1 : 1) * (0.16 + 0.16 * Math.random());
+      if (before !== this.look && Math.random() < 0.6) this.next = Math.min(this.next, 0.05);
+    }
+    this.saw = sees;
+    if (p.speed >= 0.6) this.look = 'far';
+    const drift = Math.sin(time * 0.37) * 0.05 + Math.sin(time * 0.83 + 1) * 0.03;
+    let [round, up] = this.look === 'viewer' ? viewer : [this.aside + drift, 0];
+    if (this.look === 'dog') {
+      const pup = shared.uPup.value;
+      to.set(pup.x, pup.y + 0.35, pup.z);
+      const dog = way();
+      if (dog[2] < 5 && Math.abs(dog[0]) < 1.1) [round, up] = dog;
+    }
+    if (p.speed >= 0.6) round = drift;
     const k = (rate: number) => 1 - Math.exp(-dt * rate);
-    const wander = Math.sin(time * 0.37) * 0.05 + Math.sin(time * 0.83 + 1) * 0.03;
-    this.head.x += ((sees ? clamp(round * 0.38, -0.3, 0.3) : wander) - this.head.x) * k(sees ? 3 : 1.6);
-    this.head.y += ((sees ? clamp(up * 0.35, -0.12, 0.12) : 0.01) - this.head.y) * k(3);
-    this.gaze.x += ((sees ? clamp(round - this.head.x, -0.5, 0.5) : wander * 1.6) - this.gaze.x) * k(14);
-    this.gaze.y += ((sees ? clamp(up - this.head.y, -0.22, 0.26) : -0.03) - this.gaze.y) * k(14);
-    this.smile += (mix(0.1, 0.72, clamp((this.met - 0.7) / 0.8)) - this.smile) * k(1.8);
+    // Eyes go first and the head comes after. It takes most of the way up: eyes rolled up under the lids look uncanny.
+    const [hx, hy] = [clamp(round * 0.62, -0.34, 0.34), clamp(up * 0.72, -0.20, 0.20)];
+    this.head.x += (hx + Math.sin(time * 0.61) * 0.012 + Math.sin(time * 0.29 + 2) * 0.014 - this.head.x) * k(2.4);
+    this.head.y += (hy + Math.sin(time * 1.5 - 0.6) * 0.007 + Math.sin(time * 0.43) * 0.010 - this.head.y) * k(2.2);
+    // Eyes are never quite still.
+    this.jump -= dt;
+    if (this.jump < 0) {
+      this.jump = 0.35 + Math.random() * 1.1;
+      this.dart.set((Math.random() - 0.5) * 0.045, (Math.random() - 0.5) * 0.022);
+    }
+    this.gaze.x += (clamp(round - this.head.x, -0.34, 0.34) + this.dart.x - this.gaze.x) * k(22);
+    this.gaze.y += (clamp(up - this.head.y, -0.20, 0.05) + this.dart.y - this.gaze.y) * k(22);
+
+    // A smile comes slowly, is full for a moment and then stays as a trace.
+    const warm = clamp((this.met - 0.7) / 0.8);
+    this.fresh += ((warm > 0.5 ? 0 : 1) - this.fresh) * k(warm > 0.5 ? 0.35 : 0.8);
+    const glad = this.look === 'dog' ? 0.52 : mix(0.28, 0.5 + 0.28 * this.fresh, warm);
+    this.smile += (glad + 0.05 * Math.sin(time * 0.47) - this.smile) * k(1.5);
+
     this.next -= dt;
     if (this.next < 0) {
-      this.next = 2.2 + Math.random() * 4;
+      this.next = Math.random() < 0.14 ? 0.42 : 2 + Math.random() * 4.2;
       this.shut = 0;
     }
-    this.shut = Math.min(1, this.shut + dt / 0.34);
+    this.shut = Math.min(1, this.shut + dt / 0.32);
     const b = this.shut < 0.3 ? this.shut / 0.3 : 1 - (this.shut - 0.3) / 0.7;
     this.resting -= dt;
     this.held += ((this.resting > 0 ? 1 : 0) - this.held) * k(7);
-    this.own.uBlink.value = Math.max(0.08 + 0.92 * b * b * (3 - 2 * b), this.held);
-    this.own.uSmile.value = this.smile;
+    // The lids go with the eyes: up with them and down with them.
+    const wide = OPEN - this.gaze.y * 0.9;
+    const shut = Math.max(b * b * (3 - 2 * b), this.held);
+    this.own.uBlink.value = mix(wide, 1, shut);
+    this.own.uSmile.value = this.smile * (1 - 0.25 * shut);
     this.own.uGaze.value.set(Math.sin(this.gaze.x) * Math.cos(this.gaze.y), Math.sin(this.gaze.y), Math.cos(this.gaze.x) * Math.cos(this.gaze.y));
   }
 }

@@ -55,7 +55,9 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - The visitor has no face until the morning. In the finale, from second 60 on, `face/portrait.ts` takes the place of the figure's hood and shoulders for 14.4 seconds; `moment()` is its whole score. Afterwards, and for whoever comes back in the morning, `face/small.ts` is worn under the walking hood.
 - Both are loaded only when they are needed, and the museum has to work without them: if the portrait has not arrived in time the flight goes on without it, if the light face does not arrive the hood stays dark.
 - Everything the portrait borrows from the graphics card is registered in `lent` and given back in `leave()`. New passes and targets in `face/` belong there as well.
-- The hood of the portrait and the hood that walks are two different ones. When a colour or the sun on the cloth changes in `world/figure.ts` or `face/hood.ts`, look at both.
+- There are three hoods: the dark one of the night (`world/figure.ts`), the one of the portrait (`face/hood.ts`), and its light twin that is walked about in (`face/cowl.ts`, rests on the cloak and turns with the head). When a colour or the sun on the cloth changes, look at all three.
+- The face that walks about is judged at the distance of play, in the whole picture, with the sun in front, beside and behind, not in a close-up. It is to be friendly and quiet rather than more real: skin no more photographic or orange than the cloth around it, soft shade inside the hood, a dull red lining.
+- The camera stands higher than her eyes. The head takes most of the way up to it and the lids go with the eyes; eyes rolled up under still lids show white below and look uncanny. She looks at the visitor for a while, never all the time.
 - Below the hem of the portrait's hood the figure is cut open. Any change of its camera has to be looked at on an upright phone, at its start and its end.
 - The files in `public/mimei/face/` are finished data. The two faces share one head: never replace the files of only one of them.
 - She is an invented person. Keep her expression quiet: small smiles, slow turns, eyes that rest on the viewer.
