@@ -15,9 +15,9 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 ## Map
 
-- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `parade/` the procession of paper lanterns; `words/` the scattered writing, a fight against swarms of spilled letters; `climb/` the tree that grows while it is climbed; `dress/` the room in which looks are changed; `romp/` the meadow on which the dog runs loose; `wear/` what the visitor can wear instead of the hooded cloak; `ui/` texts and overlay.
+- `src/mimei/stage.ts` runs the world; `core/` engine, camera, player, sound, score; `world/` architecture and landscape; `works/` one file per work, all extending `works/work.ts`; `beast/` the encounter hidden in the morning and the small dog it leaves behind; `face/` the face that returns in the finale and its light twin for walking about; `deep/` the world under the pool; `race/` the dog's race round the sea; `song/` the ring of stones in which the music lies; `parade/` the procession of paper lanterns; `words/` the scattered writing, a fight against swarms of spilled letters; `climb/` the tree that grows while it is climbed; `dress/` the room in which looks are changed; `romp/` the meadow on which the dog runs loose; `body/` the visitor's bones, hands and falling cloth for kneeling; `wear/` what the visitor can wear instead of the hooded cloak; `ui/` texts and overlay.
 - `src/mimei/world/plan.ts` is the only description of the architecture. The browser and the light baker both read it.
-- `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `type/` subset typeface, `entrance/` pictures of the door, `still/` pictures of the finale, `og*.jpg` for shared links, `CREDITS.txt`.
+- `public/mimei/`: `light/` baked light, `audio/`, `face/` shape, skin and hair of the face, `body/` her hand (cut by `scripts/mimei/hand.py`), `type/` subset typeface, `entrance/` pictures of the door, `still/` pictures of the finale, `og*.jpg` for shared links, `CREDITS.txt`.
 
 ## Rules that are easy to break
 
@@ -102,6 +102,14 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - Three buttons side by side have to fit a screen 360 px wide in both languages.
 - `ui.wardrobe()` is the panel for choosing. It covers the lower part of the picture: whoever shows something above it asks `ui.covered`.
 - `shared.uDeep` turns `atmosphere()`, fog and sky into water for every shader. Whatever is shown in both worlds must take its surroundings from these functions.
+
+## Kneeling with the dog
+
+- `body/` gives the visitor bones (`limbs.ts`), hands (`hands.ts`, from GNM Body; the right one is the left in a mirror) and skirts that fall (`drape.ts`). With `uKneel` at 0 every garment has to look exactly as it was cut: the bones start in the shape of `ARM`, and the tests hold them to it. It is made only for whoever is on the meadow with the dog.
+- A skirt or cloak is one `Sheet` that is reckoned on the processor; the garment keeps its distance to it. A new garment needs its rings in `SKIRTS` and an entry in `TOP` and `GATHER` of `body/whole.ts`. Look at it kneeling, leaning, going down and getting up.
+- The inner loops of `drape.ts` make no arrays and no objects: small arrays there cost hundreds of megabytes and most of the frame in WebKit. Measure both after changing them.
+- `romp/touch.ts` holds what is asked of the dog and what her hands do meanwhile. The dog's paw goes to where her palm really is, never to where it was asked to be. A new wish needs an entry in `WISHES` and `LONG`, a gesture, a pose and its word in both languages.
+- Her body is always clothed; nothing is modelled under the clothes.
 
 ## Sparing the graphics card
 

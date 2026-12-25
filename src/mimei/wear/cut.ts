@@ -320,6 +320,9 @@ const dress: Piece[] = [
   hand,
 ];
 
+/** Skirts without their folds, by height: half width, half depth, middle. */
+export const SKIRTS = { robe: outline(ROBE), haori: outline(HAKAMA), dress: outline(DRESS) };
+
 /** What keeps the hair off, without anything hollow. */
 const ruff = (r: number, top: number): Field => (x, y, z) => max(hypot(x, z + 0.028) - r, y - top);
 /** The rolls of the lowered hood, as a slope: on a flat top hair would lie still and then fall through the rim. */

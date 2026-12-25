@@ -57,6 +57,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     <p id="cry" data-on="0" aria-hidden="true"><b></b><span></span></p>
     <button type="button" id="take-seal" hidden>{t.seal}</button>
     <div id="ask" hidden></div>
+    <div id="deck" role="group" hidden></div>
     <div id="wardrobe" role="group" hidden></div>
     <div id="stick" data-on="0" aria-hidden="true"><span></span></div>
     <button type="button" id="jump" aria-label={t.jump}>
@@ -205,6 +206,7 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   /* How far above the lower edge the title, the hint and the line stand. A line is said above the hint, if there is one: --over is as tall as that. */
   body { --foot: 28px; --hint: calc(env(safe-area-inset-bottom) + 34px); --line: 21%; }
   #say { bottom: max(var(--line), calc(var(--hint) + var(--over, 0px) + 8px)); font-size: clamp(18px, 14px + 1.6vw, 30px); line-height: 1.7; text-wrap: balance; transition: opacity 1.1s, bottom 0.8s; }
+  body:has(#deck:not([hidden])) { --hint: calc(var(--deck, 70px) + 8px); }
   #hint { bottom: var(--hint); max-width: 34em; margin-inline: auto; text-wrap: balance; }
   @media (min-width: 641px) and (max-width: 1240px) and (min-height: 481px) {
     /* The title of a work reaches into the middle here: buttons lift it, hints go beside it, and lines are said above it (--title is its height). */
@@ -222,7 +224,16 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     min-height: 48px; padding: 0 22px; border: 1px solid rgb(236 235 230 / 0.55); background: rgb(11 12 14 / 0.62); white-space: nowrap; transition: background 0.3s;
   }
   #take-seal:hover, #ask button:hover { background: rgb(11 12 14 / 0.85); }
-  #ask:not([hidden]) { display: flex; gap: 14px; }
+  #ask:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; width: max-content; max-width: calc(100vw - 24px); }
+  @media (max-width: 430px) { #ask:not([hidden]) { gap: 8px; } #ask button { padding: 0 14px; } }
+  /* What one can ask of the dog: these stay while one plays. */
+  #deck:not([hidden]) {
+    position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none;
+    padding: 0 calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 22px) calc(env(safe-area-inset-left) + 14px);
+  }
+  #deck button { pointer-events: auto; min-height: 46px; padding: 0 17px; border: 1px solid rgb(236 235 230 / 0.5); background: rgb(11 12 14 / 0.6); white-space: nowrap; transition: background 0.3s; }
+  #deck button:hover { background: rgb(11 12 14 / 0.85); }
+  #deck button:last-child { margin-left: 14px; }
 
   /* Below the picture: a row of kinds, a row of things, and what else one may do. */
   #wardrobe:not([hidden]) {
@@ -282,6 +293,9 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   #wardrobe .acts button { font-size: 14px; }
   #wardrobe .acts .done { color: var(--ink); text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
   body:is([data-dressing='1'], [data-dressing='tall']) :is(#jump, #stick) { opacity: 0; pointer-events: none; }
+  body:has(#deck:not([hidden])) :is(#jump, #stick) { opacity: 0; pointer-events: none; }
+  /* Four of them take two rows on a phone, up to where the jump button is. */
+  body:has(#ask:not([hidden]) button:nth-child(4)) #jump { opacity: 0; pointer-events: none; }
   body[data-dressing='1'] #hint { bottom: auto; top: calc(env(safe-area-inset-top) + 64px); }
   body[data-dressing='tall'] #hint { bottom: calc(var(--panel, 160px) + 6px); }
 

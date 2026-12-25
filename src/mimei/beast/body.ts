@@ -92,6 +92,8 @@ export class Body {
   sun = 1;
   /** Eyes closed: 1 is asleep. */
   shut = 0;
+  /** The front leg that is held out level, or none: its skin must not twist on the way up. */
+  giving = -1;
   onFoot: (x: number, z: number, hind: boolean) => void = () => {};
   readonly stones: Stone[] = [];
   /** Places in the world. */
@@ -398,9 +400,10 @@ export class Body {
       const elbow = bend(top, wrist, form.front[0], form.front[1], t4.set(side * 0.12, 0, -1), t3);
       along(qa, top, elbow, Z);
       put(top, qa);
-      along(qa, elbow, wrist, Z);
+      const given = this.giving === f;
+      along(qa, elbow, wrist, given ? t4.subVectors(wrist, elbow).cross(X) : Z);
       put(elbow, qa);
-      put(wrist, qa.setFromAxisAngle(Z, over).multiply(qb.setFromAxisAngle(X, clamp(foot.y / 1.6) * 0.75)));
+      put(wrist, qa.setFromAxisAngle(Z, over).multiply(qb.setFromAxisAngle(X, clamp(foot.y / 1.6) * (given ? 0.25 : 0.75))));
       j[2 + f * 3].copy(top);
       j[3 + f * 3].copy(elbow);
       j[4 + f * 3].copy(wrist);

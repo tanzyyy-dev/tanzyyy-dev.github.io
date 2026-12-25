@@ -10,7 +10,7 @@ const { sin, cos, atan2, hypot, PI, abs, exp, max, min } = Math;
 const wrap = (a: number) => atan2(sin(a), cos(a));
 const GRAVITY = 9;
 
-export type Act = 'greet' | 'zoom' | 'tail' | 'flies' | 'splash' | 'dig' | 'roll' | 'sniff' | 'rest' | 'visit' | 'fetch' | 'called';
+export type Act = 'greet' | 'zoom' | 'tail' | 'flies' | 'splash' | 'dig' | 'roll' | 'sniff' | 'rest' | 'visit' | 'fetch' | 'called' | 'near';
 /** How it holds itself; `go` leaves everything to the legs. */
 export type Hold = 'go' | 'bow' | 'skid' | 'sniff' | 'crouch' | 'dig' | 'roll' | 'lie' | 'sit' | 'shake' | 'tail' | 'pant';
 /** What can be heard or seen of it. */
@@ -69,6 +69,18 @@ export class Play {
     if (this.act === 'called') return;
     this.wished = true;
   }
+  /** Come and sit right in front of whoever kneels there, until it is let go. */
+  attend(at: Spot, heading: number) {
+    this.seat = { ...at, heading };
+    if (this.ball) this.ball.out = max(this.ball.out, 1e-3);
+    this.story = this.tell('near');
+  }
+  dismiss() {
+    this.seat = null;
+  }
+  private seat: (Spot & { heading: number }) | null = null;
+  /** It has sat down where it was asked to. */
+  seated = false;
   /** Throw the ball of light from one place to another. */
   toss(from: { x: number; y: number; z: number }, to: Spot) {
     const r = hypot(to.x, to.z);
@@ -134,6 +146,7 @@ export class Play {
     visit: () => this.visit(),
     fetch: () => this.fetch(),
     called: () => this.called(),
+    near: () => this.near(),
   };
 
   private *tell(act: Act): Generator<void, void, void> {
@@ -348,6 +361,37 @@ export class Play {
     this.news('here');
     yield* this.stay('sit', 2.4, () => {
       this.look = this.eyes();
+    });
+  }
+
+  private *near() {
+    const { seat } = this;
+    if (!seat) return;
+    yield* this.to(() => ({ x: seat.x, z: seat.z }), 5.2, 0.3, 6);
+    this.look = this.eyes();
+    // The last hand's breadth it is drawn there, so that a paw finds the hand.
+    this.take('sit', 1);
+    while (this.seat) {
+      const k = 1 - exp(-this.dt * 5);
+      this.x += (seat.x - this.x) * k;
+      this.z += (seat.z - this.z) * k;
+      this.heading += wrap(seat.heading - this.heading) * k;
+      this.speed = 0;
+      this.y = under(this.x, this.z);
+      this.moved = true;
+      this.seated ||= hypot(seat.x - this.x, seat.z - this.z) < 0.03 && abs(wrap(seat.heading - this.heading)) < 0.1;
+      yield;
+    }
+    this.seated = false;
+    this.look = this.eyes();
+    yield* this.stay('shake', 1.2, (t, was) => {
+      if (was === 0 && t > 0) this.news('shake');
+      // A step back: she needs the place to stand up.
+      this.x -= sin(this.heading) * this.dt * 0.35;
+      this.z -= cos(this.heading) * this.dt * 0.35;
+    });
+    yield* this.stay('bow', 1.2, (t, was) => {
+      if (was < 0.4 && t >= 0.4) this.news('yap');
     });
   }
 
