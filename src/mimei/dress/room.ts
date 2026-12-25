@@ -1,6 +1,6 @@
 import { CircleGeometry, DoubleSide, GLSL3, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Scene, ShaderMaterial, Vector3 } from 'three';
 import { GLOW, Glow } from '../beast/glow';
-import { BORN, DYES, LOOKS, TRAITS, alike, looksOf, type Looks, type Trait } from '../beast/looks';
+import { BORN, DYES, LOOKS, MIXED, TRAITS, alike, changed, looksOf, type Looks, type Trait } from '../beast/looks';
 import type { Pup } from '../beast/pup';
 import { clamp, mix } from '../core/director';
 import type { View } from '../core/rig';
@@ -184,17 +184,19 @@ export class Room implements Realm {
       rows: TRAITS.map((k) => ({
         key: k,
         name: t.traits[k],
-        options: LOOKS[k].map((id) => ({ id, name: (t.kinds[k] as Record<string, string>)[id], tint: k === 'dye' ? css(DYES[id as Looks['dye']][0]) : undefined })),
+        options: LOOKS[k].map((id) => ({ id, name: (t.kinds[k] as Record<string, string>)[id], tint: k === 'dye' ? css(DYES[id as keyof typeof DYES]?.[0]) : undefined })),
+        mix: k === 'dye' ? { id: MIXED, now: () => this.s.save.dog!.mix ?? '#808080', set: (hex: string) => this.mixDog(hex), done: () => s.persist() } : undefined,
       })),
-      now: () => this.s.save.dog!,
+      now: () => this.s.save.dog! as Record<Trait, string>,
       idle: (k) => k === 'dye' && this.s.save.dog!.wear === 'none',
-      pick: (k, id) => this.change({ ...this.s.save.dog!, [k as Trait]: id }),
+      pick: (k, id) => this.change(changed(this.s.save.dog!, k as Trait, id)),
       acts: [
         [t.trick, () => this.pup?.call()],
         [t.any, () => this.change(this.surprise())],
-        [t.born, () => this.change({ ...BORN })],
+        [t.born, () => this.change({ ...BORN, mix: this.s.save.dog!.mix })],
       ],
       done: [t.done, () => this.close()],
+      mixer: t.mixer,
     });
     s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
@@ -206,24 +208,39 @@ export class Room implements Realm {
       key: k as string,
       name: t.my.traits[k],
       options: me.LOOKS[k].map((id) => ({ id: id as string, name: (t.my.kinds[k] as Record<string, string>)[id], tint: css(me.HUES[k]?.[id]) })),
+      mix: me.hued(k) ? { id: me.MIXED, now: () => now().mix?.[k] ?? '#808080', set: (hex: string) => this.mix(k, hex), done: () => s.persist() } : undefined,
     });
     const door = (name: string, to: boolean) => ({ key: '', name, options: [], go: () => this.showMe(to) });
-    const any = (all: readonly me.Trait[]) => this.wear(me.looksOf({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>(k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k], now()[k])])) }));
+    const any = (all: readonly me.Trait[]) => this.wear(me.looksOf({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>((k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k]).filter((id) => id !== me.MIXED), now()[k])])) }));
     this.closer = face ? 2 : 0;
     s.ui.wardrobe({
       name: face ? t.face : t.mine,
       rows: face ? [...me.PAINTED.map(row), ...me.FELT.map(row), door(t.clothes, false)] : [...me.WORN.map(row), door(t.face, true)],
-      now,
+      now: () => now() as Record<me.Trait, string>,
       idle: () => false,
       tall: true,
       open: (k) => (this.closer = face ? 2 : k === 'hair' || k === 'tint' ? 1 : 0),
       pick: (k, id) => this.wear(me.changed(now(), k as me.Trait, id)),
       acts: face
         ? [[t.shut, () => s.figure.rest(2.6)], [t.any, () => any(me.PAINTED)], [t.bare, () => this.wear({ ...now(), ...me.BARE })]]
-        : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST })]],
+        : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST, mix: now().mix })]],
       done: [t.done, () => this.close()],
+      mixer: t.mixer,
     });
     if (this.since < 9) s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
+  }
+  /** The colour changes under the finger, without a sound. */
+  private mix(k: me.Hued, hex: string) {
+    const { s } = this;
+    const to = me.looksOf({ ...s.save.me!, [k]: me.MIXED, mix: { ...s.save.me!.mix, [k]: hex } });
+    s.save.me = to;
+    if (k === 'dye' || k === 'tint') void s.wardrobe().then((o) => o.dress(s.save.me!)).catch(console.warn);
+    else s.figure.paint(to);
+  }
+  private mixDog(hex: string) {
+    const { s, pup } = this;
+    s.save.dog = looksOf({ ...s.save.dog!, dye: MIXED, mix: hex });
+    void pup?.body.dress(s.save.dog, () => new Promise((r) => setTimeout(r, 0))).catch(console.warn);
   }
   private wear(to: me.Looks) {
     const { s } = this;
@@ -233,7 +250,7 @@ export class Room implements Realm {
     s.persist();
     const news = me.TRAITS.filter((k) => from[k] !== to[k]);
     s.figure.paint(to);
-    s.ui.tell(news.map((k) => (s.text.dress.my.kinds[k] as Record<string, string>)[to[k]]).join(' '));
+    s.ui.tell(news.filter((k) => to[k] !== me.MIXED).map((k) => (s.text.dress.my.kinds[k] as Record<string, string>)[to[k]]).join(' '));
     const sewn = !me.alike(from, to, me.WORN);
     void (sewn ? s.wardrobe().then((o) => o.dress(to)) : Promise.resolve(true)).then((ok) => {
       if (!ok || s.realm !== this || !this.chase) return;
@@ -248,7 +265,7 @@ export class Room implements Realm {
   /** Something else than now, in every respect that can be seen. */
   private surprise() {
     const now = this.s.save.dog!;
-    return looksOf({ ears: other(LOOKS.ears, now.ears), cut: other(LOOKS.cut, now.cut), coat: other(LOOKS.coat, now.coat), wear: other(LOOKS.wear, now.wear), dye: other(LOOKS.dye, now.dye) });
+    return looksOf({ ears: other(LOOKS.ears, now.ears), cut: other(LOOKS.cut, now.cut), coat: other(LOOKS.coat, now.coat), wear: other(LOOKS.wear, now.wear), dye: other(LOOKS.dye.filter((d) => d !== MIXED), now.dye), mix: now.mix });
   }
 
   private change(to: Looks) {
@@ -257,7 +274,7 @@ export class Room implements Realm {
     if (!pup || alike(from, to)) return;
     s.save.dog = looksOf(to);
     s.persist();
-    s.ui.tell(TRAITS.filter((k) => from[k] !== to[k]).map((k) => (s.text.dress.kinds[k] as Record<string, string>)[to[k]]).join(' '));
+    s.ui.tell(TRAITS.filter((k) => from[k] !== to[k] && to[k] !== MIXED).map((k) => (s.text.dress.kinds[k] as Record<string, string>)[to[k]]).join(' '));
     const { sound } = s;
     const at = { x: pup.x, y: pup.y + 0.35, z: pup.z };
     void pup.body.dress(s.save.dog, () => new Promise((r) => setTimeout(r, 0))).then((ok) => {

@@ -422,7 +422,7 @@ export class Stage {
       home: [x, z, heading, y],
       leave: () => {
         back();
-        scene.add(...goods);
+        scene.add(...goods, ...(this.companion ? [this.companion.group] : []));
         engine.scene = scene;
         engine.mirrorOn = true;
         this.realm = this.arena = null;

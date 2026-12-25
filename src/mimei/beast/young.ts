@@ -5,7 +5,7 @@ import { block, egg, facing, limb, open, smin, surface, type Field, type P } fro
 import { OPEN_AIR } from '../world/loose';
 import { Clothes } from './clothes';
 import { YOUNG } from './form';
-import { BORN, COATS, MIXED, type Looks } from './looks';
+import { BORN, COATS, BLENDS, type Looks } from './looks';
 import { shapes, type StoneName } from './shapes';
 
 /**
@@ -677,7 +677,7 @@ export class Coat {
   }
   colour(coat: Looks['coat']) {
     COATS[coat].forEach((c, i) => this.hue[i].setRGB(...c));
-    this.mixed.value = MIXED[coat];
+    this.mixed.value = BLENDS[coat];
   }
 
   /** 0 is soaked and flat, 1 is dry and fluffy. */

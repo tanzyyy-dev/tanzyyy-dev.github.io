@@ -6,7 +6,7 @@ import { EYES } from '../face/worn';
 import { shape, type Figure } from '../world/figure';
 import { OPEN_AIR } from '../world/loose';
 import { ARM, SOLID, sew } from './cut';
-import { CLOTH, FIRST, TINTS, type Looks, type Mien } from './me';
+import { FIRST, clothOf, tintOf, type Looks, type Mien } from './me';
 import { comb, skull, type Skull, type Tresses } from './tresses';
 
 const KIND: Record<Looks['wear'], number> = { cloak: 0, down: 1, robe: 2, haori: 3, dress: 4 };
@@ -55,7 +55,7 @@ export class Outfit {
     this.now = { ...to };
     if (g) this.gown.geometry = g;
     this.kind.value = KIND[to.wear];
-    const [cloth, line] = CLOTH[to.dye];
+    const [cloth, line] = clothOf(to);
     this.cloth.set(...cloth);
     this.line.set(...line);
     this.group.visible = to.wear !== 'cloak';
@@ -63,8 +63,9 @@ export class Outfit {
     return true;
   }
   private combed = '';
-  private style({ hair, tint, wear }: Looks) {
-    this.head.tint.set(...TINTS[tint]);
+  private style(to: Looks) {
+    const { hair, wear } = to;
+    this.head.tint.set(...tintOf(to));
     const key = `${hair} ${wear}`;
     if (key === this.combed) return;
     this.combed = key;
