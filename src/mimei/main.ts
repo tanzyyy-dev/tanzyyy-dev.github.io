@@ -1,4 +1,5 @@
 import { ImageBitmapLoader, LinearFilter, NoColorSpace, Texture, Vector3 } from 'three';
+import { Watch } from './core/device';
 import { detectQuality } from './core/engine';
 import { shared } from './core/shared';
 import { again, evening, forget, load, loadSettings, storeSettings } from './core/state';
@@ -62,6 +63,8 @@ const ui = new Ui(t, {
   quality(q) {
     settings.quality = q;
     storeSettings(settings);
+    watch.chosen();
+    chosen = true;
     applyQuality();
   },
   menu(open) {
@@ -108,12 +111,22 @@ async function startOver() {
   location.reload();
 }
 
-const quality = detectQuality();
+const watch = new Watch((() => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+})());
+let chosen = false;
+const quality = detectQuality(watch.careful);
 const best = { ...quality };
 function applyQuality() {
   if (!stage) return;
   const q = stage.engine.quality;
-  const k = settings.quality === 'high' ? 1.5 : settings.quality === 'low' ? 0.45 : 1;
+  // After a fall the wish for a high quality of an earlier day does not count, only one made now.
+  const wary = watch.careful && !chosen;
+  const k = settings.quality === 'low' ? (wary ? 0.7 : 0.45) : settings.quality === 'high' && !wary ? 1.5 : 1;
   q.megapixels = best.megapixels * k;
   stage.engine.scale = 1;
   resize();
@@ -123,6 +136,10 @@ function resize() {
 }
 
 async function boot() {
+  const look = () => watch.seen(!document.hidden);
+  look();
+  document.addEventListener('visibilitychange', look);
+  addEventListener('pagehide', () => watch.seen(false));
   ui.progress(0.12);
   const small = quality.mobile || settings.quality === 'low';
   const light = await lightmap('a', small);
@@ -156,6 +173,7 @@ async function boot() {
   });
   // Phones may take the graphics away from a page that was in the background.
   canvas.addEventListener('webglcontextlost', () => {
+    if (!document.hidden) watch.fall();
     if (s.walking) s.persist();
     s.walking = s.input.enabled = false;
     s.sound.setVolume(0);
