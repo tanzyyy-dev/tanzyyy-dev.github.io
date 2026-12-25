@@ -23,6 +23,7 @@ import { Flora } from './world/flora';
 import { Islet } from './world/islet';
 import { Lamp, createFlames } from './world/lamp';
 import type { Collider } from './world/kit';
+import type { Birds } from './world/birds';
 import { Lanterns } from './world/lanterns';
 import { SUN } from './world/light';
 import { HIBIKI, ISLET, MOE, NAGARE, axisAngle, buildWorld, onAxis } from './world/plan';
@@ -289,6 +290,7 @@ export class Stage {
       this.score.day();
       this.ui.day(true);
       void this.unveil().then(() => this.redress());
+      void this.flock();
     }
     this.apply();
   }
@@ -302,6 +304,15 @@ export class Stage {
       console.warn(e);
     }
   }
+
+  /** The birds of the morning; without them it is only quieter. */
+  flock() {
+    return (this.birds ??= import('./world/birds').then(({ Birds }) => new Birds(this)).catch(() => {
+      this.birds = null;
+      return null;
+    }));
+  }
+  private birds: Promise<Birds | null> | null = null;
 
   /** What the visitor put on in the morning. The finale never comes here: there everybody wears the cloak. */
   private async redress() {

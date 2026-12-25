@@ -145,7 +145,7 @@ export class Koto extends Work {
     if (ring < 4) s.ui.say(line, 3.6);
     else s.ui.tell(line);
     s.sound.duck('music', 0.4, 1);
-    void s.sound.cue(`v${ring}${best}`, { gain: 0.95, bus: 'voice', echo: 0.2 }).then((p) => p.ended).then(() => s.sound.duck('music', 1, 3));
+    void s.sound.cue(`v${ring}${best}`, { gain: 0.95, bus: 'voice', echo: 0.5 }).then((p) => p.ended).then(() => s.sound.duck('music', 1, 3));
     const chord = [[50, 57], [53, 60], [57, 62], [58, 65], [62, 69]][ring];
     chord.forEach((n, i) => s.sound.note('pluck', n + 12 * i, { gain: 0.34, when: s.sound.now + i * 0.12, at, echo: 1 }));
     if (ring < 4) s.sound.preload(...Array.from({ length: 7 }, (_, i) => `v${ring + 1}${i}`));
@@ -223,12 +223,12 @@ export class Koto extends Work {
     await s.director.wait(1.4);
     for (let j = 0; j < 5; j++) {
       if (this.chosen.join('') !== key) break;
-      const p = await s.sound.cue(`v${j}${lines[j]}`, { gain: 1, bus: 'voice', echo: 0.35 });
+      const p = await s.sound.cue(`v${j}${lines[j]}`, { gain: 1, bus: 'voice', echo: 1 });
       this.line = j;
       s.ui.tell(s.text.tanka[j][lines[j]]);
       const spoken = s.sound.live && s.sound.has(`v${j}${lines[j]}`);
       await Promise.race([p.ended, s.director.wait(4)]);
-      await s.director.wait(spoken ? (j === 2 ? 1 : 0.55) : 2.4);
+      await s.director.wait(spoken ? (j === 2 ? 0.75 : 0.35) : 2.4);
     }
     s.sound.duck('music', 1, 4);
     this.line = -1;
