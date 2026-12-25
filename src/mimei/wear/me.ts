@@ -23,7 +23,28 @@ export const HUED = ['dye', 'tint', 'base', 'lips', 'eyes', 'cheeks'] as const;
 export type Hued = (typeof HUED)[number];
 export const hued = (t: Trait): t is Hued => (HUED as readonly Trait[]).includes(t);
 /** `mix`: the colours the visitor has made, as #rrggbb. They are kept while something else is chosen. */
-export type Looks = Chosen & { mix?: Partial<Record<Hued, string>> };
+export type Looks = Chosen & { mix?: Partial<Record<Hued, string>>; form?: Form };
+/** What can be changed in the shape of her face, each from -100 to 100; 0, or nothing at all, is the face she came back with. */
+export const MEASURES = {
+  outline: ['wide', 'cheek', 'jaw', 'chin', 'point'],
+  brow: ['browY', 'browX', 'browTilt', 'browThick'],
+  eye: ['eyeSize', 'eyeOpen', 'eyeX', 'eyeY', 'eyeTilt'],
+  nose: ['noseZ', 'bridge', 'noseWide', 'noseLong', 'noseUp'],
+  mouth: ['mouthWide', 'lips', 'mouthY', 'corner', 'mouthZ'],
+} as const;
+export type Part = keyof typeof MEASURES;
+export type Measure = (typeof MEASURES)[Part][number];
+export type Form = Partial<Record<Measure, number>>;
+export const PARTS = Object.keys(MEASURES) as Part[];
+const ALL = Object.values(MEASURES).flat() as Measure[];
+/** Whatever was given, within its limits and without what is 0. */
+export function formOf(raw: unknown): Form | undefined {
+  const r = (typeof raw === 'object' && raw ? raw : {}) as Record<string, unknown>;
+  const own = ALL.map((k) => [k, typeof r[k] === 'number' && Number.isFinite(r[k]) ? Math.round(Math.min(100, Math.max(-100, r[k] as number))) : 0] as const).filter(([, v]) => v);
+  return own.length ? Object.fromEntries(own) : undefined;
+}
+/** Another face, not too far from hers. */
+export const anyForm = (random = Math.random) => formOf(Object.fromEntries(ALL.map((k) => [k, (random() + random() - 1) * 75])));
 export const TRAITS = Object.keys(LOOKS) as Trait[];
 /** What is chosen together: things to wear, and things to paint. */
 export const WORN = ['wear', 'dye', 'hair', 'tint'] as const;
@@ -44,7 +65,8 @@ export function looksOf(raw: unknown): Looks {
   const mix = Object.fromEntries(HUED.filter((t) => /^#[0-9a-f]{6}$/.test(String(own[t]))).map((t) => [t, own[t]]));
   const known = (t: Trait) => (LOOKS[t] as readonly unknown[]).includes(r[t]) && (r[t] !== MIXED || t in mix);
   const looks = Object.fromEntries(TRAITS.map((t) => [t, known(t) ? r[t] : FIRST[t]])) as Looks;
-  return Object.keys(mix).length ? { ...looks, mix } : looks;
+  const form = formOf(r.form);
+  return { ...looks, ...(Object.keys(mix).length ? { mix } : {}), ...(form ? { form } : {}) };
 }
 export const alike = (a: Looks, b: Looks, by: readonly Trait[] = TRAITS) => by.every((t) => a[t] === b[t] && (a[t] !== MIXED || !hued(t) || a.mix?.[t] === b.mix?.[t]));
 /** Under the hood there is no hair to be seen: whoever wants another one takes the hood down first. */

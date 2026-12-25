@@ -1,5 +1,5 @@
 import type { Looks, Trait } from '../beast/looks';
-import type { Looks as MyLooks, Trait as MyTrait } from '../wear/me';
+import type { Looks as MyLooks, Measure, Part, Trait as MyTrait } from '../wear/me';
 import type { Mixer } from './ui';
 
 export type Lang = 'ja' | 'en';
@@ -43,7 +43,10 @@ export interface DressText {
   first: string;
   /** Mixing a colour: three sliders, the colour itself, and the way back to the ready ones. */
   mixer: Mixer;
-  my: { traits: Record<MyTrait, string>; kinds: { [K in MyTrait]: Record<MyLooks[K], string> } };
+  /** The panel for the shape of the face, and the way back to the first one. */
+  form: string;
+  formless: string;
+  my: { parts: Record<Part, string>; measures: Record<Measure, string>; traits: Record<MyTrait, string>; kinds: { [K in MyTrait]: Record<MyLooks[K], string> } };
   back: string;
   done: string;
   trick: string;
@@ -510,7 +513,17 @@ const ja: Text = {
     bare: '素顔',
     first: 'もとの姿',
     mixer: { hue: '色合い', depth: '鮮やかさ', light: '明るさ', pick: '色を選ぶ', back: '色見本' },
+    form: '顔立ち',
+    formless: 'もとの顔立ち',
     my: {
+      parts: { outline: '輪郭', brow: '眉', eye: '目', nose: '鼻', mouth: '口' },
+      measures: {
+        wide: '顔の幅', cheek: '頬のふくらみ', jaw: 'えら', chin: 'あごの長さ', point: 'あごの細さ',
+        browY: '高さ', browX: '間隔', browTilt: '傾き', browThick: '太さ',
+        eyeSize: '大きさ', eyeOpen: '開き', eyeX: '間隔', eyeY: '高さ', eyeTilt: '傾き',
+        noseZ: '高さ', bridge: '鼻筋', noseWide: '小鼻の幅', noseLong: '長さ', noseUp: '鼻先の向き',
+        mouthWide: '大きさ', lips: '唇の厚み', mouthY: '高さ', corner: '口角', mouthZ: '前後',
+      },
       traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', brows: '眉', lashes: 'まつ毛', cheeks: '頬', mark: '文様', mood: '表情' },
       kinds: {
         wear: { cloak: 'いつもの外套', down: 'フードを下ろす', robe: '長衣', haori: '羽織と袴', dress: 'ドレス' },
@@ -836,7 +849,17 @@ const en: Text = {
     bare: 'Bare face',
     first: 'As I came',
     mixer: { hue: 'Hue', depth: 'Depth', light: 'Light', pick: 'Pick a colour', back: 'Swatches' },
+    form: 'Features',
+    formless: 'My own face',
     my: {
+      parts: { outline: 'Outline', brow: 'Brows', eye: 'Eyes', nose: 'Nose', mouth: 'Mouth' },
+      measures: {
+        wide: 'Width', cheek: 'Cheeks', jaw: 'Jaw', chin: 'Chin length', point: 'Chin taper',
+        browY: 'Height', browX: 'Spacing', browTilt: 'Slant', browThick: 'Thickness',
+        eyeSize: 'Size', eyeOpen: 'Opening', eyeX: 'Spacing', eyeY: 'Height', eyeTilt: 'Slant',
+        noseZ: 'Projection', bridge: 'Bridge', noseWide: 'Width', noseLong: 'Length', noseUp: 'Tip',
+        mouthWide: 'Size', lips: 'Lip fullness', mouthY: 'Height', corner: 'Corners', mouthZ: 'Projection',
+      },
       traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', brows: 'Brows', lashes: 'Lashes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look' },
       kinds: {
         wear: { cloak: 'The old cloak', down: 'Hood down', robe: 'Long robe', haori: 'Haori and hakama', dress: 'Dress' },

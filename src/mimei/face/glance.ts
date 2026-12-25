@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, type IUniform } from 'three';
 import type { Fringe } from '../wear/me';
+import { pushed, type Mould } from './mould';
 import { carry, light } from './worn';
 
 /** Eyes and lashes of the face that is walked about in. Both eyes are made of the same measures. */
@@ -27,13 +28,13 @@ const bend = (t: number, az: number) => {
 };
 /** Lids turn around the ball instead of cutting through it. `shut` reaches from the open to the closed eye. */
 export const turning = /* glsl */ `
-  uniform vec3 uBalls[2]; uniform vec2 uBlink;
+  uniform vec3 uBalls[2]; uniform vec2 uBlink; uniform vec2 uEye;
   float bend(float t, float az) { return t + ${ARCH.toFixed(2)} * max(0.0, t * (1.0 - t)) * (smoothstep(0.0, 0.75, abs(az - 0.12)) - 0.35); }
   vec3 lidded(vec3 p, vec3 shut, float near, float far) {
     vec3 C = p.x > 0.0 ? uBalls[0] : uBalls[1], a = p - C; float t = p.x > 0.0 ? uBlink.x : uBlink.y;
     t = bend(t, atan(a.x * sign(p.x), max(a.z, 1e-4)));
     vec3 q = a + shut * t; float ra = length(a), rb = length(a + shut);
-    float hold = smoothstep(far, near, min(ra, rb)) * step(0.0, a.z);
+    float hold = smoothstep(far * uEye.x, near * uEye.x, min(ra, rb)) * step(0.0, a.z);
     return C + q * mix(1.0, mix(ra, rb, t) / max(length(q), 1e-5), hold);
   }
 `;
@@ -48,6 +49,8 @@ export class Glance {
     uAim: { value: [new Vector2(), new Vector2()] },
     /** Colour of the lashes, and how thick they are. */
     uLash: { value: new Vector4(...DARK, 1) },
+    /** Size of the eyes, as a multiple, and how far their outer corners are turned up. */
+    uEye: { value: new Vector2(1, 0) },
   };
   constructor(private d: Lids) {
     d.balls.forEach((b, k) => this.own.uBalls.value[k].fromArray(b));
@@ -61,7 +64,7 @@ export class Glance {
     const [c, s, d, e] = [Math.cos(head.x), Math.sin(head.x), Math.cos(head.y), Math.sin(head.y)];
     const [hx, back] = [x * c - nz * s, nz * c + x * s];
     const [hy, hz] = [ny * d - back * e - 0.100, back * d + ny * e - 0.055];
-    return this.d.balls.map((b) => [Math.atan2(hx - b[0], hz - b[2]), Math.atan2(hy - b[1], Math.hypot(hx - b[0], hz - b[2]))]);
+    return this.own.uBalls.value.map((b) => [Math.atan2(hx - b.x, hz - b.z), Math.atan2(hy - b.y, Math.hypot(hx - b.x, hz - b.z))]);
   }
 
   /** The edges of the lids as they are now: the ball lies in their shade. */
@@ -101,12 +104,12 @@ export class Glance {
       glslVersion: GLSL3, side: DoubleSide, uniforms: u,
       vertexShader: /* glsl */ `
         ${carry}
-        uniform vec3 uBalls[2];
+        uniform vec3 uBalls[2]; uniform vec2 uEye;
         in float aEye;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL; flat out int vEye; flat out vec3 vFace;
         void main() {
           vEye = int(aEye + 0.5);
-          vec3 p = place(uBalls[vEye] + position * ${BALL.toFixed(4)});
+          vec3 p = place(uBalls[vEye] + position * ${BALL.toFixed(4)} * uEye.x);
           vIn = p; vL = position; vFace = mat3(modelMatrix) * turned(vec3(0.0, 0.10, 0.995));
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vN = mat3(modelMatrix) * turned(position);
@@ -114,7 +117,7 @@ export class Glance {
         }`,
       fragmentShader: /* glsl */ `
         ${light}
-        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2];
+        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec2 uEye;
         in vec3 vL; flat in int vEye; flat in vec3 vFace;
         void main() {
           dissolve();
@@ -124,7 +127,9 @@ export class Glance {
           float a = acos(clamp(dot(L, gaze), -1.0, 1.0)), soft = fwidth(a) + 0.012;
 
           /* Where between the lids this is, in millimetres: under the upper one, above the lower one, from the temple, from the nose. */
-          float az = atan(L.x, L.z), el = asin(clamp(L.y, -1.0, 1.0));
+          float slant = uEye.y * side, cs = cos(slant), sn = sin(slant);
+          vec3 M = vec3(L.x * cs + L.y * sn, L.y * cs - L.x * sn, L.z);   /* as it was before the eye was set aslant */
+          float az = atan(M.x, M.z), el = asin(clamp(M.y, -1.0, 1.0));
           float x = clamp((degrees(az) + 60.0) / 120.0 * ${(STEPS - 1).toFixed(1)}, 0.0, ${(STEPS - 1.001).toFixed(3)}); int i = int(x) + vEye * ${STEPS};
           vec2 lid = mix(uLid[i], uLid[i + 1], fract(x));
           float under = (lid.x - el) * 14.6, above = (el - lid.y) * 14.6;
@@ -221,6 +226,14 @@ export class Glance {
     }
     return { open, shut };
   }
+  private form: Mould | null = null;
+  /** The eyes are moved and turned as they are, lids and lashes with them. */
+  mould(form: Mould | null) {
+    this.form = form;
+    this.own.uBalls.value.forEach((v, k) => v.fromArray(pushed(this.d.balls[k], form?.push)));
+    this.own.uEye.value.set(form?.eye.size ?? 1, form?.eye.slant ?? 0);
+    this.fill?.(this.kind);
+  }
   private fill: ((kind: Fringe | null) => void) | null = null;
   private kind: Fringe | null = null;
   fringe(kind: Fringe | null) {
@@ -239,6 +252,8 @@ export class Glance {
     const index: number[] = [];
     const fill = (kind: Fringe | null) => {
       const now = this.knots(f, kind);
+      pushed(now.open, this.form?.push, now.open);
+      pushed(now.shut, this.form?.push, now.shut);
       for (let i = 0; i < n; i++) {
         const j = i % strand;
         const [a, b] = [j ? i - 1 : i, j < strand - 1 ? i + 1 : i];

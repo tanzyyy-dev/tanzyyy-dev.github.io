@@ -234,6 +234,9 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
   #wardrobe .mixer input[type='color']::-moz-color-swatch { border: 1px solid rgb(236 235 230 / 0.7); border-radius: 50%; }
   #wardrobe .mixer input:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
   #wardrobe .mixer button { font-size: 14px; }
+  /* A mark in the middle, where every one of these begins. */
+  #wardrobe .shaper { padding: 0 2px; grid-template-columns: repeat(auto-fit, minmax(230px, 270px)); --ramp: linear-gradient(90deg, transparent calc(50% - 1px), rgb(236 235 230 / 0.9) 0, rgb(236 235 230 / 0.9) calc(50% + 1px), transparent 0), rgb(236 235 230 / 0.16); }
+  #wardrobe .shaper label { grid-template-columns: 6.2em minmax(0, 1fr); }
   #wardrobe .tabs .door { margin-left: 8px; text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
   #wardrobe .acts button { font-size: 14px; }
   #wardrobe .acts .done { color: var(--ink); text-decoration: underline; text-underline-offset: 0.35em; text-decoration-thickness: 1px; }
@@ -375,6 +378,9 @@ const other = lang === 'en' ? '/mimei/' : '/en/mimei/';
     #wardrobe .mixer label { grid-column: 1; grid-template-columns: 4.4em minmax(0, 1fr); }
     #wardrobe .mixer input[type='color'] { grid-area: 1 / 2 / 3 / 3; width: 64px; height: 64px; }
     #wardrobe .mixer button { grid-area: 3 / 2; }
+    #wardrobe .shaper { grid-template-columns: minmax(0, 1fr); }
+    #wardrobe .shaper label { grid-template-columns: 6.6em minmax(0, 1fr); }
+    #wardrobe .shaper input[type='range'] { height: 38px; }
     [data-lang='ja'] #cry b { font-size: min(9 * var(--vh), 76px, var(--room) / 5); line-height: 76px; }
     [data-lang='ja'] #cry > span { margin-right: 8px; }
     [data-lang='ja'] #hint[data-beside='1'] { padding-right: 139px; }

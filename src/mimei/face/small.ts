@@ -1,14 +1,15 @@
 import {
-  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, type IUniform, type ShaderMaterialParameters,
+  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
-import type { Fringe, Mien } from '../wear/me';
+import type { Form, Fringe, Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
 import { cowl, loadCowl } from './cowl';
 import { Glance, turning, type Lids } from './glance';
+import { mould, normals, pushed, ways, type Mould } from './mould';
 import { bytes, decode } from './packed';
 import { carry, EYES, light } from './worn';
 
@@ -52,7 +53,7 @@ export class Small {
   readonly locks: Tresses;
   private tresses: Mesh<BufferGeometry, ShaderMaterial> | null = null;
   readonly tint = new Vector3(0.0100, 0.0068, 0.0054);
-  private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: new Vector2() }, uSmile: { value: 0.1 }, uBrows: { value: new Vector3() }, uMouth: { value: new Vector3() } };
+  private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: new Vector2() }, uSmile: { value: 0.1 }, uBrows: { value: new Vector3() }, uMouth: { value: new Vector3() }, uGap: { value: new Vector4(0, -0.0690, 0.0135, 0.0195) }, uCorner: { value: 0 } };
 
   /** The whole head for whoever takes the hood down, or only what a hood shows. */
   static async load(whole = false) {
@@ -97,10 +98,10 @@ export class Small {
   private face(f: Record<string, ArrayLike<number>>, u: Record<string, IUniform>) {
     const g = new BufferGeometry();
     g.setIndex(new BufferAttribute(f.tri as Uint32Array, 1));
-    g.setAttribute('position', new BufferAttribute(f.at as Float32Array, 3));
-    g.setAttribute('normal', new BufferAttribute(f.normal as Int8Array, 3, true));
-    g.setAttribute('aShut', new BufferAttribute(f.shut as Float32Array, 3));
-    g.setAttribute('aSmile', new BufferAttribute(f.smile as Float32Array, 3));
+    g.setAttribute('position', new BufferAttribute(Float32Array.from(f.at), 3));
+    g.setAttribute('normal', new BufferAttribute(normals(f.at, f.normal, 1 / 127, null), 3));
+    g.setAttribute('aShut', new BufferAttribute(Float32Array.from(f.shut), 3));
+    g.setAttribute('aSmile', new BufferAttribute(Float32Array.from(f.smile), 3));
     g.setAttribute('aUv', new BufferAttribute(f.uv as Uint16Array, 2, true));
     g.setAttribute('aTone', new BufferAttribute(f.tone as Uint8Array, 2, true));
     return new Mesh(g, new ShaderMaterial({
@@ -209,7 +210,9 @@ export class Small {
       const n = geometry.getAttribute('position').count;
       for (const [name, by] of Object.entries(f)) {
         const [to, way] = [`a${name[0].toUpperCase()}${name.slice(1)}`, by as Float32Array];
-        geometry.setAttribute(to, new BufferAttribute(way.subarray(0, n * 3), 3));
+        const own = way.subarray(0, n * 3);
+        this.moods.set(to, own);
+        geometry.setAttribute(to, new BufferAttribute(ways(this.data.at, own, this.form?.push), 3));
         // Behind the head come the lashes; each knot has two sides.
         const both = new Float32Array((way.length - n * 3) * 2);
         for (let i = 0; i < both.length; i++) both[i] = way[(n + Math.floor(i / 6)) * 3 + (i % 3)];
@@ -221,6 +224,39 @@ export class Small {
     }));
   }
   private held = 0;
+
+  private form: Mould | null = null;
+  private formed = '';
+  private moods = new Map<string, Float32Array>();
+  private back: { mesh: Mesh<BufferGeometry>; at: number[] } | null = null;
+  private combed: Tresses | null = null;
+  /** Another shape of the face. What it was made of is kept, so nothing adds up. */
+  mould(measures: Form | undefined) {
+    const key = JSON.stringify(measures ?? {});
+    if (key === this.formed || !this.group.children.length) return;
+    this.formed = key;
+    const before = this.form;
+    const form = (this.form = mould(measures));
+    const { at, normal, shut, smile } = this.data;
+    const { geometry } = this.group.children[0] as Mesh<BufferGeometry>;
+    const into = (g: BufferGeometry, name: string, fn: (out: Float32Array<ArrayBuffer>) => void) => {
+      const a = g.getAttribute(name) as BufferAttribute;
+      fn(a.array as Float32Array<ArrayBuffer>);
+      a.needsUpdate = true;
+    };
+    into(geometry, 'position', (out) => pushed(at, form?.push, out));
+    into(geometry, 'normal', (out) => normals(at, normal, 1 / 127, form?.push, out));
+    into(geometry, 'aShut', (out) => ways(at, shut, form?.push, out));
+    into(geometry, 'aSmile', (out) => ways(at, smile, form?.push, out));
+    for (const [name, way] of this.moods) into(geometry, name, (out) => ways(at, way, form?.push, out));
+    this.glance.mould(form);
+    const [middle, side] = [[0, -0.0690, 0.0135], [0.0195, -0.0690, 0.0135]].map((p) => pushed(p, form?.push));
+    this.own.uGap.value.set(middle[0], middle[1], middle[2], side[0] - middle[0]);
+    this.own.uCorner.value = side[1] - middle[1];
+    if (!form?.outline && !before?.outline) return;
+    if (this.back) into(this.back.mesh.geometry, 'position', (out) => pushed(this.back!.at, form?.outline, out));
+    if (this.tresses && this.combed) this.lay(this.combed, this.tresses.geometry);
+  }
 
   /** What closes the head under the hair, in the colour of the hair. */
   crown({ at, normal, tri, tone }: { at: number[]; normal: number[]; tri: number[]; tone: number[] }) {
@@ -234,6 +270,7 @@ export class Small {
     g.setAttribute('aUv', new BufferAttribute(new Float32Array(n * 2), 2));
     g.setAttribute('aTone', new BufferAttribute(new Float32Array(tone), 2));
     const cap = new Mesh(g, face.material);
+    this.back = { mesh: cap, at };
     cap.frustumCulled = false;
     this.group.add(cap);
   }
@@ -248,23 +285,17 @@ export class Small {
     this.tresses.geometry.dispose();
     this.tresses.geometry = this.ribbons(t);
   }
-  private ribbons({ knot, glow, knots, wide, spread }: Tresses) {
+  private ribbons(t: Tresses) {
+    const { knot, glow, knots, wide, spread } = t;
     this.own.uWide.value = wide;
     const n = knot.length / 3;
-    const at = new Float32Array(n * 6);
-    const way = new Float32Array(n * 6);
     const info = new Float32Array(n * 8);
     const more = new Float32Array(n * 2);
     const index: number[] = [];
     for (let i = 0; i < n; i++) {
       const j = i % knots;
-      const [a, b] = [j ? i - 1 : i, j < knots - 1 ? i + 1 : i];
       for (const side of [0, 1]) {
         const v = i * 2 + side;
-        for (let c = 0; c < 3; c++) {
-          at[v * 3 + c] = knot[i * 3 + c];
-          way[v * 3 + c] = (knot[b * 3 + c] - knot[a * 3 + c]) * 100;
-        }
         info.set([side * 2 - 1, j / (knots - 1), glow[i] / 255, (((i - j) / knots) * 0.618) % 1], v * 4);
         more[v] = spread ? spread[i] : 1;
       }
@@ -272,11 +303,27 @@ export class Small {
     }
     const g = new BufferGeometry();
     g.setIndex(index);
-    g.setAttribute('position', new BufferAttribute(at, 3));
-    g.setAttribute('aWay', new BufferAttribute(way, 3));
+    for (const name of ['position', 'aWay']) g.setAttribute(name, new BufferAttribute(new Float32Array(n * 6), 3));
+    this.lay(t, g);
     g.setAttribute('aInfo', new BufferAttribute(info, 4));
     g.setAttribute('aSpread', new BufferAttribute(more, 1));
     return g;
+  }
+  /** Where the locks lie: outside of the face, however wide that is. */
+  private lay(t: Tresses, g: BufferGeometry) {
+    this.combed = t;
+    const { knots } = t;
+    const knot = this.form?.outline ? pushed(t.knot, this.form.outline) : t.knot;
+    const [at, way] = ['position', 'aWay'].map((name) => g.getAttribute(name) as BufferAttribute);
+    for (let i = 0; i < knot.length / 3; i++) {
+      const j = i % knots;
+      const [a, b] = [j ? i - 1 : i, j < knots - 1 ? i + 1 : i];
+      for (let c = 0; c < 3; c++) {
+        at.array[i * 6 + c] = at.array[i * 6 + 3 + c] = knot[i * 3 + c];
+        way.array[i * 6 + c] = way.array[i * 6 + 3 + c] = (knot[b * 3 + c] - knot[a * 3 + c]) * 100;
+      }
+    }
+    at.needsUpdate = way.needsUpdate = true;
   }
   private shine(u: Record<string, IUniform>): ShaderMaterialParameters {
     return {
@@ -343,11 +390,11 @@ export class Small {
       glslVersion: GLSL3, side: DoubleSide, uniforms: u,
       vertexShader: /* glsl */ `
         ${carry}
-        uniform vec3 uMouth;
+        uniform vec3 uMouth; uniform float uCorner; uniform vec4 uGap;   /* where the lips meet, and half the width behind them */
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vAt;
         void main() {
           vAt = position.xy;
-          vec3 p = place(vec3(position.x * 0.015, -0.0690 - 0.004 * uMouth.z + position.y * (0.003 + 0.007 * uMouth.z), 0.0135 - 0.006 * position.x * position.x));
+          vec3 p = place(uGap.xyz + vec3(position.x * uGap.w, uCorner * position.x * position.x - 0.004 * uMouth.z + position.y * (0.003 + 0.007 * uMouth.z), -0.006 * position.x * position.x));
           vIn = p; vWorld = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * turned(vec3(0.0, 0.0, 1.0));
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
@@ -452,7 +499,7 @@ export class Small {
     this.resting -= dt;
     this.held += ((this.resting > 0 ? 1 : 0) - this.held) * k(5);
     // The lids go with the eyes: up with them and down with them.
-    const wide = OPEN - this.gaze.y * 0.9;
+    const wide = OPEN - (this.form?.eye.open ?? 0) - this.gaze.y * 0.9;
     const shut = Math.max(b * b * (3 - 2 * b), this.held);
     // Before the mirror a wink comes again and again.
     const winks = mien?.lids?.[0] === 1 && this.posing && this.shown % 3.2 > 2.0 ? 0 : 1;

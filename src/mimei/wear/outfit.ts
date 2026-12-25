@@ -6,7 +6,7 @@ import { EYES } from '../face/worn';
 import { shape, type Figure } from '../world/figure';
 import { OPEN_AIR } from '../world/loose';
 import { ARM, SOLID, sew } from './cut';
-import { FIRST, clothOf, tintOf, type Fringe, type Looks, type Mien } from './me';
+import { FIRST, clothOf, tintOf, type Form, type Fringe, type Looks, type Mien } from './me';
 import { comb, skull, type Skull, type Tresses } from './tresses';
 
 const KIND: Record<Looks['wear'], number> = { cloak: 0, down: 1, robe: 2, haori: 3, dress: 4 };
@@ -77,6 +77,9 @@ export class Outfit {
   }
   rest(seconds: number) {
     this.head.rest(seconds);
+  }
+  mould(form: Form | undefined) {
+    this.head.mould(form);
   }
   fringe(kind: Fringe | null) {
     this.head.fringe(kind);
