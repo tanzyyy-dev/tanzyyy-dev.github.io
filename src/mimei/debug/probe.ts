@@ -1,4 +1,4 @@
-import type { WebGLRenderer, WebGLRenderTarget } from 'three';
+import type { Object3D, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { hash, inspect, nameOf, type Drawn } from './inspect';
 import type { Journal } from './journal';
 
@@ -14,6 +14,8 @@ const BEAT = 30;
  */
 export class Probe {
   frames = 0;
+  /** Of these only one is drawn, or none. The passes that make the picture are always drawn. */
+  alone: { of: Set<Object3D>; now: Object3D | null } | null = null;
   private known = new Set<string>();
   private subject = '';
   private texts = new WeakMap<WebGLShader, string>();
@@ -50,6 +52,7 @@ export class Probe {
     };
     const draw = gl.renderBufferDirect;
     gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+      if (this.alone && object !== this.alone.now && this.alone.of.has(object)) return;
       const target = gl.getRenderTarget() as WebGLRenderTarget | null;
       const key = `${geometry.id}:${material.id}:${target?.texture.id ?? 0}`;
       if (this.known.has(key)) {
@@ -89,6 +92,22 @@ export class Probe {
       if (sync) this.fence = { sync, frame: this.frames };
     }
     this.book.count(now);
+  }
+
+  /** Settles when the card has finished everything it was given. Asks now and then and never blocks. */
+  async finished(ms = 10e3) {
+    const { c } = this;
+    const sync = c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) return false;
+    c.flush();
+    const end = performance.now() + ms;
+    let done = false;
+    while (!done && !c.isContextLost() && performance.now() < end) {
+      await new Promise((r) => setTimeout(r, 30));
+      done = c.getSyncParameter(sync, c.SYNC_STATUS) === c.SIGNALED;
+    }
+    c.deleteSync(sync);
+    return done && !c.isContextLost();
   }
 
   /** Asks the card whether something was wrong. That makes it wait, so only between two parts of a test. */
