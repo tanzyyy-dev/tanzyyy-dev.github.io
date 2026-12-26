@@ -133,8 +133,9 @@ function index(cut: Head[]) {
     el('h1', { textContent: '未明 デバッグ' }),
     el('p', { textContent: `build ${build}。この画面はWebGLを使いません。描画は、各試験のページで「開始」を押すまで始まりません。` }),
     el('p', { className: 'warn', textContent: '試験はPCと同じ画質で描きます。iPadではブラウザ全体の表示が乱れることがあります。始める前に、ほかのページで入力中のものを保存してください。' }),
-    ...(cut.length ? [fallen(cut)] : []),
+    ...(cut.length ? [fallen(cut)] : runs[0]?.status === 'lost' ? [el('p', { className: 'warn', textContent: '前回の試験で描画が失われました。まだブラウザを完全に終了していなければ、次の試験の前に終了して開き直してください。' })] : []),
     el('h2', { textContent: '1. 単独の試験' }),
+    el('div', {}, link('軽い顔を1つずつ確かめる（近距離）', { test: 'face', view: 'near', step: '1' }), link('軽い顔を1つずつ確かめる（通常距離）', { test: 'face', view: 'far', step: '1' })),
     ...[...groups].flatMap(([group, list]) => [el('p', { textContent: group }), el('div', {}, ...list.map(([k, label]) => link(label, { test: k })))]),
     el('p', { textContent: 'シェーダー' }), el('div', {}, link('すべてコンパイルだけする', { test: 'shader' })),
     el('p', { textContent: '続けて行う（1つずつ別のページで描き、異常があれば止まります）' }),
@@ -155,7 +156,7 @@ function index(cut: Head[]) {
   );
 }
 const fallen = (cut: Head[]) => el('div', {},
-  el('p', { className: 'warn', textContent: '終わらずに途切れた試験があります。表示が乱れているときは、Safariを完全に終了してから開き直してください。記録は残っています。' }),
+  el('p', { className: 'warn', textContent: '終わらずに途切れた試験があります。表示が乱れているときは、ブラウザを完全に終了してから開き直してください。記録は残っています。' }),
   ...cut.map((h) => record(h, true)));
 
 /* ----------------------------------------------------------------- test */
@@ -180,10 +181,10 @@ function ask(name: string, parts: NonNullable<ReturnType<typeof partsOf>>, cut: 
     el('p', { textContent: `test=${name}` }),
     ...(cut.length ? [fallen(cut)] : []),
     el('p', { textContent: `描き方: ${q.get('pipe') === 'direct' ? '画面へ直接（中間の画像と後処理なし）' : '共通品質（HDR、MSAA、反射、ブルーム、光芒）'}${q.get('off') ? `、外したもの: ${q.get('off')}` : ''}` }),
-    el('p', { textContent: `見方: ${views().map((v) => ({ far: '通常距離', near: '近距離', finale: '終幕のカメラ' })[v]).join('、')}、それぞれ${seconds()}秒` }),
+    el('p', { textContent: `見方: ${views().map((v) => ({ far: '通常距離', near: '近距離', finale: '終幕のカメラ' })[v]).join('、')}、それぞれ${seconds()}秒${q.has('step') ? '。先に、描くものを1つずつにして、GPUが描き終えたのを確かめながら進む' : ''}` }),
     el('div', {}, button('開始', () => void run(name, parts), 'go'), link('一覧へ', {})),
     el('h2', { textContent: '条件を変える' }),
-    el('div', {}, el('a', { href: go({ time: 'long' }), textContent: '長時間（各100秒）' }), el('a', { href: go({ pipe: 'direct' }), textContent: '画面へ直接描く' }),
+    el('div', {}, el('a', { href: go({ step: '1' }), textContent: '1つずつ確かめながら描く' }), el('a', { href: go({ time: 'long' }), textContent: '長時間（各100秒）' }), el('a', { href: go({ pipe: 'direct' }), textContent: '画面へ直接描く' }),
       ...['samples', 'half', 'mirror', 'bloom', 'rays'].map((k) => el('a', { href: go({ off: k }), textContent: `${k} を外す` })), el('a', { href: go({ fence: '0' }), textContent: 'GPUの完了確認なし' })),
     ...(last && !cut.length ? [el('h2', { textContent: '前回の記録' }), record(last)] : []),
   );
@@ -318,9 +319,27 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
       };
       for (const v of views()) {
         [which, since] = [v, 0];
+        // One at a time: whatever is under way when the picture is lost is what lost it. A loss is told late, so there is a rest after each.
+        if (q.has('step')) for (const o of [null, ...list]) {
+          probe.alone = { of: new Set(list), now: o };
+          await phase(`only ${o ? nameOf(o) : 'the passes'} ${v}`, 60e3, async () => {
+            since = 0;
+            last = performance.now();
+            gl.setAnimationLoop(draw);
+            await until(90, 0);
+            gl.setAnimationLoop(null);
+            const well = await probe!.finished();
+            // The page is about to be told.
+            if (gl.getContext().isContextLost()) await new Promise(() => {});
+            if (!well) throw new Late('the card did not finish');
+            await new Promise((go) => setTimeout(go, 500));
+          });
+          probe.alone = null;
+        }
+        since = 0;
         await phase(`first picture ${v}`, 30e3, async () => {
           last = performance.now();
-          if (frames) return until(1, 0);
+          if (frames && !q.has('step')) return until(1, 0);
           draw(last + 16);
           await new Promise((r) => requestAnimationFrame(r));
           gl.setAnimationLoop(draw);
@@ -340,6 +359,13 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
     const err = e as Error;
     bench?.engine.gl.setAnimationLoop(null);
     book.note('exception', `${err.message}\n${err.stack ?? ''}`.slice(0, 1500));
+    // Asking the same canvas again makes no new context. One that is gone before anything was drawn says nothing about this test.
+    const dead = !bench && !lost && ((canvas.getContext('webgl2') as WebGL2RenderingContext | null)?.isContextLost() ?? true);
+    if (dead) {
+      lost = true;
+      book.note('no working WebGL', 'gone before anything was drawn: left over from an earlier fall');
+      book.close('lost', 'WebGL did not work before the test began');
+    }
     book.close(err instanceof Late ? 'timeout' : 'error', err.message);
   }
   await book.sure();
@@ -356,7 +382,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
   queue.list = [];
   page(
     el('h1', { textContent: well ? '最後まで描画できました' : '試験が止まりました' }),
-    ...(lost ? [el('p', { className: 'warn', textContent: '描画が失われました。Safariを完全に終了してから、このページを開き直してください。記録は残っています。' })] : []),
+    ...(lost ? [el('p', { className: 'warn', textContent: '描画が失われました。ブラウザを完全に終了してから、このページを開き直してください。終了しないまま行った試験は、描く前に止まります。記録は残っています。' })] : []),
     ...(h ? [record(h, true)] : [el('p', { textContent: '記録を保存できませんでした。' })]),
     el('div', {}, link('一覧へ', {}), link('同じ試験', Object.fromEntries([...q].filter(([k]) => k !== 'debug')))),
   );
