@@ -14,8 +14,8 @@ const BEAT = 30;
  */
 export class Probe {
   frames = 0;
-  /** Of these only one is drawn, or none. The passes that make the picture are always drawn. */
-  alone: { of: Set<Object3D>; now: Object3D | null } | null = null;
+  /** Of these only some are drawn, or none. The passes that make the picture are always drawn. */
+  alone: { of: Set<Object3D>; now: Set<Object3D> } | null = null;
   private known = new Set<string>();
   private subject = '';
   private texts = new WeakMap<WebGLShader, string>();
@@ -52,7 +52,7 @@ export class Probe {
     };
     const draw = gl.renderBufferDirect;
     gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-      if (this.alone && object !== this.alone.now && this.alone.of.has(object)) return;
+      if (this.alone?.of.has(object) && !this.alone.now.has(object)) return;
       const target = gl.getRenderTarget() as WebGLRenderTarget | null;
       const key = `${geometry.id}:${material.id}:${target?.texture.id ?? 0}`;
       if (this.known.has(key)) {
