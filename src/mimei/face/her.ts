@@ -18,7 +18,12 @@ export interface Parts {
   eyes: EyeData;
   lash: LashData;
 }
+/** What the fine face is made of. */
+export const FINE = ['skin', 'eyes', 'lashes', 'hair', 'loose', 'hood'] as const;
+export type Fine = (typeof FINE)[number];
 export interface HerOptions {
+  /** Nothing but these pieces is made, for finding a fault. The others are missing then. */
+  only?: readonly Fine[];
   shade: Shade;
   texture?: number;
   detail?: Detail;
@@ -36,6 +41,8 @@ export const picture = (t: Texture, srgb: boolean) => {
 export function createHer(parts: Parts, o: HerOptions) {
   const { d } = parts,
     { shade } = o;
+  /** Whoever leaves something out must not ask for it afterwards. */
+  const made = <T>(name: Fine, make: () => T): T => (!o.only || o.only.includes(name) ? make() : (undefined as T));
   mood.uBallL.value.fromArray(d.meta.ballL);
   mood.uBallR.value.fromArray(d.meta.ballR);
   const middle = new Vector3().fromArray(d.meta.ballL).add(new Vector3().fromArray(d.meta.ballR)).multiplyScalar(0.5);
@@ -50,7 +57,7 @@ export function createHer(parts: Parts, o: HerOptions) {
       .multiplyScalar(r)
       .add(new Vector3().fromArray(k ? d.meta.ballR : d.meta.ballL));
   });
-  const skin = createSkin(d, {
+  const skin = made('skin', () => createSkin(d, {
       corners,
       size: o.texture ?? 1024,
       skin: parts.skin,
@@ -61,15 +68,19 @@ export function createHer(parts: Parts, o: HerOptions) {
       fold: parts.fold,
       foldWindow: parts.foldWindow,
       shade,
-    }),
-    eyes = createEyes(parts.eyes, [d.meta.ballL, d.meta.ballR], shade),
-    lash = createLashes(parts.lash, shade);
-  const hair = createHair(o.hair, { shade, detail: o.detail ?? FULL }),
-    fine = createHair(o.fine, { fine: true, shade, detail: o.detail ?? FULL });
+    })),
+    eyes = made('eyes', () => createEyes(parts.eyes, [d.meta.ballL, d.meta.ballR], shade)),
+    lash = made('lashes', () => createLashes(parts.lash, shade));
+  const hair = made('hair', () => createHair(o.hair, { shade, detail: o.detail ?? FULL })),
+    fine = made('loose', () => createHair(o.fine, { fine: true, shade, detail: o.detail ?? FULL }));
   const inner = new Group(),
     group = new Group();
   inner.position.copy(middle).negate();
-  inner.add(skin.mesh, eyes.group, lash.mesh, hair.mesh, fine.mesh);
+  for (const [name, m] of [['skin', skin?.mesh], ['eyes', eyes?.group], ['lashes', lash?.mesh], ['hair', hair?.mesh], ['loose', fine?.mesh]] as const) {
+    if (!m) continue;
+    m.name = `portrait-${name}`;
+    inner.add(m);
+  }
   group.add(inner);
   const g = [new Vector3(0, 0, 1), new Vector3(0, 0, 1)],
     C = [new Vector3().fromArray(d.meta.ballL), new Vector3().fromArray(d.meta.ballR)],
@@ -99,17 +110,15 @@ export function createHer(parts: Parts, o: HerOptions) {
       }
       mood.uBlink.value = blink;
       mood.uSmile.value = smile;
-      eyes.set(g, blink, smile);
-      eyes.group.visible = blink < 0.995;
+      eyes?.set(g, blink, smile);
+      if (eyes) eyes.group.visible = blink < 0.995;
     },
     /** Before every picture: where she is, how fine a pixel is, and the light in the skin (`fresh` false: as it was). */
     prepare(gl: WebGLRenderer, w: number, h: number, fresh = true) {
       inner.updateWorldMatrix(true, false);
       place(inner.matrixWorld);
-      lash.uniforms.uPixel.value.set(w, h);
-      hair.uniforms.uPixel.value.set(w, h);
-      fine.uniforms.uPixel.value.set(w, h);
-      if (fresh) skin.update(gl);
+      for (const p of [lash, hair, fine]) p?.uniforms.uPixel.value.set(w, h);
+      if (fresh) skin?.update(gl);
     },
   };
 }

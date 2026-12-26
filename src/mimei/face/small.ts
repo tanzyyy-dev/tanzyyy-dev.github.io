@@ -6,6 +6,7 @@ import { gpu } from '../core/gpu';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
 import type { Act } from '../world/figure';
+import { PIECES } from '../core/watch';
 import type { Form, Fringe, Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
@@ -58,8 +59,8 @@ export class Small {
   private own = { uOpen: { value: 0 }, uHair: { value: this.tint }, uWide: { value: 0.0022 }, uHead: { value: this.head }, uGaze: { value: new Vector3(0, 0, 1) }, uBlink: { value: new Vector2() }, uSmile: { value: 0.1 }, uBrows: { value: new Vector3() }, uMouth: { value: new Vector3() }, uGap: { value: new Vector4(0, -0.0690, 0.0135, 0.0195) }, uCorner: { value: 0 }, uDusk: { value: 0 } };
 
   /** The whole head for whoever takes the hood down, or only what a hood shows. */
-  static async load(whole = false) {
-    const [raw, skin, hood] = await Promise.all([bytes(whole ? '/mimei/face/whole.bin' : '/mimei/face/small.bin'), bytes('/mimei/face/small.webp'), whole ? null : loadCowl()]);
+  static async load(whole = false, only?: readonly string[]) {
+    const [raw, skin, hood] = await Promise.all([bytes(whole ? '/mimei/face/whole.bin' : '/mimei/face/small.bin'), bytes('/mimei/face/small.webp'), whole || (only && !only.includes('hood')) ? null : loadCowl()]);
     const picture = new Texture(await createImageBitmap(new Blob([skin], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     picture.flipY = false;
     picture.colorSpace = SRGBColorSpace;
@@ -87,11 +88,13 @@ export class Small {
   private lashes: Mesh<BufferGeometry> | null = null;
   private make: ((u: Record<string, IUniform>) => Mesh)[];
 
-  /** Put on under the hood whose movements it shares. */
-  wear(hood: Record<string, IUniform>) {
+  /** Put on under the hood whose movements it shares. `only`: nothing but these pieces is made, for finding a fault. */
+  wear(hood: Record<string, IUniform>, only?: readonly string[]) {
     const u = { ...hood, ...this.own, ...this.glance.own };
-    for (const make of this.make.splice(0)) {
+    for (const [i, make] of this.make.splice(0).entries()) {
+      if (only && !only.includes(PIECES[i])) continue;
       const mesh = make(u);
+      mesh.name = `face-${PIECES[i]}`;
       mesh.frustumCulled = false;
       this.group.add(mesh);
     }

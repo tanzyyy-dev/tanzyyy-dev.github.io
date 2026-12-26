@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { gpu, off } from '../core/gpu';
+import { gpu, off, rule } from '../core/gpu';
 import type { View } from '../core/rig';
 import type { Stage } from '../stage';
 import { SCENE, UP, frame, moment, rad, type Finale } from './scene';
@@ -48,6 +48,6 @@ export class Gentle implements Finale {
   /** The size of the picture is looked after as everywhere else. */
   pace(ms: number) {
     // A new size means new pictures for everything, and this is the worst moment for it.
-    return gpu.half && this.s.settings.quality === 'auto' && this.s.engine.pace(ms);
+    return !rule.common && gpu.half && this.s.settings.quality === 'auto' && this.s.engine.pace(ms);
   }
 }

@@ -18,6 +18,8 @@ interface Kept {
   forgiven: number;
   finale: 'gentle' | 'still' | null;
   tried: Record<string, 'ok' | 'bad'>;
+  /** The picture was lost: nothing is drawn again before somebody asks for it. */
+  halt: boolean;
   /** When the face was drawn here without harm: what fell before that no longer counts. */
   passed: number;
 }
@@ -31,12 +33,16 @@ export interface Log { build: string; from: number; steps: [step: string, ms: nu
  * orderly manner. Whoever finds a mark did not get beyond that step.
  */
 export class Watch {
-  private kept: Kept = { open: null, risk: false, falls: [], forgiven: 0, finale: null, tried: {}, passed: 0 };
+  private kept: Kept = { open: null, risk: false, falls: [], forgiven: 0, finale: null, tried: {}, halt: false, passed: 0 };
   readonly log: Log;
   /** What the visit before this one saw, if it was cut off. */
   readonly before: Log | null;
   /** The last visit was cut off. */
   readonly fallen: boolean;
+  /** The picture was lost or the page closed, and nobody has asked for it since. */
+  readonly halted: boolean;
+  /** Told every step as well. */
+  tell: ((step: string) => void) | null = null;
   /** Opened carefully: something was cut off within a day. */
   readonly careful: boolean;
   /** Here the face has brought the whole browser down: nothing of the kind is drawn before a trial. */
@@ -63,6 +69,7 @@ export class Watch {
     else if (old.length) this.note(old.some((k) => k === 'mimei-heavy' || k === 'mimei-load') || strict ? 'finale' : 'before', false);
     this.kept.open = null;
     this.kept.risk = false;
+    this.halted = this.kept.halt === true;
     this.careful = this.kept.falls.some((f) => !f.step.startsWith('trial:') && f.at > this.kept.forgiven && this.now() - f.at < DAY && this.now() >= f.at);
     if (last && Array.isArray(last.steps) && (this.fallen || last.lost)) this.write('mimei-log-before', last);
     this.before = this.read<Log>('mimei-log-before');
@@ -73,6 +80,7 @@ export class Watch {
   /** What comes next. Written down before it is done. */
   step(name: string) {
     if (this.over) return;
+    this.tell?.(name);
     // What else is going on must not cover up which item a trial was at.
     if (this.step_.startsWith('trial') && !name.startsWith('trial')) return;
     this.step_ = name;
@@ -108,9 +116,20 @@ export class Watch {
     if (this.over) return;
     this.log.lost = true;
     this.note(this.step_, true);
+    this.kept.halt = true;
     this.over = true;
     this.left();
     this.write('mimei-log', this.log);
+  }
+  /** Nothing is drawn, however often the page is opened, before somebody asks for it. */
+  hold() {
+    this.kept.halt = true;
+    this.save();
+  }
+  /** Somebody has asked for the picture again. */
+  agree() {
+    this.kept.halt = false;
+    this.save();
   }
   private note(step: string, lost: boolean) {
     const item = /^trial:(.+)/.exec(step)?.[1];
