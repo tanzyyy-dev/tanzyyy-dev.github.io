@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBuf
 import { qualityOf, share } from '../src/mimei/core/engine';
 import { asked, commonFor, endingOf, everywhere, gpuOf, levelOf } from '../src/mimei/core/gpu';
 import { asked as wanted, inspect, type Drawn } from '../src/mimei/debug/inspect';
+import { Hunt, HUNT } from '../src/mimei/debug/hunt';
 import { Journal } from '../src/mimei/debug/journal';
 import { Tail } from '../src/mimei/debug/tail';
 
@@ -123,4 +124,23 @@ test('museum: the last moments before a loss tell what moved, and even what is n
   assert.deepEqual(told.still, { uStill: [1, 2, 3] });
   tail.begin();
   assert.deepEqual(tail.pace(), { pictures: 0, meanMs: 0, slowestMs: 0 });
+});
+
+test('museum: a hunt goes on where it was, makes no try twice, and does not count one that drew nothing', () => {
+  const s = shelf();
+  const a = new Hunt(s);
+  assert.equal(a.next, 0);
+  a.begin(0, 'r0');
+  // The browser is gone, and with it the page.
+  const b = new Hunt(s);
+  assert.equal(b.next, 1);
+  b.begin(1, 'r1');
+  b.undo(1);
+  assert.equal(new Hunt(s).next, 1);
+  for (let i = 1; i < HUNT.tries.length; i++) b.begin(i, `r${i}`);
+  assert.equal(new Hunt(s).next, null);
+  const told = b.text([{ id: 'r0', test: 'face', query: '', build: '', started: 0, at: 2900, status: 'lost', begun: 'go on near', ended: '', open: ['go on near'], facts: {}, count: { frames: 121 }, entries: 0, dropped: 0 }]);
+  assert.match(told, /^1\. [^\n]+\n   LOST after 2\.9s \| last begun: go on near/);
+  b.again();
+  assert.equal(new Hunt(s).next, 0);
 });

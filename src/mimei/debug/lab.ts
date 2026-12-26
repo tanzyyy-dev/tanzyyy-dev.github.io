@@ -3,6 +3,7 @@ import { qualityOf } from '../core/engine';
 import { asked, gpu, settle } from '../core/gpu';
 import { Bench, VIEWS, type Thing, type Which } from './bench';
 import { about } from './follow';
+import { Hunt, HUNT, simpler } from './hunt';
 import { drawn, estimate, inspect, nameOf, type Drawn } from './inspect';
 import { Journal, vault, type Head } from './journal';
 import { PARTS, SETS, partsOf } from './parts';
@@ -26,6 +27,9 @@ const shelf = (() => {
 const safe = vault();
 const build = document.body.dataset.build ?? '';
 const QUEUE = 'mimei-debug-queue';
+const hunt = new Hunt(shelf);
+/** Which try of the hunt this page is. */
+const turn = q.has('hunt') ? Number(q.get('hunt')) : null;
 
 const CSS = `
   html, body { overflow: auto !important; height: auto; background: #101113; }
@@ -122,6 +126,30 @@ const onward = (names: string[]) => {
   location.assign(href({ test: names[0] }));
 };
 const line = (names: string[]) => () => onward(names);
+/** The next try of the hunt, on a page of its own. */
+const chase = () => {
+  if (hunt.next === null) return location.assign(href({}));
+  queue.list = [];
+  sessionStorage.setItem(TICKET, `hunt:${hunt.next}`);
+  location.assign(href(hunt.query(hunt.next)));
+};
+/** Where the hunt has got to. */
+function hunting(lost: boolean) {
+  const { next } = hunt;
+  const told = shelf ? hunt.text(Journal.list(shelf)) : '';
+  const pre = el('pre', { textContent: told });
+  const b: HTMLButtonElement = button('調査の結果をコピー', () => void copy(b, told, pre), next === null ? 'go' : '');
+  const some = hunt.runs.length > 0;
+  return el('div', {},
+    el('h2', { textContent: `調査: ${HUNT.name}（${next ?? HUNT.tries.length} / ${HUNT.tries.length}）` }),
+    el('p', { textContent: next === null ? '全部終わりました。結果をコピーしてください。' : `次は「${HUNT.tries[next][0]}」。1つ約25秒で、描けたら自動で次へ進みます。落ちたら、ブラウザを完全に終了し、このページを開いて「続ける」を押してください。` }),
+    ...(lost && next !== null ? [el('p', { className: 'warn', textContent: 'まだブラウザを完全に終了していなければ、先に終了してください。' })] : []),
+    el('div', {}, ...(next === null ? [] : [button(some ? '続ける' : '調査を始める', chase, 'go')]), ...(some ? [b, button('最初からやり直す', () => {
+      hunt.again();
+      location.assign(href({}));
+    })] : [])),
+    ...(some ? [pre] : []));
+}
 
 /* ---------------------------------------------------------------- index */
 
@@ -135,6 +163,7 @@ function index(cut: Head[]) {
     el('p', { textContent: `build ${build}。この画面はWebGLを使いません。描画は、各試験のページで「開始」を押すまで始まりません。` }),
     el('p', { className: 'warn', textContent: '試験はPCと同じ画質で描きます。iPadではブラウザ全体の表示が乱れることがあります。始める前に、ほかのページで入力中のものを保存してください。' }),
     ...(cut.length ? [fallen(cut)] : runs[0]?.status === 'lost' ? [el('p', { className: 'warn', textContent: '前回の試験で描画が失われました。まだブラウザを完全に終了していなければ、次の試験の前に終了して開き直してください。' })] : []),
+    hunting(runs[0]?.status === 'lost' || cut.length > 0),
     el('h2', { textContent: '1. 単独の試験' }),
     el('div', {}, link('A. 軽い顔を1つずつ、次に1つずつ増やす（約3分）', { test: 'face', view: 'near', step: 'long' }), link('B. 軽い顔を、動きを止めて描く（1分）', { test: 'face', view: 'near', hold: '1', time: '60' }), link('C. 顔のない主人公だけを長く描く（1分）', { test: 'figure', view: 'near', time: '60' })),
     ...[...groups].flatMap(([group, list]) => [el('p', { textContent: group }), el('div', {}, ...list.map(([k, label]) => link(label, { test: k })))]),
@@ -204,7 +233,8 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
   const canvas = el('canvas', { id: 'bench' });
   const state = el('div', { id: 'state' });
   document.body.replaceChildren(canvas, state);
-  const say = (s: string) => (state.textContent = `${name}\n${s}`);
+  if (turn !== null) hunt.begin(turn, book.id);
+  const say = (s: string) => (state.textContent = `${turn === null ? name : `${turn + 1} / ${HUNT.tries.length}　${HUNT.tries[turn]?.[0]}`}\n${s}`);
   book.facts({ device: about(), picture: { ...quality, pipe: direct ? 'direct' : 'common' }, features: { ...gpu }, leftOut: [...wish.off] });
 
   let bench: Bench | null = null;
@@ -223,6 +253,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
     const why = (e as WebGLContextEvent).statusMessage || 'no reason given';
     book.note('context lost', why);
     book.note('last pictures', tail.tell());
+    book.facts({ pace: tail.pace() });
     if (bench) {
       const faults = drawn(bench.engine.scene).flatMap((o) => inspect(o).faults.map((f) => `${nameOf(o)}: ${f}`));
       book.note('data at the loss', faults.length ? faults : 'nothing wrong found');
@@ -275,6 +306,14 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
     const all: Object3D[] = [engine.scene];
     engine.scene.updateMatrixWorld(true);
     const list = all.flatMap(drawn);
+    const named = (k: string) => {
+      const names = (q.get(k) ?? '').split(',').filter(Boolean);
+      return list.filter((o) => names.some((n) => nameOf(o).endsWith(`-${n}`)));
+    };
+    for (const how of ['dull', 'plain'] as const) for (const o of named(how)) simpler(o, how);
+    /** Only these are drawn at all. */
+    const shown = q.has('show') ? { of: new Set<Object3D>(list), now: new Set<Object3D>(named('show')) } : null;
+    probe.alone = shown;
     const check = (when: string) => {
       const now = all.flatMap(drawn);
       const faults = now.flatMap((o) => inspect(o).faults.map((f) => `${nameOf(o)}: ${f}`));
@@ -352,7 +391,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
             await new Promise((go) => setTimeout(go, 500));
           });
           book.note(`pace ${what}`, tail.pace());
-          probe.alone = null;
+          probe.alone = shown;
         }
         tail.begin();
         since = 0;
@@ -365,6 +404,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
           return until(1, 0);
         });
         await phase(`go on ${v}`, Math.max(60e3, seconds() * 4e3), () => until(Math.min(120, seconds() * 24), seconds()));
+        book.facts({ pace: tail.pace() });
         probe.errors(v);
       }
       gl.setAnimationLoop(null);
@@ -384,6 +424,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
       lost = true;
       book.note('no working WebGL', 'gone before anything was drawn: left over from an earlier fall');
       book.close('lost', 'WebGL did not work before the test began');
+      if (turn !== null) hunt.undo(turn);
     }
     book.close(err instanceof Late ? 'timeout' : 'error', err.message);
   }
@@ -394,6 +435,10 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
   const next = queue.list;
   // Given back before the next page asks for its own.
   if (!lost) bench?.engine.gl.dispose();
+  if (well && turn !== null) {
+    chase();
+    return;
+  }
   if (well && next.length) {
     onward(next);
     return;
@@ -402,7 +447,8 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
   page(
     el('h1', { textContent: well ? '最後まで描画できました' : '試験が止まりました' }),
     ...(lost ? [el('p', { className: 'warn', textContent: '描画が失われました。ブラウザを完全に終了してから、このページを開き直してください。終了しないまま行った試験は、描く前に止まります。記録は残っています。' })] : []),
-    ...(h ? [record(h, true)] : [el('p', { textContent: '記録を保存できませんでした。' })]),
+    ...(turn === null ? [] : [hunting(lost)]),
+    ...(h ? [record(h, turn === null)] : [el('p', { textContent: '記録を保存できませんでした。' })]),
     el('div', {}, link('一覧へ', {}), link('同じ試験', Object.fromEntries([...q].filter(([k]) => k !== 'debug')))),
   );
 }
@@ -418,7 +464,7 @@ async function open() {
     index(cut);
     return;
   }
-  const row = !cut.length && ticket === test;
+  const row = !cut.length && ticket === (turn === null ? test : `hunt:${turn}`);
   if (row) void run(test!, parts);
   else {
     queue.list = [];
