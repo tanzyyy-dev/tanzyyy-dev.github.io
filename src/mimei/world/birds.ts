@@ -3,6 +3,7 @@ import {
   OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3,
 } from 'three';
 import { clamp, ease, mix } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { block, carve, egg, facing, limb, smin, type P } from './carve';
@@ -75,7 +76,7 @@ function shape() {
 
 const feathers = () => new ShaderMaterial({
   glslVersion: GLSL3, side: DoubleSide, uniforms: uniforms({}),
-  vertexShader: /* glsl */ `
+  vertexShader: /* glsl */ `${SAFE}
     in vec3 aInfo; in vec4 aPlace; in vec4 aPose; in vec4 aLean;
     out vec3 vWorld; out vec3 vN; out vec3 vForm; out vec3 vInfo; out float vTone;
     mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
@@ -92,7 +93,7 @@ const feathers = () => new ShaderMaterial({
           float a = aPose.y - 0.35 * aInfo.y * cos(aPose.w), r = (abs(p.x) - 0.036) * aPose.x;
           p.x = aInfo.z * (0.036 + r * cos(a)); p.y += r * sin(a);
           p.z = mix(-0.03, p.z, aPose.x);
-          n = normalize(vec3(-aInfo.z * sin(a), cos(a), 0.0));
+          n = unit(vec3(-aInfo.z * sin(a), cos(a), 0.0));
         } else {
           p.z += aPose.z * aInfo.y;
           /* The folded wings are only there while the others are not. */
@@ -112,7 +113,7 @@ const feathers = () => new ShaderMaterial({
     ${GLSL}
     in vec3 vWorld; in vec3 vN; in vec3 vForm; in vec3 vInfo; in float vTone; out vec4 outColor;
     void main() {
-      vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+      vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
       if (vInfo.x > 0.5 && dot(N, V) < 0.0) N = -N;
       vec3 grey = vec3(0.215, 0.240, 0.285), c = grey;
       float x = abs(vForm.x);
@@ -121,12 +122,12 @@ const feathers = () => new ShaderMaterial({
         float back = (0.09 - vForm.z) / 0.15;
         c = mix(vec3(0.34, 0.37, 0.42), vec3(0.060, 0.064, 0.075), max(smoothstep(0.62, 0.95, vInfo.y), smoothstep(0.80, 0.96, back)));
       } else {
-        float folded = smoothstep(0.046, 0.056, x) * smoothstep(0.07, 0.03, vForm.z);
+        float folded = smoothstep(0.046, 0.056, x) * (1.0 - smoothstep(0.03, 0.07, vForm.z));
         c = mix(c, vec3(0.36, 0.39, 0.44), folded);
         /* Two dark bars across the folded wing, and a dark end of the tail. */
         float s = vForm.z + (vForm.y - 0.14) * 0.6;
-        c *= 1.0 - 0.80 * folded * max(smoothstep(0.010, 0.006, abs(s + 0.060)), smoothstep(0.010, 0.006, abs(s + 0.096)));
-        c *= 1.0 - 0.72 * smoothstep(-0.180, -0.192, vForm.z);
+        c *= 1.0 - 0.80 * folded * max(1.0 - smoothstep(0.006, 0.010, abs(s + 0.060)), 1.0 - smoothstep(0.006, 0.010, abs(s + 0.096)));
+        c *= 1.0 - 0.72 * (1.0 - smoothstep(-0.192, -0.180, vForm.z));
         float head = smoothstep(0.232, 0.244, vForm.y);
         float neck = smoothstep(0.165, 0.195, vForm.y) * (1.0 - head) * smoothstep(0.03, 0.06, vForm.z);
         /* The neck changes its colour with the eye that looks at it. */
@@ -135,10 +136,10 @@ const feathers = () => new ShaderMaterial({
         c = mix(c, vec3(0.115, 0.135, 0.170), head);
         c = mix(c, vec3(0.050), smoothstep(0.137, 0.142, vForm.z) * head);
         float eye = length(vec2(vForm.z - 0.116, vForm.y - 0.261)) ;
-        if (x > 0.012) c = mix(c, vec3(0.75, 0.20, 0.04), smoothstep(0.0072, 0.0058, eye)), c = mix(c, vec3(0.005), smoothstep(0.0040, 0.0028, eye));
+        if (x > 0.012) c = mix(c, vec3(0.75, 0.20, 0.04), 1.0 - smoothstep(0.0058, 0.0072, eye)), c = mix(c, vec3(0.005), 1.0 - smoothstep(0.0028, 0.0040, eye));
       }
       if (vInfo.x < 1.5) c = vTone > 0.72 ? mix(c, vec3(0.62, 0.60, 0.57), 0.78) : vTone > 0.45 ? c * vec3(1.02, 0.80, 0.66) : c;
-      vec3 E = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * N.y) * 1.2 + atmosphere(normalize(vec3(N.x, 0.04, N.z) + 1e-4)) * 1.35 * (1.0 - 0.4 * abs(N.y));
+      vec3 E = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * N.y) * 1.2 + atmosphere(unit(vec3(N.x, 0.04, N.z) + 1e-4)) * 1.35 * (1.0 - 0.4 * abs(N.y));
       float sun = sat(dot(N, uSunDir));
       /* Thin feathers let the sun through. */
       if (vInfo.x > 0.5 && vInfo.x < 1.5) sun = max(sun, 0.45 * sat(-dot(N, uSunDir)));
@@ -153,17 +154,17 @@ const feathers = () => new ShaderMaterial({
 const shades = () => new ShaderMaterial({
   glslVersion: GLSL3, transparent: true, depthWrite: false, uniforms: uniforms({}),
   blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-  vertexShader: /* glsl */ `
+  vertexShader: /* glsl */ `${SAFE}
     uniform vec3 uSunDir; in vec4 aPlace; in vec4 aLean; out vec2 vQ; out float vDark;
     void main() {
       vQ = position.xy * 2.0; vDark = aLean.w;
-      vec2 away = -normalize(uSunDir.xz + 1e-4), side = vec2(-away.y, away.x);
+      vec2 away = -unit(uSunDir.xz + 1e-4), side = vec2(-away.y, away.x);
       vec2 p = away * (position.y * 0.62 + 0.16) + side * position.x * 0.26;
       gl_Position = projectionMatrix * viewMatrix * vec4(aPlace.xyz + vec3(p.x, 0.022, p.y), 1.0);
     }`,
-  fragmentShader: /* glsl */ `
+  fragmentShader: /* glsl */ `${SAFE}
     precision highp float; in vec2 vQ; in float vDark; out vec4 outColor;
-    void main() { float a = 0.62 * vDark * smoothstep(1.0, 0.1, length(vQ)); if (a < 0.004) discard; outColor = vec4(0.0, 0.0, 0.0, a); }`,
+    void main() { float a = 0.62 * vDark * (1.0 - smoothstep(0.1, 1.0, length(vQ))); if (a < 0.004) discard; outColor = vec4(0.0, 0.0, 0.0, a); }`,
 });
 
 /* ------------------------------------------------------------ the flock far away */
@@ -197,7 +198,7 @@ function flock() {
   const own = uniforms({ uLead: { value: new Vector3() }, uWay: { value: 0 }, uShown: { value: 0 } });
   const mesh = new Mesh(g, new ShaderMaterial({
     glslVersion: GLSL3, side: DoubleSide, transparent: true, depthWrite: false, uniforms: own,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       uniform float uTime; uniform vec3 uLead; uniform float uWay;
       in float aOut; in vec4 aSeat; out vec3 vWorld;
       void main() {

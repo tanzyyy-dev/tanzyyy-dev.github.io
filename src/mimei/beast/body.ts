@@ -1,5 +1,6 @@
 import { GLSL3, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { clamp, ease, mix } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { OPEN_AIR } from '../world/loose';
 import { GIANT } from './form';
@@ -536,7 +537,7 @@ function bend(a: V, c: V, upper: number, lower: number, pole: V, out: V) {
 export function stoneOfTheBeast(own: ReturnType<typeof uniforms>) {
   return new ShaderMaterial({
     glslVersion: GLSL3, uniforms: own,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       in vec2 aInfo;
       out vec3 vWorld; out vec3 vN; out vec2 vUv; out vec2 vInfo;
       void main() {
@@ -551,19 +552,19 @@ export function stoneOfTheBeast(own: ReturnType<typeof uniforms>) {
       in vec3 vWorld; in vec3 vN; in vec2 vUv; in vec2 vInfo; out vec4 outColor;
       const vec3 FIRE = vec3(1.0, 0.40, 0.11);
       void main() {
-        /* The mirror looks up from below: it must not see what lies under the water. */
-        if (cameraPosition.y < uPlane && vWorld.y < uPlane - 0.02) discard;
-        vec3 N = normalize(vN);
-        vec3 V = normalize(cameraPosition - vWorld);
-        float dist = distance(cameraPosition, vWorld) / uGrain;
+        vec3 N = unit(vN);
+        vec3 V = unit(cameraPosition - vWorld);
+        float dist = distance(cameraPosition, vWorld) / max(uGrain, 1e-3);
         vec4 wide = texture(uNoise, vUv * 0.055);
         vec4 near = texture(uNoise, vUv * 0.23);
         vec4 fine = texture(uNoise, vUv * 1.1);
-        float close = smoothstep(26.0, 6.0, dist);
-        vec3 T = normalize(abs(N.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), N));
+        /* The mirror looks up from below: it must not see what lies under the water. */
+        if (cameraPosition.y < uPlane && vWorld.y < uPlane - 0.02) discard;
+        float close = 1.0 - smoothstep(6.0, 26.0, dist);
+        vec3 T = unit(abs(N.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), N));
         vec3 B = cross(N, T);
         vec2 slope = (wide.rg - 0.5) * 0.35 + (near.rg - 0.5) * 0.75 + (fine.rg - 0.5) * 0.7 * close;
-        vec3 n = normalize(N - T * slope.x - B * slope.y);
+        vec3 n = unit(N - T * slope.x - B * slope.y);
 
         vec3 albedo = mix(vec3(0.056, 0.057, 0.062), vec3(0.40, 0.392, 0.376), uPale);
         albedo *= 1.0 + 0.8 * (wide.b - 0.5) + 0.5 * (near.b - 0.5) + 0.3 * (fine.b - 0.5) * close;
@@ -571,7 +572,7 @@ export function stoneOfTheBeast(own: ReturnType<typeof uniforms>) {
 
         vec3 E = (openSky(n) * vInfo.x + openSun(n) * smoothstep(0.1, 0.5, vInfo.x)) * uAmbient;
         /* The ring of light around the black sun stands behind it and draws its edges. */
-        E += uEclipse.x * vec3(1.05, 1.12, 1.25) * pow(sat(dot(n, uSunDir) * 0.62 + 0.38), 2.0) * vInfo.x;
+        E += uEclipse.x * vec3(1.05, 1.12, 1.25) * sq(sat(dot(n, uSunDir) * 0.62 + 0.38)) * vInfo.x;
         E += lampLight(vWorld, n);
         vec3 c = albedo * E;
         vec3 R = reflect(-V, n);
@@ -581,7 +582,7 @@ export function stoneOfTheBeast(own: ReturnType<typeof uniforms>) {
 
         /* Fire shows where stones face each other, and through the veins. */
         float heat = vInfo.y;
-        float vein = smoothstep(0.045, 0.0, abs(near.b - 0.5)) * smoothstep(0.42, 0.62, wide.b) + near.a * 0.7;
+        float vein = (1.0 - smoothstep(0.0, 0.045, abs(near.b - 0.5))) * smoothstep(0.42, 0.62, wide.b) + near.a * 0.7;
         float beat = 0.82 + 0.18 * sin(uTime * 2.1 + vWorld.y * 0.8) * sin(uTime * 3.3 + vWorld.x);
         vec3 glow = FIRE * uFire * beat * (heat * heat * (0.75 + 1.1 * near.b) * 1.25 + vein * (0.10 + 1.5 * heat));
         glow = mix(glow, vec3(1.0, 0.80, 0.55), 0.0) + vec3(1.0, 0.86, 0.66) * uFlash * (0.16 + 0.8 * F);
@@ -593,7 +594,7 @@ export function stoneOfTheBeast(own: ReturnType<typeof uniforms>) {
 function eyeball(own: ReturnType<typeof uniforms>) {
   return new ShaderMaterial({
     glslVersion: GLSL3, uniforms: own,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       out vec3 vWorld; out vec3 vN; out vec3 vAt;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = mat3(modelMatrix) * normal; vAt = position; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
@@ -601,11 +602,11 @@ function eyeball(own: ReturnType<typeof uniforms>) {
       uniform float uEye;
       in vec3 vWorld; in vec3 vN; in vec3 vAt; out vec4 outColor;
       void main() {
-        vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+        vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
         /* A dark, wet eye with the sky in it; awake, it burns. */
         vec3 R = reflect(-V, N);
         vec3 c = vec3(0.012, 0.008, 0.006) + atmosphere(vec3(R.x, abs(R.y), R.z)) * (0.05 + 0.5 * pow(1.0 - sat(dot(N, V)), 4.0));
-        c += vec3(1.6) * smoothstep(0.985, 0.996, dot(N, normalize(V + vec3(0.25, 0.75, 0.1))));
+        c += vec3(1.6) * smoothstep(0.985, 0.996, dot(N, unit(V + vec3(0.25, 0.75, 0.1))));
         float ring = length(vAt.xy);
         vec3 fire = mix(vec3(1.0, 0.86, 0.58) * 5.0, vec3(1.0, 0.36, 0.08) * 3.0, smoothstep(0.1, 0.9, ring));
         outColor = vec4(develop(c, vWorld) * (1.0 - uEye) + fire * uEye, 1.0);

@@ -111,6 +111,12 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 - `romp/touch.ts` holds what is asked of the dog and what her hands do meanwhile. The dog's paw goes to where her palm really is, never to where it was asked to be. A new wish needs an entry in `WISHES` and `LONG`, a gesture, a pose and its word in both languages.
 - Her body is always clothed; nothing is modelled under the clothes.
 
+## Shaders
+
+- Compiling is not being correct. Before writing or changing GLSL read `manual/mimei-shaders.md`: what GLSL ES 3.00 leaves undefined, how it is written here (`unit`, `sq`, `angle` from `core/safe.ts`, edges in order, derivatives before `discard`), and what to ask in a review.
+- After such a change run `npm run mimei:audit`. Every new material or scene has to come up in `scripts/mimei/shaders/tour.ts`, and what the audit cannot prove is guarded in the shader rather than promised in `bounds.ts`.
+- No device of a visitor is a test bench: ask for a trial on a real one only when the audit, the tests and the comparison of pictures are done and the question cannot be answered here, and then once for everything.
+
 ## Sparing the graphics card
 
 Every device is to get the same picture, the one made for computers. A crash is a fault to be found, not a reason to lower the quality, leave a part out or show pictures in its place. Say that memory or power was short only when it was measured. A part that proves to be the cause is written anew so that it looks the same.

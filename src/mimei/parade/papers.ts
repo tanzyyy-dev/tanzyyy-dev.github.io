@@ -1,4 +1,5 @@
 import { BufferAttribute, GLSL3, Mesh, ShaderMaterial, SphereGeometry, type BufferGeometry } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { whale } from '../deep/whale';
 import { block, carve, egg, geometry, limb, smin, type Field, type P } from '../world/carve';
@@ -224,7 +225,7 @@ function washi(own: object, hoop: number, instanced = false) {
   return new ShaderMaterial({
     glslVersion: GLSL3, uniforms: uniforms({ uPower: { value: 1 }, uSwim: { value: [0, 0, 0] }, uPhase: { value: 0 }, ...own }),
     defines: { HOOP: hoop.toFixed(3) },
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       uniform vec3 uSwim; uniform float uPhase; uniform float uPower;
       in vec3 aTone; in float aLum;
       ${instanced ? 'in vec4 aLight;' : ''}
@@ -232,7 +233,7 @@ function washi(own: object, hoop: number, instanced = false) {
       void main() {
         vec3 p = position;
         /* Fish and whales move from the shoulders back; wings only at their ends. */
-        float back = smoothstep(1.6, -2.6, p.z);
+        float back = 1.0 - smoothstep(-2.6, 1.6, p.z);
         p.x += sin(uPhase + p.z * uSwim.z) * uSwim.x * back * (1.0 + back);
         p.y += uSwim.z > 0.0 ? sin(uPhase + p.z * uSwim.z) * uSwim.y * back * (1.0 + back) : sin(uPhase) * uSwim.y * p.x * p.x;
         mat4 m = modelMatrix;
@@ -246,13 +247,13 @@ function washi(own: object, hoop: number, instanced = false) {
       ${GLSL}
       in vec3 vWorld; in vec3 vN; in vec3 vP; in vec3 vTone; in float vLum; out vec4 outColor;
       void main() {
-        vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
-        vec3 w = abs(N); w /= w.x + w.y + w.z;
+        vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
+        vec3 w = abs(N); w /= max(w.x + w.y + w.z, 1e-4);
         vec4 fibre = texture(uNoise, vP.zy * 0.7) * w.x + texture(uNoise, vP.xz * 0.7) * w.y + texture(uNoise, vP.xy * 0.7) * w.z;
         /* Hoops of bamboo stand between the light and the paper. */
         float q = abs(fract(vP.y / HOOP) - 0.5) * HOOP;
         float px = fwidth(vP.y) + 0.004;
-        float hoop = smoothstep(0.012 + px, 0.0, HOOP * 0.5 - q) * 0.012 / (0.012 + px * 0.35);
+        float hoop = (1.0 - smoothstep(0.0, 0.012 + px, HOOP * 0.5 - q)) * 0.012 / (0.012 + px * 0.35);
         float lit = vLum * (0.84 + 0.42 * (fibre.b - 0.5)) * (1.0 - 0.62 * hoop) * mix(0.5, 1.0, sat(dot(N, V)));
         /* Thick colour lets less through, and warms what comes. */
         vec3 tone = max(vTone, vec3(0.0));

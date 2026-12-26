@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, GLSL3, Mesh, ShaderMaterial, type IUniform } from 'three';
 import { clamp } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { block, egg, facing, limb, open, smin, surface, type Field, type P } from '../world/carve';
 import { OPEN_AIR } from '../world/loose';
@@ -171,14 +172,14 @@ export class Clothes {
     this.mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({
       glslVersion: GLSL3,
       uniforms: uniforms({ ...moving, uKind: this.kind, uCloth: { value: this.dye[0] }, uLine: { value: this.dye[1] } }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${bones(count)}
         in vec3 aCloth;
         out vec3 vWorld; out vec3 vN; out vec3 vRest; out vec3 vWay; out vec3 vCloth;
         void main() {
           mat4 m = held();
           vec4 w = m * vec4(position, 1.0);
-          vWorld = w.xyz; vN = normalize(mat3(m) * normal); vRest = position; vWay = normal; vCloth = aCloth;
+          vWorld = w.xyz; vN = unit(mat3(m) * normal); vRest = position; vWay = normal; vCloth = aCloth;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
@@ -187,10 +188,10 @@ export class Clothes {
         uniform float uFluff; uniform int uKind; uniform vec3 uCloth, uLine;
         in vec3 vWorld; in vec3 vN; in vec3 vRest; in vec3 vWay; in vec3 vCloth; out vec4 outColor;
         const float TURN = 6.2831853;
-        float edge(float d) { float w = fwidth(d) * 0.8 + 1e-4; return smoothstep(w, -w, d); }
+        float edge(float d) { float w = fwidth(d) * 0.8 + 1e-4; return (1.0 - smoothstep(-w, w, d)); }
         void main() {
-          if (cameraPosition.y < uPlane && vWorld.y < uPlane) discard;
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), P = vRest;
+          bool gone = cameraPosition.y < uPlane && vWorld.y < uPlane;
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld), P = vRest;
           vec3 way = abs(vWay);
           vec2 q = way.y > max(way.x, way.z) ? P.xz : way.x > way.z ? P.zy : P.xy;
           vec4 wide = texture(uNoise, q * 0.11), fine = texture(uNoise, q * 1.3);
@@ -214,13 +215,11 @@ export class Clothes {
             float h = P.y - 2.98;
             print = edge(max(-h, h - 0.34 * t)) * step(P.y, 3.6) * step(P.z, 0.75);
             print = max(print, edge(abs(h + 0.055) - 0.018) * step(P.z, 0.75));
-            if (vWay.y > 0.3) {
-              vec2 c = vec2(P.x, P.z + 0.55);
-              float r = length(c), a = atan(c.x, c.y);
-              float slab = abs(mod(a + TURN / 14.0, TURN / 7.0) - TURN / 14.0);
-              print = max(print, edge(max(abs(r - 0.56) - 0.115, slab * r - 0.185)));
-              print = max(print, edge(r - 0.12));
-            }
+            vec2 c = vec2(P.x, P.z + 0.55);
+            float r = length(c), a = angle(c.x, c.y);
+            float slab = abs(mod(a + TURN / 14.0, TURN / 7.0) - TURN / 14.0);
+            float ring = max(edge(max(abs(r - 0.56) - 0.115, slab * r - 0.185)), edge(r - 0.12));
+            if (vWay.y > 0.3) print = max(print, ring);
             print = max(print, smoothstep(-0.02, 0.0, along + 0.05) * step(0.02, vCloth.z));
             print *= 1.0 - lining;
           } else {
@@ -233,20 +232,20 @@ export class Clothes {
           if (uKind == 2) albedo = mix(albedo, uLine * 0.55 + uCloth * 0.2, lining);
           if (uKind == 3) albedo = mix(albedo, uCloth * 0.6, lining);
           /* The weave. */
-          float near = smoothstep(0.03, 0.006, px);
+          float near = 1.0 - smoothstep(0.006, 0.03, px);
           vec2 thread = q * 60.0;
           float weave = 0.5 + 0.5 * sin(thread.x) * sin(thread.y);
           albedo *= mix(1.0, uKind == 4 ? 1.0 : 0.80 + 0.36 * weave, near) * (1.0 + 0.24 * (fine.b - 0.5));
           float wet = 1.0 - uFluff;
           albedo *= mix(1.0, uKind == 4 ? 0.95 : 0.5, wet);
-          vec3 T = normalize(cross(vec3(0.0, 1.0, 0.02), N)), B = cross(N, T);
+          vec3 T = unit(cross(vec3(0.0, 1.0, 0.02), N)), B = cross(N, T);
           vec2 slope = (wide.rg - 0.5) * 0.45 + (fine.rg - 0.5) * (uKind == 4 ? 0.10 : 0.28) * near;
-          vec3 n = normalize(N - T * slope.x - B * slope.y);
+          vec3 n = unit(N - T * slope.x - B * slope.y);
           float free = vCloth.x;
           float bright = smoothstep(0.35, 1.0, uDawn) * (1.0 - uEclipse.x);
           vec3 E = openSky(n) * free + openSun(n) * (1.0 - uEclipse.x) * smoothstep(0.1, 0.55, free) + lampLight(vWorld, n);
           /* Light that comes through at the edges. */
-          float rim = pow(1.0 - sat(dot(n, V)), 3.0) * pow(sat(0.5 - 0.5 * dot(V, uSunDir)), 2.0);
+          float rim = pow(1.0 - sat(dot(n, V)), 3.0) * sq(sat(0.5 - 0.5 * dot(V, uSunDir)));
           E += vec3(2.4, 1.35, 0.75) * bright * rim * 0.8 * free;
           vec3 c = albedo * E;
           vec3 R = reflect(-V, n);
@@ -256,6 +255,7 @@ export class Clothes {
           c += atmosphere(vec3(R.x, abs(R.y), R.z)) * ((uKind == 4 ? 0.10 : 0.012) + (uKind == 4 ? 0.8 : 0.22) * F + 0.2 * wet * F) * free;
           if (uKind == 4) c += vec3(2.2, 1.3, 0.8) * bright * pow(sat(dot(R, uSunDir)), 60.0) * free;
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
+          if (gone) discard;
         }`,
     }));
     this.mesh.visible = false;

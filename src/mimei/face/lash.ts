@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, GLSL3, Mesh, ShaderMaterial, Vector2 } from 'three';
+import { SAFE } from '../core/safe';
 import { FACE, mood } from './head';
 import { around, MIRROR, type Shade } from './light';
 
@@ -55,29 +56,29 @@ export function createLashes({ n, k, info, pts }: LashData, shade: Shade) {
       transparent: true,
       depthWrite: false,
       uniforms,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         in vec3 aClosed; in vec3 aTan; in vec3 aTanC; in vec3 aShift; in vec4 aWay; ${lidsOnly}
         uniform vec2 uPixel; out float vCover; out float vU; out vec3 vN; out vec3 vT; out float vSeed; out float vSide; out float vUpper;
         out vec3 vWorld;
         void main() {
           float near; vec3 p = lids(position, aClosed, uBlink, near) + aShift * uSmile;
-          vec3 T = normalize(mix(normalize(aTan), normalize(aTanC), uBlink)); vec4 w = modelMatrix * vec4(p, 1.0); mat3 m = mat3(modelMatrix);
-          T = normalize(m * T); vec3 V = normalize(cameraPosition - w.xyz); vec3 side = cross(T, V); float sl = length(side); side /= max(sl, 1e-4);
-          float u = aWay.y, wide = mix(0.000094, 0.000022, pow(u, 1.25)) * (aWay.w > 0.5 ? 1.0 : 0.62) * (0.8 + 0.4 * aWay.z) * mix(mix(1.0, 0.80,
+          vec3 T = unit(mix(unit(aTan), unit(aTanC), uBlink)); vec4 w = modelMatrix * vec4(p, 1.0); mat3 m = mat3(modelMatrix);
+          T = unit(m * T); vec3 V = unit(cameraPosition - w.xyz); vec3 side = cross(T, V); float sl = length(side); side /= max(sl, 1e-4);
+          float u = aWay.y, wide = mix(0.000094, 0.000022, pow(max(u, 0.0), 1.25)) * (aWay.w > 0.5 ? 1.0 : 0.62) * (0.8 + 0.4 * aWay.z) * mix(mix(1.0, 0.80,
             aWay.w), 1.30, smoothstep(0.5, 1.0, uBlink) * aWay.w);
           /* seen from above they cover one another and look fuller */
-          float dist = -(viewMatrix * w).z, px = 2.0 * dist / (projectionMatrix[1][1] * uPixel.y); float real = max(wide, px * 1.25);
+          float dist = -(viewMatrix * w).z, px = 2.0 * dist / max(projectionMatrix[1][1] * uPixel.y, 1.0); float real = max(max(wide, px * 1.25), 1e-7);
           vCover = wide / real; w.xyz += side * aWay.x * real * 0.5 + V * 0.00006; vUpper = aWay.w; vU = u; vSeed = aWay.z; vSide = aWay.x; vT = T;
           vN = V; vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
         }
       `,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         precision highp float; precision highp sampler2D; ${MIRROR} ${shade.glsl} in float vCover; in float vU; in vec3 vN; in vec3 vT;
         in float vSeed; in float vSide; in float vUpper; in vec3 vWorld; uniform float uBlink; out vec4 o;
         void main() {
-          vec3 T = normalize(vT), V = normalize(vN); vec3 N = normalize(V - T * dot(T, V) + 1e-4);
+          vec3 T = unit(vT), V = unit(vN); vec3 N = unit(V - T * dot(T, V) + 1e-4);
           vec3 base = vec3(0.0085, 0.0058, 0.0050) * (0.7 + 0.8 * vSeed);
-          vec3 c = base * evenly(N) * 1.2 + base * sunFast(vWorld, V) * (0.25 + 0.75 * sqrt(max(0.0, 1.0 - pow(dot(T, uSunDir), 2.0)))) + evenly(N) *
+          vec3 c = base * evenly(N) * 1.2 + base * sunFast(vWorld, V) * (0.25 + 0.75 * sqrt(max(0.0, 1.0 - sq(dot(T, uSunDir))))) + evenly(N) *
             0.0013 * smoothstep(0.0, 0.5, vU);
           float a = vCover * mix(0.45, mix(0.80, 1.0, uBlink), vUpper) * (1.0 - 0.75 * smoothstep(0.72, 1.0, vU)) * (1.0 - 0.35 * vSide * vSide);
           c *= veilAt(vWorld); o = vec4(finish(c, vWorld), a);

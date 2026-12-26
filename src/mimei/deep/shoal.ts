@@ -1,5 +1,6 @@
 import { BufferAttribute, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3, Vector4 } from 'three';
 import { clamp, ease } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { mulberry } from '../world/kit';
@@ -47,7 +48,7 @@ export class Shoal extends Gathering {
     g.instanceCount = count;
     const mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, uniforms: this.own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         #define PI 3.14159265359
         uniform float uTime; uniform vec4 uHome; uniform vec4 uGuest; uniform float uSwim; uniform float uStir;
         in vec4 aSeed; out vec3 vWorld; out vec3 vN; out vec2 vQ;
@@ -70,13 +71,13 @@ export class Shoal extends Gathering {
           return p;
         }
         void main() {
-          vec3 c = way(uSwim), f = normalize(way(uSwim + 0.12) - c + 1e-5);
-          vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), f)), up = cross(f, side);
+          vec3 c = way(uSwim), f = unit(way(uSwim + 0.12) - c + 1e-5);
+          vec3 side = unit(cross(vec3(0.0, 1.0, 0.0), f)), up = cross(f, side);
           float size = 0.19 + 0.14 * aSeed.y;
           vec3 p = position;
           float beat = sin(uTime * (9.0 + 5.0 * aSeed.y) + aSeed.y * 60.0 + p.z * 5.0);
-          p.x += beat * 0.075 * smoothstep(0.3, -0.5, p.z);
-          vec3 n = normalize(vec3(sign(position.x + 1e-4 * beat) * 0.9 + beat * 0.2, position.y * 3.0, 0.25 * beat));
+          p.x += beat * 0.075 * (1.0 - smoothstep(-0.5, 0.3, p.z));
+          vec3 n = unit(vec3(sign(position.x + 1e-4 * beat) * 0.9 + beat * 0.2, position.y * 3.0, 0.25 * beat));
           mat3 m = mat3(side, up, f);
           vWorld = c + m * (p * size); vN = m * n; vQ = position.yz;
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
@@ -87,14 +88,14 @@ export class Shoal extends Gathering {
         in vec3 vWorld; in vec3 vN; in vec2 vQ; out vec4 outColor;
         void main() {
           if (hash12(floor(gl_FragCoord.xy)) > smoothstep(1.0, 3.4, distance(vWorld, cameraPosition))) discard;
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
           if (dot(N, V) < 0.0) N = -N;
           /* Scales are small mirrors: dark from most sides, bright from one. */
           vec3 R = reflect(-V, N);
           float up = pow(sat(R.y * 0.5 + 0.55), 5.0);
-          vec3 c = mix(vec3(0.030, 0.060, 0.080), vec3(0.20, 0.30, 0.34), smoothstep(0.10, -0.10, vQ.x)) * waterLight(vWorld, N) * 2.2;
+          vec3 c = mix(vec3(0.030, 0.060, 0.080), vec3(0.20, 0.30, 0.34), 1.0 - smoothstep(-0.10, 0.10, vQ.x)) * waterLight(vWorld, N) * 2.2;
           c += vec3(0.30, 0.66, 0.78) * up * 0.42;
-          c += lampLight(vWorld, N) * 0.55 * pow(sat(dot(N, normalize(V + normalize(uLamp - vWorld)))), 12.0);
+          c += lampLight(vWorld, N) * 0.55 * pow(sat(dot(N, unit(V + unit(uLamp - vWorld)))), 12.0);
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));

@@ -2,6 +2,7 @@ import {
   BufferAttribute, BufferGeometry, CanvasTexture, CustomBlending, DoubleSide, GLSL3, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OneFactor,
   OneMinusSrcAlphaFactor, ShaderMaterial,
 } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Lang, Text } from '../ui/text';
 import { START, axisAngle, onAxis } from './plan';
@@ -138,13 +139,13 @@ export function carved(map: CanvasTexture, slots: number) {
       uRead: { value: new Float32Array(slots) },
       uCarve: { value: 0.86 },
     }),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       in float aSlot;
       uniform float uGlow[${slots}]; uniform float uRead[${slots}]; uniform float uWord;
       out vec2 vUv; out vec3 vWorld; out float vGlow; out float vRead;
       void main() {
         vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
-        int i = int(aSlot + 0.5);
+        int i = clamp(int(aSlot + 0.5), 0, ${slots - 1});
         vGlow = uGlow[i];
         vRead = max(uRead[i], uWord);
         gl_Position = projectionMatrix * viewMatrix * w;

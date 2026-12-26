@@ -3,6 +3,7 @@ import {
   Vector3, type Vector3Like,
 } from 'three';
 import { clamp, ease, mix } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Spray } from '../world/spray';
 import { block, carve, geometry, open } from '../world/carve';
@@ -42,7 +43,7 @@ export class Marks {
     g.instanceCount = 0;
     this.mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         in vec4 aAt; /* x, z, radius, how far the moment has come (0 to 1) */
         in vec4 aLook; /* kind, strength, angle, length */
         out vec2 vQ; out vec4 vLook; out float vT; out vec3 vWorld; out float vR;
@@ -68,41 +69,41 @@ export class Marks {
         void main() {
           int kind = int(vLook.x + 0.5);
           float grain = texture(uNoise, vWorld.xz * 0.21).b, fine = texture(uNoise, vWorld.xz * 0.9).b;
+          vec2 way = vWorld.xz - vec2(uTime * 0.5, uTime * 0.9);
+          float tongues = texture(uNoise, way * 0.09).b * 0.7 + texture(uNoise, way * 0.31 + 0.4).b * 0.5;
           float a = 0.0;
           if (kind == 4) {
             /* The way it is going to run, scratched by its claws. */
-            float edge = smoothstep(0.045, 0.0, abs(abs(vQ.x) - 0.95 + 0.05 * grain));
-            float claw = smoothstep(0.10, 0.0, abs(abs(vQ.x) - 0.30)) + smoothstep(0.08, 0.0, abs(vQ.x)) + smoothstep(0.08, 0.0, abs(abs(vQ.x) - 0.62));
+            float edge = 1.0 - smoothstep(0.0, 0.045, abs(abs(vQ.x) - 0.95 + 0.05 * grain));
+            float claw = (1.0 - smoothstep(0.0, 0.10, abs(abs(vQ.x) - 0.30))) + (1.0 - smoothstep(0.0, 0.08, abs(vQ.x))) + (1.0 - smoothstep(0.0, 0.08, abs(abs(vQ.x) - 0.62)));
             float run = fract(vQ.y * 0.16 - uTime * 1.9 + 0.10 * abs(vQ.x));
-            float ends = smoothstep(0.0, 2.0, vQ.y) * smoothstep(vLook.w, vLook.w - 3.0, vQ.y);
+            float ends = smoothstep(0.0, 2.0, vQ.y) * (1.0 - smoothstep(vLook.w - 3.0, vLook.w, vQ.y));
             a = (edge * 0.9 + claw * pow(run, 3.0) * (0.35 + 1.1 * vT) * (0.5 + fine) + 0.05 + 0.12 * vT * vT) * ends;
           } else if (kind == 5) {
             /* All of the sea but for one circle: first a glow that closes in on it, then fire. */
             float d = length(vQ) * vR, r = vLook.w;
             float from = length(vWorld.xz - vec2(${ARENA.x.toFixed(1)}, ${ARENA.z.toFixed(1)}));
-            float burns = step(1.0, vT), near = vT * vT;
-            vec2 way = vWorld.xz - vec2(uTime * 0.5, uTime * 0.9);
-            float tongues = texture(uNoise, way * 0.09).b * 0.7 + texture(uNoise, way * 0.31 + 0.4).b * 0.5;
-            float reach = smoothstep(mix(24.0, 0.0, near), mix(30.0, 0.7, near), d - r);
-            a = reach * (0.03 + 0.16 * near * tongues + burns * (0.02 + 1.15 * pow(tongues, 4.0)));
-            a += burns * smoothstep(1.1, 0.0, d - r) * 0.3 * (0.4 + tongues);
-            a *= step(r, d) * smoothstep(${ARENA.r.toFixed(1)}, ${(ARENA.r - 0.8).toFixed(1)}, from);
-            float rim = smoothstep(0.10, 0.02, abs(d - r + 0.06)) * (0.75 + 0.25 * sin(uTime * 5.0)) + 0.05 * step(d, r);
+            float burns = step(1.0, vT), near = min(vT * vT, 1.0);
+            float reach = smoothstep(0.0, mix(6.0, 0.7, near), d - r - mix(24.0, 0.0, near));
+            a = reach * (0.03 + 0.16 * near * tongues + burns * (0.02 + 1.15 * pow(max(tongues, 0.0), 4.0)));
+            a += burns * (1.0 - smoothstep(0.0, 1.1, d - r)) * 0.3 * (0.4 + tongues);
+            a *= step(r, d) * (1.0 - smoothstep(${(ARENA.r - 0.8).toFixed(1)}, ${ARENA.r.toFixed(1)}, from));
+            float rim = (1.0 - smoothstep(0.02, 0.10, abs(d - r + 0.06))) * (0.75 + 0.25 * sin(uTime * 5.0)) + 0.05 * step(d, r);
             outColor = vec4((FIRE * a * 1.4 + vec3(1.0, 0.92, 0.80) * rim * 1.3) * vLook.y * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
             return;
           } else {
             float d = length(vQ);
-            float wide = 0.030 + 0.05 / vR;
-            float ring = smoothstep(wide, 0.0, abs(d - 0.97 + 0.02 * grain));
+            float wide = 0.030 + 0.05 / max(vR, 1e-3);
+            float ring = 1.0 - smoothstep(0.0, wide, abs(d - 0.97 + 0.02 * grain));
             /* The filling reaches the outline exactly when the blow falls. */
             float t = vT * vT * (1.5 - 0.5 * vT);
-            float fill = smoothstep(t + 0.02, t - 0.10, d) * step(d, 1.0);
-            float front = smoothstep(0.09, 0.0, abs(d - t)) * step(d, 1.0) * step(0.02, vT);
+            float fill = (1.0 - smoothstep(t - 0.10, t + 0.02, d)) * step(d, 1.0);
+            float front = (1.0 - smoothstep(0.0, 0.09, abs(d - t))) * step(d, 1.0) * step(0.02, vT);
             if (kind == 0) {
               float p = pads(vQ);
-              a = ring * 1.1 + smoothstep(0.05, -0.10, p) * (0.20 + 1.1 * vT) * (0.55 + 0.7 * grain) + fill * 0.16 + front * 0.6;
+              a = ring * 1.1 + (1.0 - smoothstep(-0.10, 0.05, p)) * (0.20 + 1.1 * vT) * (0.55 + 0.7 * grain) + fill * 0.16 + front * 0.6;
             } else if (kind == 3) {
-              float turn = atan(vQ.y, vQ.x) * 1.9099 + uTime * 2.2 * vLook.w;
+              float turn = angle(vQ.y, vQ.x) * 1.9099 + uTime * 2.2 * vLook.w;
               a = ring * (0.35 + 0.9 * smoothstep(0.35, 0.65, abs(fract(turn) - 0.5) * 2.0)) + smoothstep(0.72, 1.0, d) * step(d, 1.0) * 0.16;
             } else a = ring * 1.05 + fill * (0.22 + 0.25 * grain) + front * 0.8;
           }
@@ -155,7 +156,7 @@ export class Walls {
     g.instanceCount = 0;
     this.mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: 2, transparent: true, depthWrite: false, uniforms: uniforms({ uFoam: { value: 1 } }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         precision highp float;
         uniform float uTime; uniform sampler2D uNoise;
         in vec4 aAt; /* x, z, radius, height */
@@ -164,14 +165,14 @@ export class Walls {
           float a = position.x * 6.2831853;
           vec2 d = vec2(sin(a), cos(a));
           /* From the long back over the crest to the steep front. */
-          float s = position.y;
+          float s = clamp(position.y, 0.0, 1.0);
           float n = textureLod(uNoise, vec2(position.x * 3.0, aAt.z * 0.021 + aAt.x), 0.0).b;
           float high = aAt.w * (0.72 + 0.62 * n);
-          float out1 = mix(-1.5, 0.30, pow(s, 0.8)) + 0.34 * exp(-pow((s - 0.8) / 0.12, 2.0));
-          float up = pow(sin(3.14159 * pow(s, 2.1)), 1.35);
+          float out1 = mix(-1.5, 0.30, pow(s, 0.8)) + 0.34 * exp(-sq((s - 0.8) / 0.12));
+          float up = pow(max(sin(3.14159 * pow(s, 2.1)), 0.0), 1.35);
           vec2 p = aAt.xy + d * (aAt.z + out1);
           vWorld = vec3(p.x, up * high + 0.012, p.y);
-          vN = normalize(vec3(d.x * (s - 0.62) * 2.4, 0.7, d.y * (s - 0.62) * 2.4));
+          vN = unit(vec3(d.x * (s - 0.62) * 2.4, 0.7, d.y * (s - 0.62) * 2.4));
           vQ = vec2(position.x, s); vHigh = up;
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
@@ -181,19 +182,19 @@ export class Walls {
         in vec3 vWorld; in vec3 vN; in vec2 vQ; in float vHigh; out vec4 outColor;
         ${FIRE}
         void main() {
-          vec3 V = normalize(cameraPosition - vWorld);
-          vec3 N = normalize(vN + (texture(uNoise, vWorld.xz * 0.35 + uTime * 0.1).rgb - 0.5) * 0.7);
+          vec3 V = unit(cameraPosition - vWorld);
+          vec3 N = unit(vN + (texture(uNoise, vWorld.xz * 0.35 + uTime * 0.1).rgb - 0.5) * 0.7);
           if (dot(N, V) < 0.0) N = reflect(N, V);
           float f = 0.06 + 0.94 * pow(1.0 - sat(dot(N, V)), 3.0);
-          vec3 c = atmosphere(normalize(reflect(-V, N) * vec3(1.0, 0.4, 1.0) + vec3(0.0, 0.04, 0.0))) * (0.25 + f) + vec3(0.012, 0.018, 0.024) + lampLight(vWorld, N) * 0.12;
+          vec3 c = atmosphere(unit(reflect(-V, N) * vec3(1.0, 0.4, 1.0) + vec3(0.0, 0.04, 0.0))) * (0.25 + f) + vec3(0.012, 0.018, 0.024) + lampLight(vWorld, N) * 0.12;
           float foam = smoothstep(0.42, 0.66, texture(uNoise, vec2(vQ.x * 34.0, vQ.y * 1.3 - uTime * 0.7)).b + 0.5 * vHigh - 0.24);
           c += foam * skyTint() * 2.4 * uFoam;
           c = develop(c, vWorld);
           /* Fire shines through where the water is thin. */
-          float crest = pow(vHigh, 5.0);
+          float crest = pow(max(vHigh, 0.0), 5.0);
           c += FIRE * (crest * (0.9 + 1.4 * foam) + 0.10 * vHigh);
           float a = smoothstep(0.0, 0.35, vHigh) * 0.92 + 0.06;
-          outColor = vec4(mix(c, fogColor(vWorld - cameraPosition), fogAmount(vWorld, cameraPosition)), a * smoothstep(0.0, 0.06, vQ.y) * smoothstep(1.0, 0.94, vQ.y));
+          outColor = vec4(mix(c, fogColor(vWorld - cameraPosition), fogAmount(vWorld, cameraPosition)), a * smoothstep(0.0, 0.06, vQ.y) * (1.0 - smoothstep(0.94, 1.0, vQ.y)));
         }`,
     }));
     this.mesh.frustumCulled = false;

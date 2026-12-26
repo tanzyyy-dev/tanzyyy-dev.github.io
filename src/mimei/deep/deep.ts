@@ -1,6 +1,7 @@
 import { AdditiveBlending, GLSL3, Mesh, Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 import { GLOW, Glow } from '../beast/glow';
 import { clamp, ease, mix } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Realm, Stage } from '../stage';
 import type { Gathering } from './gathering';
@@ -440,20 +441,20 @@ const q = new Vector3();
 function helmet() {
   const mesh = new Mesh(new SphereGeometry(1, 28, 20), new ShaderMaterial({
     glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({}),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       uniform float uTime; out vec3 vWorld; out vec3 vN;
       void main() {
         vec3 p = position * (1.0 + 0.022 * sin(position.y * 5.0 + uTime * 2.1) * cos(position.x * 4.0 - uTime * 1.7));
-        vWorld = (modelMatrix * vec4(p, 1.0)).xyz; vN = normalize(position);
+        vWorld = (modelMatrix * vec4(p, 1.0)).xyz; vN = unit(position);
         gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       ${GLSL}
       in vec3 vWorld; in vec3 vN; out vec4 outColor;
       void main() {
-        vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+        vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
         float f = pow(1.0 - sat(dot(N, V)), 2.6);
-        float spot = pow(sat(dot(reflect(-V, N), normalize(vec3(-0.35, 0.85, 0.25)))), 60.0);
+        float spot = pow(sat(dot(reflect(-V, N), unit(vec3(-0.35, 0.85, 0.25)))), 60.0);
         vec3 c = vec3(0.26, 0.60, 0.70) * f * 0.55 + vec3(0.8, 0.95, 1.0) * spot * 0.8 + vec3(0.006, 0.014, 0.017);
         outColor = vec4(develop(c, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
       }`,

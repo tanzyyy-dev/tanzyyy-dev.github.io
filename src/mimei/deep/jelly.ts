@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three';
 import { clamp } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { mulberry } from '../world/kit';
@@ -195,7 +196,7 @@ function skin(threads: boolean) {
   return new ShaderMaterial({
     glslVersion: GLSL3, side: DoubleSide, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({}),
     defines: threads ? { THREADS: '' } : {},
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       #define PI 3.14159265359
       uniform float uTime;
       in vec4 aAt; in vec4 aState;
@@ -226,15 +227,15 @@ function skin(threads: boolean) {
         float t = aState.x * 2.2 + aState.z;
         vec3 p = root + vec3(0.0, -v * len * mix(1.0, 0.84, k), 0.0);
         p.xz += (vec2(sin(v * 5.0 - t * 1.6 + one * 30.0), cos(v * 4.3 - t * 1.3 + one * 50.0)) * 0.20 * v + root.xz * 0.35 * v * (0.4 - k)) ;
-        float w = wide > 0.5 ? (0.13 + 0.045 * sin(v * 15.0 + one * 20.0 - t * 2.0)) * (1.0 - 0.75 * v) : 0.0045 + 0.005 / aAt.w;
+        float w = wide > 0.5 ? (0.13 + 0.045 * sin(v * 15.0 + one * 20.0 - t * 2.0)) * (1.0 - 0.75 * v) : 0.0045 + 0.005 / max(aAt.w, 1e-3);
         vec3 c = aAt.xyz + p * aAt.w;
-        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), cameraPosition - c) + 1e-4);
-        if (wide > 0.5) side = normalize(side + 0.8 * vec3(sin(v * 9.0 + one * 9.0), 0.0, cos(v * 9.0 + one * 9.0)));
+        vec3 side = unit(cross(vec3(0.0, 1.0, 0.0), cameraPosition - c) + 1e-4);
+        if (wide > 0.5) side = unit(side + 0.8 * vec3(sin(v * 9.0 + one * 9.0), 0.0, cos(v * 9.0 + one * 9.0)));
         vWorld = c + side * position.z * w * aAt.w;
         vN = vec3(0.0); vQ = vec3(v, wide, position.z);
         #else
         vec3 p = dome(a, v), pa = dome(a + 0.02, v) - p, pv = dome(a, min(1.0, v + 0.01)) - dome(a, max(0.0, v - 0.01));
-        vN = normalize(cross(pv, pa) + 1e-5);
+        vN = unit(cross(pv, pa) + 1e-5);
         vWorld = aAt.xyz + p * aAt.w;
         vQ = vec3(a, v, 0.0);
         #endif
@@ -252,17 +253,17 @@ function skin(threads: boolean) {
         float v = sat(vQ.x);
         c = lit * (vQ.y > 0.5 ? 0.055 * (1.0 - abs(vQ.z)) : 0.16) * pow(1.0 - v, 1.2) * (0.35 + 2.4 * glow);
         /* Light runs down the threads. */
-        c += lit * smoothstep(0.10, 0.0, abs(fract(v * 1.2 - vState.x * 0.9) - 0.5)) * glow * 0.5 * (1.0 - v);
+        c += lit * (1.0 - smoothstep(0.0, 0.10, abs(fract(v * 1.2 - vState.x * 0.9) - 0.5))) * glow * 0.5 * (1.0 - v);
         #else
-        vec3 V = normalize(cameraPosition - vWorld);
-        float f = pow(sat(1.0 - abs(dot(normalize(vN), V))), 2.0), v = vQ.y;
+        vec3 V = unit(cameraPosition - vWorld);
+        float f = sq(sat(1.0 - abs(dot(unit(vN), V)))), v = vQ.y;
         float u = v < 0.64 ? v / 0.64 : 1.0;
-        float ribs = pow(0.5 + 0.5 * cos(vQ.x * 16.0), 8.0) * smoothstep(0.25, 0.9, u);
+        float ribs = pow(clamp(0.5 + 0.5 * cos(vQ.x * 16.0), 0.0, 1.0), 8.0) * smoothstep(0.25, 0.9, u);
         /* Four rings in the crown, as in a moon jelly. */
         vec2 q = vec2(sin(vQ.x), cos(vQ.x)) * u; q = abs(q) - 0.20;
-        float ring = smoothstep(0.055, 0.02, abs(length(q) - 0.13)) * step(v, 0.64);
+        float ring = (1.0 - smoothstep(0.02, 0.055, abs(length(q) - 0.13))) * step(v, 0.64);
         c = cold * (0.05 + 0.55 * f) * (0.45 + 0.9 * glow) + lit * (ribs * 0.10 + ring * 0.42 + 0.06 + 0.32 * smoothstep(0.9, 1.0, u) * step(v, 0.64)) * (0.25 + 2.4 * glow);
-        c += lampLight(vWorld, normalize(uLamp - vWorld + 1e-4)) * 0.05 * (0.3 + f);
+        c += lampLight(vWorld, unit(uLamp - vWorld + 1e-4)) * 0.05 * (0.3 + f);
         #endif
         float veil = exp(-distance(vWorld, cameraPosition) * 0.026) * smoothstep(0.4, 3.6, distance(vWorld, cameraPosition));
         outColor = vec4(develop(c, vWorld) * veil, 1.0);

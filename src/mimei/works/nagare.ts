@@ -5,6 +5,7 @@ import {
 import { clamp } from '../core/director';
 import { Pass } from '../core/engine';
 import { gpu, mirrored } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Playing } from '../core/sound';
 import type { Stage } from '../stage';
@@ -101,35 +102,35 @@ export class Nagare extends Work {
     const P = this.passes;
     // Stones on their own axis; the simulated square is turned with the axis.
     const stones = POOL_STONES.map(([x, z, r]) => `d = min(d, length(p - vec2(${x.toFixed(3)}, ${z.toFixed(3)})) - ${(r + 0.02).toFixed(3)});`).join('\n');
-    P.bed = new Pass(`${head}
+    P.bed = new Pass(`${SAFE}${head}
       void main() {
         vec2 p = (vUv - 0.5) * ${SPAN.toFixed(3)};
         float d = ${NAGARE.r.toFixed(2)} - length(p);
         ${stones}
         o = vec4(smoothstep(-0.02, 0.10, d), d, 0.0, 1.0);
       }`, { uCell: cell });
-    P.advect = new Pass(`${head}${wet}
+    P.advect = new Pass(`${SAFE}${head}${wet}
       uniform sampler2D uFlowMap; uniform float uDt;
       void main() {
         vec2 v = texture(uFlowMap, vUv).xy;
         vec2 q = vUv - v * uDt / ${SPAN.toFixed(3)};
         o = vec4(texture(uFlowMap, q).xy * (1.0 - 0.16 * uDt) * texture(uBed, vUv).r, 0.0, 1.0);
       }`, { uCell: cell, uFlowMap: { value: null }, uDt: { value: 0 }, uBed: bed });
-    P.force = new Pass(`${head}${wet}
+    P.force = new Pass(`${SAFE}${head}${wet}
       uniform sampler2D uFlowMap; uniform vec4 uP[${KNOTS}]; uniform vec4 uV[${KNOTS}]; uniform float uDt; uniform float uGust; uniform float uTime;
       void main() {
         vec2 v = texture(uFlowMap, vUv).xy;
         vec2 p = (vUv - 0.5) * ${SPAN.toFixed(3)};
         for (int i = 0; i < ${KNOTS}; i++) {
           vec2 d = p - uP[i].xy;
-          float w = exp(-dot(d, d) / (uP[i].z * uP[i].z));
+          float w = exp(-dot(d, d) / max(uP[i].z * uP[i].z, 1e-6));
           /* Pushed forward in the middle, turned aside at the flanks. */
           v += (uV[i].xy - v * step(0.001, uP[i].w)) * w * uP[i].w;
           v += vec2(-d.y, d.x) * uV[i].z * w;
         }
         /* The returned current: one slow gyre that pours over the rim. */
         float r = length(p) / ${NAGARE.r.toFixed(2)};
-        v += (vec2(p.y, -p.x) * 0.030 + normalize(p + 1e-4) * 0.10 * r) * uGust * uDt * (1.0 + 0.6 * sin(uTime * 0.31 + p.x * 0.4));
+        v += (vec2(p.y, -p.x) * 0.030 + unit(p + 1e-4) * 0.10 * r) * uGust * uDt * (1.0 + 0.6 * sin(uTime * 0.31 + p.x * 0.4));
         /* Vorticity confinement keeps the curls alive. */
         vec4 n; n.x = texture(uFlowMap, vUv + vec2(uCell.x, 0.0)).y; n.y = texture(uFlowMap, vUv - vec2(uCell.x, 0.0)).y;
         n.z = texture(uFlowMap, vUv + vec2(0.0, uCell.y)).x; n.w = texture(uFlowMap, vUv - vec2(0.0, uCell.y)).x;
@@ -144,14 +145,14 @@ export class Nagare extends Work {
         v *= min(1.0, 5.0 / max(l, 1e-4));
         o = vec4(v * texture(uBed, vUv).r, curl, 1.0);
       }`, { uCell: cell, uFlowMap: { value: null }, uDt: { value: 0 }, uBed: bed, uGust: { value: 0 }, uTime: shared.uTime, ...knots });
-    P.div = new Pass(`${head}
+    P.div = new Pass(`${SAFE}${head}
       uniform sampler2D uFlowMap;
       void main() {
         float r = texture(uFlowMap, vUv + vec2(uCell.x, 0.0)).x, l = texture(uFlowMap, vUv - vec2(uCell.x, 0.0)).x;
         float t = texture(uFlowMap, vUv + vec2(0.0, uCell.y)).y, b = texture(uFlowMap, vUv - vec2(0.0, uCell.y)).y;
         o = vec4((r - l + t - b) * 0.5, 0.0, 0.0, 1.0);
       }`, { uCell: cell, uFlowMap: { value: null } });
-    P.press = new Pass(`${head}${wet}
+    P.press = new Pass(`${SAFE}${head}${wet}
       uniform sampler2D uPress; uniform sampler2D uDiv;
       void main() {
         float c = texture(uPress, vUv).x, s = 0.0;
@@ -161,7 +162,7 @@ export class Nagare extends Work {
         }
         o = vec4((s - texture(uDiv, vUv).x) * 0.25, 0.0, 0.0, 1.0);
       }`, { uCell: cell, uPress: { value: null }, uDiv: { value: this.div.texture }, uBed: bed });
-    P.grad = new Pass(`${head}${wet}
+    P.grad = new Pass(`${SAFE}${head}${wet}
       uniform sampler2D uPress; uniform sampler2D uFlowMap;
       void main() {
         float r = texture(uPress, vUv + vec2(uCell.x, 0.0)).x, l = texture(uPress, vUv - vec2(uCell.x, 0.0)).x;
@@ -169,7 +170,7 @@ export class Nagare extends Work {
         vec4 f = texture(uFlowMap, vUv);
         o = vec4((f.xy - vec2(r - l, t - b) * 0.5) * texture(uBed, vUv).r, f.z, 1.0);
       }`, { uCell: cell, uPress: { value: null }, uFlowMap: { value: null }, uBed: bed });
-    P.spark = new Pass(`${head}${wet}
+    P.spark = new Pass(`${SAFE}${head}${wet}
       uniform sampler2D uFlowMap; uniform sampler2D uSpark; uniform vec4 uP[${KNOTS}]; uniform vec4 uV[${KNOTS}]; uniform float uDt; uniform float uWake;
       void main() {
         vec4 f = texture(uFlowMap, vUv);
@@ -182,13 +183,13 @@ export class Nagare extends Work {
         for (int i = 0; i < ${KNOTS}; i++) {
           vec2 d = p - uP[i].xy;
           float r = uP[i].z * 0.62;
-          born += exp(-dot(d, d) / (r * r)) * uV[i].w;
+          born += exp(-dot(d, d) / max(r * r, 1e-6)) * uV[i].w;
         }
         s.x = min(2.4, s.x + born) * exp(-uDt * 0.62);
         s.y = mix(s.y, s.x, 1.0 - exp(-uDt * 0.5)) * exp(-uDt * 0.10);
         o = vec4(s.xy * texture(uBed, vUv).r + uWake * uDt, 0.0, 1.0);
       }`, { uCell: cell, uFlowMap: { value: null }, uSpark: { value: null }, uDt: { value: 0 }, uWake: { value: 0 }, uBed: bed, ...knots });
-    P.wave = new Pass(`${head}${wet}
+    P.wave = new Pass(`${SAFE}${head}${wet}
       uniform sampler2D uWave; uniform vec4 uP[${KNOTS}]; uniform vec4 uDrop[4]; uniform float uGust; uniform float uTime;
       float bedAt(vec2 d) { return texture(uBed, vUv + d).r; }
       void main() {
@@ -203,7 +204,7 @@ export class Nagare extends Work {
         vec2 p = (vUv - 0.5) * ${SPAN.toFixed(3)};
         for (int i = 0; i < 4; i++) {
           vec2 d = p - uDrop[i].xy;
-          next -= exp(-dot(d, d) / (uDrop[i].z * uDrop[i].z)) * uDrop[i].w;
+          next -= exp(-dot(d, d) / max(uDrop[i].z * uDrop[i].z, 1e-6)) * uDrop[i].w;
         }
         o = vec4(clamp(next, -1.0, 1.0), h.x, 0.0, 1.0);
       }`, { uCell: { value: new Vector2(1 / (this.n * 2), 1 / (this.n * 2)) }, uWave: { value: null }, uBed: bed, uDrop: { value: this.drops }, uGust: { value: 0 }, uTime: shared.uTime, ...knots });
@@ -215,7 +216,7 @@ export class Nagare extends Work {
     };
     this.surface = new Mesh(new CircleGeometry(NAGARE.r + 0.02, 96), new ShaderMaterial({
       glslVersion: GLSL3, uniforms: uniforms(seen),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld;
         void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
@@ -228,7 +229,7 @@ export class Nagare extends Work {
           vec2 l = vec2(d.x * uFrame.z - d.y * uFrame.w, d.x * uFrame.w + d.y * uFrame.z);
           vec2 uvp = l / ${SPAN.toFixed(3)} + 0.5;
           vec3 v = cameraPosition - vWorld;
-          float dist = length(v); v /= dist;
+          float dist = max(length(v), 1e-4); v /= dist;
           float e = uCellW * 1.5;
           float hx = texture(uWave, uvp + vec2(e, 0.0)).x - texture(uWave, uvp - vec2(e, 0.0)).x;
           float hz = texture(uWave, uvp + vec2(0.0, e)).x - texture(uWave, uvp - vec2(0.0, e)).x;
@@ -240,12 +241,12 @@ export class Nagare extends Work {
           vec2 r2 = texture(uNoise, l * 0.63 + f.yx * 0.04 - uFlowTime * 0.03).rg - 0.5;
           slope += (r1 * 0.34 + r2 * 0.28) * lively * 0.55;
           slope = vec2(slope.x * uFrame.z + slope.y * uFrame.w, -slope.x * uFrame.w + slope.y * uFrame.z);
-          vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+          vec3 n = unit(vec3(-slope.x, 1.0, -slope.y));
 
           vec4 m = uMirrorMatrix * vec4(vWorld, 1.0);
           vec2 bend = n.xz * vec2(1.0, 1.7) * (0.10 + 0.8 / (1.0 + dist * 0.12));
           vec3 back = reflect(-v, n);
-          vec3 refl = ${mirrored('texture(uMirror, clamp(m.xy / m.w + bend, 0.001, 0.999)).rgb', 'back')};
+          vec3 refl = ${mirrored('texture(uMirror, clamp(m.xy / max(m.w, 1e-4) + bend, 0.001, 0.999)).rgb', 'back')};
           float cosv = sat(dot(v, n));
           float F = mix(0.05, 1.0, pow(1.0 - cosv, 3.6));
 
@@ -295,27 +296,27 @@ export class Nagare extends Work {
     g.setAttribute('position', new BufferAttribute(pos, 3));
     this.floats = new Points(g, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: uniforms(seen), transparent: true, depthWrite: false, blending: AdditiveBlending,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform sampler2D uFlowMap; uniform sampler2D uSpark; uniform vec4 uFrame; uniform vec2 uResolution; uniform float uTime;
         out vec3 vWorld; out float vA;
         void main() {
           vec2 l = position.xy;
           /* Follow the current a few steps from home: cheap, and never lost. */
           vec2 p = l;
-          for (int i = 0; i < 5; i++) p += texture(uFlowMap, p / ${SPAN.toFixed(3)} + 0.5).xy * 0.16;
-          float s = texture(uSpark, p / ${SPAN.toFixed(3)} + 0.5).x;
+          for (int i = 0; i < 5; i++) p += textureLod(uFlowMap, p / ${SPAN.toFixed(3)} + 0.5, 0.0).xy * 0.16;
+          float s = textureLod(uSpark, p / ${SPAN.toFixed(3)} + 0.5, 0.0).x;
           vWorld = vec3(uFrame.x + p.x * uFrame.z + p.y * uFrame.w, ${(NAGARE.water + 0.012).toFixed(3)}, uFrame.y - p.x * uFrame.w + p.y * uFrame.z);
           vA = 0.10 + 0.9 * s;
           vec4 q = viewMatrix * vec4(vWorld, 1.0);
           gl_Position = projectionMatrix * q;
-          gl_PointSize = clamp((0.02 + 0.03 * position.z) * uResolution.y * projectionMatrix[1][1] / -q.z * 0.5, 1.0, 8.0);
+          gl_PointSize = clamp((0.02 + 0.03 * position.z) * uResolution.y * projectionMatrix[1][1] / max(-q.z, 1e-4) * 0.5, 1.0, 8.0);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         in vec3 vWorld; in float vA; out vec4 outColor;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          outColor = vec4(develop(vec3(0.45, 0.85, 0.95) * vA * smoothstep(1.0, 0.3, d) * 0.6, vWorld), 1.0);
+          outColor = vec4(develop(vec3(0.45, 0.85, 0.95) * vA * (1.0 - smoothstep(0.3, 1.0, d)) * 0.6, vWorld), 1.0);
         }`,
     }));
     this.floats.frustumCulled = false;

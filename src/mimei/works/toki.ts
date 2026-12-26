@@ -3,6 +3,7 @@ import {
   ShaderMaterial, SphereGeometry, type Vector3, Vector4,
 } from 'three';
 import { clamp, easeInOut } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { TOKI, axisAngle, onAxis, pendulumLength, ribApex, ribZ } from '../world/plan';
@@ -25,10 +26,10 @@ const angle = /* glsl */ `
 uniform float uT;
 uniform vec4 uRow; /* first z, step, first count, cycle */
 float swingOf(float i, float t) {
-  return ${SWING.toFixed(3)} * cos(6.28318530718 * (uRow.z + i) * t / uRow.w);
+  return ${SWING.toFixed(3)} * cos(6.28318530718 * (uRow.z + i) * t / max(uRow.w, 1e-3));
 }
 float lengthOf(float i) {
-  float p = uRow.w / (uRow.z + i) / 6.28318530718;
+  float p = uRow.w / max(uRow.z + i, 1.0) / 6.28318530718;
   return 9.81 * p * p;
 }
 vec3 bobAt(float i, float t) {
@@ -86,21 +87,21 @@ export class Toki extends Work {
     ball.instanceCount = COUNT;
     const bob = new Mesh(ball, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${angle}
         in float aId; out vec3 vWorld; out vec3 vN;
         void main() {
           vec3 p = bobAt(aId, uT) + position * mix(1.15, 0.72, aId / 36.0);
           vec4 w = modelMatrix * vec4(p, 1.0);
-          vWorld = w.xyz; vN = mat3(modelMatrix) * normalize(position);
+          vWorld = w.xyz; vN = mat3(modelMatrix) * unit(position);
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         uniform float uPower; in vec3 vWorld; in vec3 vN; out vec4 outColor;
         void main() {
-          float f = dot(normalize(vN), normalize(cameraPosition - vWorld));
-          vec3 c = vec3(1.0, 0.86, 0.66) * (0.12 + 1.75 * uPower * pow(sat(f), 0.6)) + atmosphere(reflect(-normalize(cameraPosition - vWorld), normalize(vN))) * 0.5 * pow(1.0 - sat(f), 3.0);
+          float f = dot(unit(vN), unit(cameraPosition - vWorld));
+          vec3 c = vec3(1.0, 0.86, 0.66) * (0.12 + 1.75 * uPower * pow(sat(f), 0.6)) + atmosphere(reflect(-unit(cameraPosition - vWorld), unit(vN))) * 0.5 * pow(1.0 - sat(f), 3.0);
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));
@@ -112,7 +113,7 @@ export class Toki extends Work {
     wires.setAttribute('position', new BufferAttribute(w, 3));
     const wire = new LineSegments(wires, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.own, transparent: true, depthWrite: false,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${angle}
         out vec3 vWorld;
         void main() {
@@ -150,7 +151,7 @@ export class Toki extends Work {
     strip.setIndex(idx);
     const trail = new Mesh(strip, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.own, transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${angle}
         uniform float uWay; uniform float uPower; uniform float uGhost;
         out vec3 vWorld; out float vA; out float vSide;
@@ -165,7 +166,7 @@ export class Toki extends Work {
           p.z += q * 0.012;
           vec4 w = modelMatrix * vec4(p, 1.0);
           vWorld = w.xyz; vSide = position.z;
-          vA = pow(1.0 - q, 1.7) * uPower * uGhost;
+          vA = pow(max(1.0 - q, 0.0), 1.7) * uPower * uGhost;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
@@ -183,7 +184,7 @@ export class Toki extends Work {
     halo.setAttribute('position', new BufferAttribute(new Float32Array(COUNT * 3).map((_, i) => (i % 3 === 0 ? i / 3 : 0)), 3));
     const halos = new Points(halo, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.own, transparent: true, depthWrite: false, blending: AdditiveBlending,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${angle}
         uniform vec2 uResolution; uniform float uPower; out vec3 vWorld; out float vP;
         void main() {
@@ -191,7 +192,7 @@ export class Toki extends Work {
           vWorld = w.xyz; vP = uPower;
           vec4 q = viewMatrix * w; q.z += 0.2;
           gl_Position = projectionMatrix * q;
-          gl_PointSize = clamp(1.7 * uResolution.y * projectionMatrix[1][1] / gl_Position.w * 0.5, 2.0, uResolution.y * 0.4);
+          gl_PointSize = clamp(1.7 * uResolution.y * projectionMatrix[1][1] / max(gl_Position.w, 1e-4) * 0.5, 2.0, uResolution.y * 0.4);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}

@@ -1,4 +1,5 @@
 import { DoubleSide, GLSL3, ShaderMaterial, type IUniform } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL } from '../core/shared';
 import { shape } from '../world/figure';
 import { OPEN_AIR } from '../world/loose';
@@ -10,7 +11,7 @@ const v3 = (v: readonly number[]) => `vec3(${v.map((q) => q.toFixed(4)).join(', 
 export function gown(uniforms: Record<string, IUniform>) {
   return new ShaderMaterial({
     glslVersion: GLSL3, uniforms, side: DoubleSide,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       #define PI 3.14159265359
       ${shape}
       uniform int uKind;
@@ -38,11 +39,11 @@ export function gown(uniforms: Record<string, IUniform>) {
       }
       /* Skirts do what the cloak does. */
       vec3 hung(vec3 p) {
-        float h = clamp(p.y / 1.36, 0.0, 1.0), a = atan(p.x, p.z + 0.03);
+        float h = clamp(p.y / 1.36, 0.0, 1.0), a = angle(p.x, p.z + 0.03);
         float loose = pow(1.0 - smoothstep(0.0, 0.80, h), 1.15) * smoothstep(0.0, 0.2, 0.80 - h);
         float speed = uGait.y, step = uGait.x * PI;
         float left = bell(wrapPi(a - 0.42), 0.55) * max(0.0, sin(step)), right = bell(wrapPi(a + 0.42), 0.55) * max(0.0, -sin(step));
-        p.xz += normalize(p.xz + 1e-4) * (left + right) * bell(h - 0.30, 0.24) * 0.075 * min(1.0, speed * 0.6);
+        p.xz += unit(p.xz + 1e-4) * (left + right) * bell(h - 0.30, 0.24) * 0.075 * min(1.0, speed * 0.6);
         p.xz += uLag * loose * (1.0 + 0.25 * sin(a * 3.0 + uGait.z * 2.0));
         float up = max(uPose.y, 0.0), down = max(-uPose.y, 0.0);
         p.xz *= 1.0 + loose * (0.55 * up - 0.20 * down + 0.28 * uPose.z) * (1.0 + 0.18 * sin(a * 5.0 + uGait.z * 9.0));
@@ -55,10 +56,10 @@ export function gown(uniforms: Record<string, IUniform>) {
       void main() {
         vec3 p = moved(position);
         /* Two steps along the cloth tell where it faces now. */
-        vec3 t = normalize(abs(normal.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), normal) : cross(vec3(1.0, 0.0, 0.0), normal)), b = cross(normal, t);
+        vec3 t = unit(abs(normal.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), normal) : cross(vec3(1.0, 0.0, 0.0), normal)), b = cross(normal, t);
         vec3 n = cross(moved(position + t * 0.01) - p, moved(position + b * 0.01) - p);
-        n = normalize(n + normal * 1e-7);
-        vec3 round = normalize(vec3(position.x - aArm.x * 0.13, 0.0, position.z + 0.04) + 1e-4);
+        n = unit(n + normal * 1e-7);
+        vec3 round = unit(vec3(position.x - aArm.x * 0.13, 0.0, position.z + 0.04) + 1e-4);
         if (uKneel > 0.0 && abs(aArm.x) > 0.5) {
           /* Whoever reaches out has the hands free: a wide sleeve slides back as far as the wrist. */
           if (uKind > 2 && aCloth.z < 2.5) {
@@ -69,10 +70,10 @@ export function gown(uniforms: Record<string, IUniform>) {
           }
           int i = aArm.x > 0.0 ? 0 : 2;
           mat4 arm = uArm[i] * (1.0 - aArm.y) + uArm[i + 1] * aArm.y;
-          p = (arm * vec4(p, 1.0)).xyz; n = normalize(mat3(arm) * n); round = normalize(mat3(arm) * round);
+          p = (arm * vec4(p, 1.0)).xyz; n = unit(mat3(arm) * n); round = unit(mat3(arm) * round);
           /* The real hand is at the end of it. */
           if (aCloth.z > 2.5 && aCloth.z < 3.5 && uKneel > 0.02) p = vec3(0.0, -9.0, 0.0);
-        } else kneel(p, mod(atan(p.x, p.z + 0.03), 2.0 * PI), n, round);
+        } else kneel(p, mod(angle(p.x, p.z + 0.03), 2.0 * PI), n, round);
         vN = mat3(modelMatrix) * n;
         vB = mat3(modelMatrix) * round;
         vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
@@ -85,44 +86,47 @@ export function gown(uniforms: Record<string, IUniform>) {
       uniform float uAmbient, uShow; uniform vec4 uGait; uniform int uKind; uniform vec3 uCloth, uLine, uTone; uniform float uUnder, uKneel;
       in vec3 vWorld; in vec3 vN; in vec3 vRest; in vec3 vWay; in vec3 vCloth; in vec3 vB; in float vSide; out vec4 outColor;
       const float TURN = 6.2831853;
-      float edge(float d) { float w = fwidth(d) * 0.8 + 1e-5; return smoothstep(w, -w, d); }
+      float edge(float d) { float w = fwidth(d) * 0.8 + 1e-5; return (1.0 - smoothstep(-w, w, d)); }
       const vec3 W = ${v3(ARM[2])}, E = ${v3(ARM[1])};
       void main() {
-        if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
+        bool gone = uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow;
         /* Shoulders that nobody sees do not come out through the cape. */
-        if (uUnder > 0.5 && vRest.y > (abs(vSide) < 0.5 ? 1.16 : uUnder > 1.5 ? 0.0 : 1.235)) discard;
+        gone = gone || uUnder > 0.5 && vRest.y > (abs(vSide) < 0.5 ? 1.16 : uUnder > 1.5 ? 0.0 : 1.235);
         /* Bent cloth has only its outer side, and that is seen from both. */
         bool bent = uKneel > 0.0 && abs(vSide) < 0.5;
-        if (bent ? vCloth.y > 0.5 && uKneel > 0.3 && vRest.y < 0.95 : !gl_FrontFacing) discard;
-        vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0), V = normalize(cameraPosition - vWorld), P = vRest;
+        gone = gone || (bent ? vCloth.y > 0.5 && uKneel > 0.3 && vRest.y < 0.95 : !gl_FrontFacing);
+        vec3 N = unit(vN) * (gl_FrontFacing ? 1.0 : -1.0), V = unit(cameraPosition - vWorld), P = vRest;
         vec3 way = abs(vWay);
         bool sleeve = abs(vSide) > 0.5;
         vec2 q = way.y > max(way.x, way.z) ? P.xz : way.x > way.z ? P.zy : P.xy;
         vec4 wide = texture(uNoise, q * 0.9), fine = texture(uNoise, q * 9.0);
-        float px = max(length(dFdx(P)), length(dFdy(P)));
+        float px = max(max(length(dFdx(P)), length(dFdy(P))), 1e-6);
         int stuff = int(vCloth.z + 0.5);
         float inside = step(0.5, vCloth.y), print = 0.0, silk = 0.0;
-        float a = atan(P.x, P.z + 0.03), fore = dot(vec3(abs(P.x), P.yz) - E, W - E) / dot(W - E, W - E);
+        float a = angle(P.x, P.z + 0.03), fore = dot(vec3(abs(P.x), P.yz) - E, W - E) / dot(W - E, W - E);
         vec3 ground = uCloth;
-        if (stuff == 4) ground = mix(vec3(0.92), vec3(1.08), wide.b) * uCloth;
-        else if (uKind == 2) {
+        /* edge() measures from pixel to pixel: it is called wherever the whole cloth passes, and what does not belong here is left out afterwards. */
+        if (uKind == 2) {
           /* A band of waves round hem and cuffs, two lines beside the edge in front. */
           float h = P.y - 0.055, w = 0.5 + 0.5 * cos(a * 28.0);
-          if (!sleeve && stuff == 0) {
-            print = max(edge(abs(h - 0.105 - 0.020 * w) - 0.0045), edge(abs(h - 0.075 - 0.020 * w) - 0.0045));
-            print = max(print, edge(abs(h - 0.018) - 0.013));
-            float f = step(0.0, P.z) * step(P.y, 1.33);
-            print = max(print, f * edge(abs(P.x - 0.052) - 0.0045));
-            /* Knotted buttons as far as the waist. */
-            vec2 c = vec2(P.x - 0.030, fract((P.y - 1.30) / 0.075 + 0.5) * 0.075 - 0.0375);
-            print = max(print, f * step(0.96, P.y) * edge(length(c) - 0.0085));
-            print = max(print, edge(abs(P.y - 1.406 + 0.25 * max(0.0, P.z)) - 0.0045) * step(1.37, P.y));
-          } else if (stuff == 0) print = max(edge(abs(fore - 0.89) - 0.035), edge(abs(fore - 0.76) - 0.012));
+          float coat = max(edge(abs(h - 0.105 - 0.020 * w) - 0.0045), edge(abs(h - 0.075 - 0.020 * w) - 0.0045));
+          coat = max(coat, edge(abs(h - 0.018) - 0.013));
+          float f = step(0.0, P.z) * step(P.y, 1.33);
+          coat = max(coat, f * edge(abs(P.x - 0.052) - 0.0045));
+          /* Knotted buttons as far as the waist. */
+          vec2 c = vec2(P.x - 0.030, fract((P.y - 1.30) / 0.075 + 0.5) * 0.075 - 0.0375);
+          coat = max(coat, f * step(0.96, P.y) * edge(length(c) - 0.0085));
+          coat = max(coat, edge(abs(P.y - 1.406 + 0.25 * max(0.0, P.z)) - 0.0045) * step(1.37, P.y));
+          float cuff = max(edge(abs(fore - 0.89) - 0.035), edge(abs(fore - 0.76) - 0.012));
+          if (stuff == 0) print = sleeve ? cuff : coat;
         } else if (uKind == 3) {
-          if (stuff == 1) { ground = uCloth * 0.42 + uLine * 0.05; print = 0.16 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(P.x * 260.0)) * smoothstep(0.004, 0.001, px); }
+          vec2 c = vec2(P.x, P.y - 1.215);
+          float r = length(c), g = angle(c.x, c.y), slab = abs(mod(g + TURN / 14.0, TURN / 7.0) - TURN / 14.0);
+          float ring = max(edge(max(abs(r - 0.038) - 0.008, slab * r - 0.0125)), edge(r - 0.008));
+          if (stuff == 1) { ground = uCloth * 0.42 + uLine * 0.05; print = 0.16 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(P.x * 260.0)) * (1.0 - smoothstep(0.001, 0.004, px)); }
           else if (stuff == 5) ground = uCloth * 0.30 + uLine * 0.10;
           else if (stuff == 2) { ground = P.y < 1.10 && P.z < 0.088 || P.z > 0.083 ? mix(uLine, vec3(0.46, 0.42, 0.35), 0.35) : vec3(0.40, 0.375, 0.325); silk = 0.5; }
-          else {
+          else if (stuff != 4) {
             /* Grass and dew along the lower edge, and on the back the ring of seven stones. */
             float h = sleeve ? P.y - 0.565 : P.y - 0.455;
             float each = sleeve ? 0.055 : 0.052, u = (sleeve ? P.z : a * 0.27) / each, soft = px / each;
@@ -131,53 +135,49 @@ export function gown(uniforms: Record<string, IUniform>) {
               float k = float(i), x = u * (1.0 + 0.37 * k) + k * 1.7, id = floor(x);
               float tall = 0.07 + 0.11 * hash12(vec2(id, k + 3.0)), bend = (hash12(vec2(id, k + 9.0)) - 0.5) * 0.9;
               float t = clamp(h / tall, 0.0, 1.0);
-              blades = max(blades, smoothstep(soft, -soft, abs(fract(x) - 0.5 - bend * t * t * 0.8) - 0.050 * (1.0 - t)) * step(h, tall));
+              blades = max(blades, (1.0 - smoothstep(-soft, soft, abs(fract(x) - 0.5 - bend * t * t * 0.8) - 0.050 * (1.0 - t))) * step(h, tall));
               vec2 dew = vec2((fract(x) - 0.5 - bend * 0.8) * each / (1.0 + 0.37 * k), h - tall - 0.008);
-              blades = max(blades, smoothstep(px, -px, length(dew) - 0.0050));
+              blades = max(blades, 1.0 - smoothstep(-px, px, length(dew) - 0.0050));
             }
             print = blades * 0.85;
-            if (!sleeve && P.z < -0.08) {
-              vec2 c = vec2(P.x, P.y - 1.215);
-              float r = length(c), g = atan(c.x, c.y), slab = abs(mod(g + TURN / 14.0, TURN / 7.0) - TURN / 14.0);
-              print = max(print, edge(max(abs(r - 0.038) - 0.008, slab * r - 0.0125)));
-              print = max(print, edge(r - 0.008));
-            }
+            if (!sleeve && P.z < -0.08) print = max(print, ring);
           }
         } else if (uKind == 4) {
-          silk = 1.0;
+          vec2 s = (sleeve ? vec2(angle(abs(P.x) - W.x, P.z) * 0.05, P.y) : vec2(a * 0.24, P.y)) * 34.0;
+          vec2 id = floor(s), c = fract(s) - 0.5;
+          vec2 r = hash22(id);
+          float size = 0.05 + 0.13 * r.x * r.x;
+          c -= (r - 0.5) * 0.6;
+          float star = edge(length(c) - size) + 0.6 * edge(min(abs(c.x), abs(c.y)) * 9.0 + length(c) - size * 2.1);
+          if (stuff != 4) silk = 1.0;
           if (stuff == 2) ground = mix(uLine, vec3(0.46, 0.42, 0.35), 0.35);
-          else {
+          else if (stuff != 4) {
             /* The cloth grows darker towards the ground, and there the last stars are. */
-            float low = sleeve ? smoothstep(0.55, 1.5, fore) : smoothstep(0.75, 0.05, P.y);
+            float low = sleeve ? smoothstep(0.55, 1.5, fore) : 1.0 - smoothstep(0.05, 0.75, P.y);
             ground = mix(uCloth * mix(1.25, 0.72, smoothstep(0.2, 0.6, uCloth.g)) + 0.02, uCloth * 0.62, low);
-            vec2 s = (sleeve ? vec2(atan(abs(P.x) - W.x, P.z) * 0.05, P.y) : vec2(a * 0.24, P.y)) * 34.0;
-            vec2 id = floor(s), c = fract(s) - 0.5;
-            vec2 r = hash22(id);
-            float size = 0.05 + 0.13 * r.x * r.x;
-            c -= (r - 0.5) * 0.6;
-            float star = edge(length(c) - size) + 0.6 * edge(min(abs(c.x), abs(c.y)) * 9.0 + length(c) - size * 2.1);
-            print = min(1.0, star) * step(hash12(id + 7.0), low * low * 0.62) * smoothstep(0.022, 0.008, px * 1.0);
+            print = min(1.0, star) * step(hash12(id + 7.0), low * low * 0.62) * (1.0 - smoothstep(0.008, 0.022, px * 1.0));
           }
         }
+        if (stuff == 4) ground = mix(vec3(0.92), vec3(1.08), wide.b) * uCloth;
         print *= 1.0 - inside;
         vec3 albedo = mix(ground * (1.0 + 0.5 * (wide.b - 0.5)), uKind == 4 && stuff == 0 ? vec3(0.62, 0.56, 0.44) : uLine, print);
         if (stuff != 3) {
           albedo = mix(albedo, uLine * 0.6 + ground * 0.15, inside * (uKind == 2 ? 0.8 : 0.6));
           /* The weave. */
-          float close = smoothstep(0.0022, 0.0005, px);
+          float close = 1.0 - smoothstep(0.0005, 0.0022, px);
           vec2 thread = q * 900.0;
           albedo *= mix(1.0, 0.86 + 0.26 * (0.5 + 0.5 * sin(thread.x) * sin(thread.y)), close * (1.0 - 0.7 * silk)) * (1.0 + 0.24 * (fine.b - 0.5));
           float damp = uGait.w * (1.0 - smoothstep(0.02, 0.36, P.y)) * (sleeve ? 0.0 : 1.0);
           albedo *= 1.0 - 0.6 * damp;
         } else albedo = uTone * vec3(0.40, 0.250, 0.190) * (0.94 + 0.12 * wide.b) * mix(vec3(1.0, 0.86, 0.82), vec3(1.0), smoothstep(0.70, 0.79, P.y));
-        vec3 T = normalize(cross(vec3(0.0, 1.0, 0.02), N)), B = cross(N, T);
+        vec3 T = unit(cross(vec3(0.0, 1.0, 0.02), N)), B = cross(N, T);
         vec2 slope = stuff == 3 ? vec2(0.0) : (wide.rg - 0.5) * 0.35 * (1.0 - 0.4 * silk) + (fine.rg - 0.5) * 0.16;
-        vec3 n = normalize(N - T * slope.x - B * slope.y);
+        vec3 n = unit(N - T * slope.x - B * slope.y);
         float free = vCloth.x;
         float aloft = mix(0.45, 1.0, smoothstep(0.0, 0.7, P.y));
         float day = smoothstep(0.35, 1.0, uDawn) * (1.0 - uEclipse.x);
         /* The body stands in its own shade. */
-        float turned = smoothstep(-0.25, 0.30, dot(normalize(vB), uSunDir) + 0.6 * max(0.0, n.y));
+        float turned = smoothstep(-0.25, 0.30, dot(unit(vB), uSunDir) + 0.6 * max(0.0, n.y));
         vec3 E1 = openSky(n) * free * aloft + openSun(n) * 0.72 * (1.0 - uEclipse.x) * turned * smoothstep(0.1, 0.55, free);
         if (stuff == 3) E1 += vec3(0.10, 0.035, 0.02) * day * free;
         E1 = E1 * uAmbient + lampLight(vWorld, n) * 0.9;
@@ -189,6 +189,7 @@ export function gown(uniforms: Record<string, IUniform>) {
         c += mirror * (0.010 + 0.14 * F + silk * (0.030 + 0.25 * F)) * (1.0 - 0.7 * inside);
         c += silk * vec3(2.2, 1.3, 0.8) * day * uAmbient * pow(sat(dot(R, uSunDir)), 14.0) * 0.09 * turned * free;
         outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
+        if (gone) discard;
       }`,
   });
 }

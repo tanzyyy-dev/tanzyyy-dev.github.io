@@ -1,9 +1,10 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, GLSL3, Points, ShaderMaterial, Vector3 } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 
 const glow = /* glsl */ `
   float d = length(gl_PointCoord - 0.5) * 2.0;
-  float core = smoothstep(0.17, 0.05, d);
+  float core = 1.0 - smoothstep(0.05, 0.17, d);
   float halo = pow(max(0.0, 1.0 - d), 3.2);`;
 
 /**
@@ -30,7 +31,7 @@ export class Lamp {
     g.setAttribute('position', new BufferAttribute(new Float32Array(3), 3));
     this.points = new Points(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: this.own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform vec3 uLamp; uniform vec2 uResolution; uniform float uSize;
         out vec3 vWorld;
         void main() {
@@ -38,7 +39,7 @@ export class Lamp {
           vec4 p = viewMatrix * vec4(uLamp, 1.0);
           p.z += 0.12;
           gl_Position = projectionMatrix * p;
-          gl_PointSize = clamp(uSize * 0.62 * uResolution.y * projectionMatrix[1][1] / gl_Position.w * 0.5, 6.0, uResolution.y * 0.5);
+          gl_PointSize = clamp(uSize * 0.62 * uResolution.y * projectionMatrix[1][1] / max(gl_Position.w, 1e-4) * 0.5, 6.0, uResolution.y * 0.5);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
@@ -96,18 +97,18 @@ export function createFlames(lanterns: number[][]) {
   g.setAttribute('aInfo', new BufferAttribute(info, 2));
   const points = new Points(g, new ShaderMaterial({
     glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({}),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       uniform vec3 uLocal[16]; uniform vec4 uGate; uniform vec2 uResolution; uniform float uTime;
       in vec2 aInfo;
       out vec3 vWorld; out vec3 vGlow;
       void main() {
         vWorld = position;
-        int region = int(aInfo.x + 0.5);
+        int region = clamp(int(aInfo.x + 0.5), 0, 15);
         vec3 l = uLocal[region];
         if (region == 0) l *= position.z > 85.0 ? uGate.x : position.z > 68.0 ? uGate.y : position.z > 51.0 ? uGate.z : uGate.w;
         vGlow = l * (0.92 + 0.08 * sin(uTime * 5.0 + aInfo.y) * sin(uTime * 3.1 + aInfo.y * 2.0));
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
-        gl_PointSize = max(2.0, 0.95 * uResolution.y * projectionMatrix[1][1] / gl_Position.w * 0.5);
+        gl_PointSize = max(2.0, 0.95 * uResolution.y * projectionMatrix[1][1] / max(gl_Position.w, 1e-4) * 0.5);
         if (dot(l, l) < 1e-5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `

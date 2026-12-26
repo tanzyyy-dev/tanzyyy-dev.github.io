@@ -1,5 +1,6 @@
 import { BufferAttribute, CanvasTexture, GLSL3, Group, Mesh, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
 import { mix } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { carve, egg, geometry, open, smin, type P } from '../world/carve';
@@ -57,11 +58,11 @@ export class Whale {
     this.own.uWay.value = this.constellation();
     const mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uBeat;
         in vec2 aShade; out vec3 vWorld; out vec3 vN; out vec3 vP; out float vOpen;
         /* The stroke runs from the head to the flukes and grows on the way. */
-        float lift(float z) { float k = smoothstep(7.0, -14.0, z); return sin(uBeat + z * 0.17) * k * k * 1.75; }
+        float lift(float z) { float k = 1.0 - smoothstep(-14.0, 7.0, z); return sin(uBeat + z * 0.17) * k * k * 1.75; }
         void main() {
           vec3 p = position;
           float s = (lift(p.z + 0.2) - lift(p.z - 0.2)) / 0.4;
@@ -85,25 +86,25 @@ export class Whale {
           vec2 id = floor(q * k), f = fract(q * k) - 0.5; vec2 h = hash22(id + k);
           float on = step(rare, hash12(id * 1.7 + 5.0));
           float tw = 0.7 + 0.3 * sin(uTime * (0.8 + h.x * 2.0) + h.y * 40.0);
-          return on * smoothstep(0.16, 0.0, length(f - (h - 0.5) * 0.6)) * tw;
+          return on * (1.0 - smoothstep(0.0, 0.16, length(f - (h - 0.5) * 0.6))) * tw;
         }
         void main() {
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
           vec4 wide = texture(uNoise, vP.zy * 0.05), near = texture(uNoise, vP.zy * 0.23);
-          float belly = smoothstep(-0.35, -1.1, vP.y - 0.25 * wide.b + (vP.z < 0.0 ? 0.03 * vP.z : 0.0));
+          float belly = 1.0 - smoothstep(-1.1, -0.35, vP.y - 0.25 * wide.b + (vP.z < 0.0 ? 0.03 * vP.z : 0.0));
           vec3 albedo = mix(vec3(0.030, 0.040, 0.058), vec3(0.23, 0.25, 0.27), belly) * (0.75 + 0.5 * near.b);
           /* Pleats of the throat. */
-          float pleat = belly * smoothstep(-1.0, 3.0, vP.z) * smoothstep(12.6, 11.0, vP.z);
-          albedo *= 1.0 - 0.55 * pleat * smoothstep(0.35, 0.0, abs(fract(atan(vP.x, -vP.y) * 6.5) - 0.5));
+          float pleat = belly * smoothstep(-1.0, 3.0, vP.z) * (1.0 - smoothstep(11.0, 12.6, vP.z));
+          albedo *= 1.0 - 0.55 * pleat * (1.0 - smoothstep(0.0, 0.35, abs(fract(angle(vP.x, -vP.y) * 6.5) - 0.5)));
           vec3 c = albedo * waterLight(vWorld, N) * vOpen * 1.5;
           float rim = pow(1.0 - sat(dot(N, V)), 3.0);
           c += vec3(0.05, 0.17, 0.22) * rim * (0.4 + 0.6 * sat(N.y * 0.5 + 0.5));
           /* The visitor's way over the flank, and stars wherever nobody has walked. */
           vec2 uv = vec2((vP.z + 9.5) / 21.0, (vP.y + 2.0) / 3.9);
-          vec4 way = uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 ? texture(uWay, uv) : vec4(0.0);
+          vec4 way = texture(uWay, uv) * (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 ? 1.0 : 0.0);
           float side = smoothstep(0.15, 0.55, abs(vN.x));
           float back = 1.0 - belly;
-          vec3 night = vec3(0.62, 0.86, 1.0) * way.r * (0.55 + 0.75 * smoothstep(0.35, 0.0, abs(fract(uv.x * 0.8 - uTime * 0.045) - 0.5))) * side;
+          vec3 night = vec3(0.62, 0.86, 1.0) * way.r * (0.55 + 0.75 * (1.0 - smoothstep(0.0, 0.35, abs(fract(uv.x * 0.8 - uTime * 0.045) - 0.5)))) * side;
           night += vec3(1.0, 0.90, 0.72) * way.g * 2.6 * side;
           /* On top one looks at them from above. */
           float flat1 = step(0.75, abs(vN.y));
@@ -112,11 +113,11 @@ export class Whale {
           c += night * (0.25 + 0.75 * uAwake) * uShown;
           /* A small calm eye. */
           float eye = length((vec3(abs(vP.x), vP.y, vP.z) - vec3(1.95, -0.62, 7.9)) * vec3(0.4, 1.0, 1.0));
-          c = mix(c, vec3(0.004), smoothstep(0.17, 0.13, eye)); c += vec3(0.55, 0.75, 0.80) * smoothstep(0.05, 0.02, length(vec2(eye) - 0.055)) * 0.25 * step(eye, 0.12);
+          c = mix(c, vec3(0.004), 1.0 - smoothstep(0.13, 0.17, eye)); c += vec3(0.55, 0.75, 0.80) * (1.0 - smoothstep(0.02, 0.05, length(vec2(eye) - 0.055))) * 0.25 * step(eye, 0.12);
           float d = distance(vWorld, cameraPosition);
           vec3 far = applyFog(c, vWorld, cameraPosition) + night * uShown * exp(-d * 0.016) * (1.0 - exp(-d * 0.034)) * 0.8;
           /* It comes out of the dark, and goes back into it. */
-          outColor = vec4(develop(mix(abyss(normalize(vWorld - cameraPosition)), far, uShown), vWorld), 1.0);
+          outColor = vec4(develop(mix(abyss(unit(vWorld - cameraPosition)), far, uShown), vWorld), 1.0);
         }`,
     }));
     mesh.frustumCulled = false;

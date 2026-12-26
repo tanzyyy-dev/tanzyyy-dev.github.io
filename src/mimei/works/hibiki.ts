@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { clamp, ease, mix } from '../core/director';
 import type { View } from '../core/rig';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Drone, Playing } from '../core/sound';
 import type { Save } from '../core/state';
@@ -112,7 +113,7 @@ export class Hibiki extends Work {
     this.own.uCentre.value.copy(this.centre);
     const points = new Points(geometry, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uTurn; uniform vec3 uCentre; uniform vec2 uResolution; uniform vec3 uLamp; uniform float uLampPower;
         out vec3 vWorld; out float vLight; out float vTone;
         float h(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -122,12 +123,12 @@ export class Hibiki extends Work {
           float id = float(gl_VertexID);
           vWorld = uCentre + vec3(c * q.x + s * q.y, 0.004 + position.y + h(id) * 0.008, -s * q.x + c * q.y);
           float r = length(q);
-          vLight = 0.05 + 1.0 * smoothstep(2.35, 1.75, r) + 0.10 * smoothstep(3.0, 2.0, r);
+          vLight = 0.05 + 1.0 * (1.0 - smoothstep(1.75, 2.35, r)) + 0.10 * (1.0 - smoothstep(2.0, 3.0, r));
           /* Every grain turns another face to the light. */
           vTone = 0.42 + 0.75 * h(id * 1.7 + 3.0) * h(id * 0.31 + 9.0) + 0.25 * step(0.965, h(id * 2.3 + floor(position.x * 400.0)));
           vec4 p = viewMatrix * vec4(vWorld, 1.0);
           gl_Position = projectionMatrix * p;
-          gl_PointSize = clamp((0.013 + 0.007 * h(id * 3.1)) * uResolution.y * projectionMatrix[1][1] / -p.z * 0.5, 1.0, 9.0);
+          gl_PointSize = clamp((0.013 + 0.007 * h(id * 3.1)) * uResolution.y * projectionMatrix[1][1] / max(-p.z, 1e-4) * 0.5, 1.0, 9.0);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
@@ -160,7 +161,7 @@ export class Hibiki extends Work {
     // For whoever does not find the place: first the right distance, then the right directions.
     this.guide = new Mesh(new PlaneGeometry(L, L).rotateX(-Math.PI / 2), new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({ uAt: { value: 1 }, uCorner: { value: 0 }, uShow: { value: 0 }, uSpots: { value: 0 } }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec2 vP; out vec3 vWorld;
         void main() { vP = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
@@ -169,12 +170,12 @@ export class Hibiki extends Work {
         in vec2 vP; in vec3 vWorld; out vec4 outColor;
         void main() {
           float r = length(vP);
-          float line = smoothstep(0.034, 0.008, abs(r - uAt)) * 0.55 + exp(-abs(r - uAt) * 9.0) * 0.10;
+          float line = (1.0 - smoothstep(0.008, 0.034, abs(r - uAt))) * 0.55 + exp(-abs(r - uAt) * 9.0) * 0.10;
           line *= 0.7 + 0.3 * sin(uTime * 2.1);
-          float a = atan(vP.y, vP.x) - uCorner * PI * 0.25;
+          float a = angle(vP.y, vP.x) - uCorner * PI * 0.25;
           a = (fract(a / (PI * 0.5) + 0.5) - 0.5) * PI * 0.5;
           float d = length(vec2(a * uAt, r - uAt));
-          float spot = (smoothstep(0.10, 0.03, d) * 1.6 + exp(-d * 7.0) * 0.5) * uSpots * (0.65 + 0.35 * sin(uTime * 3.4));
+          float spot = ((1.0 - smoothstep(0.03, 0.10, d)) * 1.6 + exp(-d * 7.0) * 0.5) * uSpots * (0.65 + 0.35 * sin(uTime * 3.4));
           outColor = vec4(develop(vec3(1.0, 0.88, 0.70) * (line + spot) * uShow, vWorld), 1.0);
         }`,
     }));
@@ -185,20 +186,20 @@ export class Hibiki extends Work {
 
     this.shaft = new Mesh(new CylinderGeometry(HIBIKI.oculus * 0.99, HIBIKI.oculus * 1.12, 11.4, 40, 1, true), new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: uniforms({ uIn: { value: 0 } }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld; out vec3 vN; out float vH;
-        void main() { vH = uv.y; vN = normalize(normal); vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        void main() { vH = uv.y; vN = unit(normal); vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         uniform float uShaft; uniform float uIn;
         in vec3 vWorld; in vec3 vN; in float vH; out vec4 outColor;
         void main() {
-          vec3 V = normalize(cameraPosition - vWorld);
+          vec3 V = unit(cameraPosition - vWorld);
           /* Thickness of a cylinder of air along the view. */
-          float through = abs(dot(normalize(V.xz), vN.xz));
+          float through = abs(dot(unit(V.xz), vN.xz));
           float a = pow(through, 1.6) * mix(0.35, 1.0, vH) * smoothstep(0.0, 0.05, vH);
           float t = uFlowTime * 0.03;
-          a *= 0.75 + 0.5 * texture(uNoise, vec2(atan(vN.x, vN.z) * 0.16, vH * 0.35 + t)).b;
+          a *= 0.75 + 0.5 * texture(uNoise, vec2(angle(vN.x, vN.z) * 0.16, vH * 0.35 + t)).b;
           outColor = vec4(develop(vec3(0.82, 0.90, 1.0) * a * uShaft * 0.16 * uIn, vWorld), 1.0);
         }`,
     }));
@@ -617,7 +618,7 @@ function printed(size: number) {
   const mesh = new Mesh(new PlaneGeometry(size, size), new ShaderMaterial({
     glslVersion: GLSL3, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     uniforms: uniforms({ uMap: { value: tex }, uLit: { value: 0 }, uFill: { value: 0 } }),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       out vec2 vUv; out vec3 vWorld;
       void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
@@ -627,13 +628,13 @@ function printed(size: number) {
       void main() {
         /* Seen from the visitor's side the far edge of the plate is up. */
         float line = texture(uMap, vec2(vUv.x, 1.0 - vUv.y)).r;
-        line = pow(line, 2.2);
+        line = pow(max(line, 0.0), 2.2);
         vec2 e = min(vUv, 1.0 - vUv);
         float w = fwidth(vUv.x);
         float frame = (1.0 - smoothstep(0.006, 0.006 + max(w, 0.004), min(e.x, e.y))) * 0.42;
         float grain = 0.55 + 0.9 * texture(uNoise, vUv * 2.7).b * texture(uNoise, vUv * 7.0 + 0.3).b * 2.0;
         /* While the sand keeps the shape, light runs into it from the middle. */
-        float full = smoothstep(0.08, -0.02, length(vUv - 0.5) - uFill * 0.80) * step(0.001, uFill);
+        float full = (1.0 - smoothstep(-0.02, 0.08, length(vUv - 0.5) - uFill * 0.80)) * step(0.001, uFill);
         vec3 c = vec3(1.0, 0.90, 0.74) * (line * grain * 1.15 * (1.0 + 1.9 * full) + frame * (1.0 + uFill)) * uLit;
         outColor = vec4(develop(c, vWorld), 1.0);
       }`,

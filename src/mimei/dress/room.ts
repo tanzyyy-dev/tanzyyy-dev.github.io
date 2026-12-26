@@ -4,6 +4,7 @@ import { BORN, DYES, LOOKS, MIXED, TRAITS, alike, changed, looksOf, type Looks, 
 import type { Pup } from '../beast/pup';
 import { clamp, mix } from '../core/director';
 import type { View } from '../core/rig';
+import { SAFE } from '../core/safe';
 import type { Playing } from '../core/sound';
 import { GLSL, uniforms } from '../core/shared';
 import type { Realm, Stage } from '../stage';
@@ -514,7 +515,7 @@ function cloths() {
   g.setAttribute('aLine', new InstancedBufferAttribute(new Float32Array(line), 3));
   const mesh = new Mesh(g, new ShaderMaterial({
     glslVersion: GLSL3, side: DoubleSide, uniforms: uniforms({}),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       uniform float uTime;
       in vec4 aAt; in vec3 aHue, aLine;
       out vec3 vWorld; out vec2 vUv; out vec3 vHue; out vec3 vLine; out float vSide;
@@ -536,26 +537,26 @@ function cloths() {
       ${OPEN_AIR}
       in vec3 vWorld; in vec2 vUv; in vec3 vHue; in vec3 vLine; in float vSide; out vec4 outColor;
       void main() {
-        if (cameraPosition.y < uPlane && vWorld.y < uPlane) discard;
-        vec3 V = normalize(cameraPosition - vWorld);
-        vec3 N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        vec3 V = unit(cameraPosition - vWorld);
+        vec3 N = unit(cross(dFdx(vWorld), dFdy(vWorld)));
         if (dot(N, V) < 0.0) N = -N;
         vec2 q = vUv * vec2(0.70, 2.02);
         vec4 wide = texture(uNoise, q * 0.23 + vHue.xy), fine = texture(uNoise, q * 3.0);
         float px = max(length(dFdx(q)), length(dFdy(q)));
-        float weave = mix(1.0, 0.86 + 0.28 * (0.5 + 0.5 * sin(q.x * 900.0) * sin(q.y * 900.0)), smoothstep(0.004, 0.0008, px));
+        if (cameraPosition.y < uPlane && vWorld.y < uPlane) discard;
+        float weave = mix(1.0, 0.86 + 0.28 * (0.5 + 0.5 * sin(q.x * 900.0) * sin(q.y * 900.0)), 1.0 - smoothstep(0.0008, 0.004, px));
         /* The dye has run a little, and leaves the lower edge undyed. */
         float edge = q.y - 0.17 - 0.030 * (wide.b - 0.5) - 0.012 * (fine.b - 0.5);
         float dyed = smoothstep(-0.010, 0.014, edge);
         vec3 plain = vec3(0.50, 0.47, 0.40);
         vec3 albedo = mix(plain, vHue * (0.80 + 0.6 * wide.b), dyed) * weave * (1.0 + 0.2 * (fine.b - 0.5));
-        float line = smoothstep(0.004 + px, 0.004, abs(q.y - 0.235)) * 0.6;
+        float line = (1.0 - smoothstep(0.0, max(px, 1e-6), abs(q.y - 0.235) - 0.004)) * 0.6;
         albedo = mix(albedo, vLine, line);
         /* Thin cloth: the sun behind it shines through. */
         float sun = smoothstep(0.35, 1.0, uDawn);
         float through = sat(-dot(N, uSunDir));
         vec3 E = openSky(N) * 0.55 + openSky(-N) * 0.2 + openSun(N) * 0.55 + lampLight(vWorld, N);
-        vec3 c = albedo * E + sqrt(albedo) * albedo * through * sun * vec3(2.6, 1.35, 0.72) * 0.5;
+        vec3 c = albedo * E + sqrt(max(albedo, 0.0)) * albedo * through * sun * vec3(2.6, 1.35, 0.72) * 0.5;
         outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
       }`,
   }));
@@ -567,7 +568,7 @@ function cloths() {
 function film() {
   const mesh = new Mesh(new CircleGeometry(MIRROR.wide + 0.03, 72), new ShaderMaterial({
     glslVersion: GLSL3, side: DoubleSide, transparent: true, depthWrite: false, uniforms: uniforms({}),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       out vec3 vWorld; out vec2 vAt;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vAt = position.xy; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
@@ -575,15 +576,15 @@ function film() {
       in vec3 vWorld; in vec2 vAt; out vec4 outColor;
       const vec3 FRONT = vec3(${sin(FACING).toFixed(5)}, 0.0, ${cos(FACING).toFixed(5)});
       void main() {
-        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 V = unit(cameraPosition - vWorld);
         vec3 N = dot(FRONT, V) < 0.0 ? -FRONT : FRONT;
         /* It runs down slowly in long veils. */
         vec2 q = vAt * vec2(0.55, 0.16) + vec2(0.0, uTime * 0.045);
         vec2 a = texture(uNoise, q).rg - 0.5, b = texture(uNoise, q * vec2(2.7, 2.1) + vec2(0.3, uTime * 0.05)).rg - 0.5;
         float r = length(vAt) / ${MIRROR.wide.toFixed(2)};
         vec2 slope = a * 0.34 + b * 0.22 + vAt * smoothstep(0.86, 1.0, r) * 0.35;
-        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), N));
-        vec3 n = normalize(N + side * slope.x + vec3(0.0, slope.y, 0.0));
+        vec3 side = unit(cross(vec3(0.0, 1.0, 0.0), N));
+        vec3 n = unit(N + side * slope.x + vec3(0.0, slope.y, 0.0));
         vec3 R = reflect(-V, n);
         float F = 0.10 + 0.90 * pow(1.0 - sat(dot(V, n)), 4.0);
         vec3 c = atmosphere(vec3(R.x, abs(R.y), R.z)) * 0.92;

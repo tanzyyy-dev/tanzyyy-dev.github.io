@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, type IUniform } from 'three';
+import { SAFE } from '../core/safe';
 import type { Fringe } from '../wear/me';
 import { pushed, type Mould } from './mould';
 import { carry, light, still } from './worn';
@@ -30,7 +31,7 @@ const bend = (t: number, az: number) => {
 export const turning = /* glsl */ `
   uniform vec3 uBalls[2]; uniform vec2 uBlink; uniform vec3 uEye;
   /* An eye that is longer or aslant is still round for whatever turns in it. */
-  vec3 rounded(vec3 a, float side) { float c = cos(uEye.y * side), s = sin(uEye.y * side); return vec3((a.x * c + a.y * s) / uEye.z, a.y * c - a.x * s, a.z); }
+  vec3 rounded(vec3 a, float side) { float c = cos(uEye.y * side), s = sin(uEye.y * side); return vec3((a.x * c + a.y * s) / max(uEye.z, 0.1), a.y * c - a.x * s, a.z); }
   vec3 shaped(vec3 a, float side) { float c = cos(uEye.y * side), s = sin(uEye.y * side); a.x *= uEye.z; return vec3(a.x * c - a.y * s, a.y * c + a.x * s, a.z); }
   float bend(float t, float az) { return t + ${ARCH.toFixed(2)} * max(0.0, t * (1.0 - t)) * (smoothstep(0.0, 0.75, abs(az - 0.12)) - 0.35); }
   vec3 lidded(vec3 p, vec3 shut, float near, float far) {
@@ -38,7 +39,7 @@ export const turning = /* glsl */ `
     a = rounded(a, side); shut = rounded(shut, side);
     t = bend(t, atan(a.x * side, max(a.z, 1e-4)));
     vec3 q = a + shut * t; float ra = length(a), rb = length(a + shut);
-    float hold = smoothstep(far * uEye.x, near * uEye.x, min(ra, rb)) * step(0.0, a.z);
+    float hold = (1.0 - smoothstep(near, far, min(ra, rb) / max(uEye.x, 0.1))) * step(0.0, a.z);
     return C + shaped(q * mix(1.0, mix(ra, rb, t) / max(length(q), 1e-5), hold), side);
   }
 `;
@@ -106,13 +107,13 @@ export class Glance {
     g.setAttribute('aEye', new BufferAttribute(new Float32Array(side), 1));
     return new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, uniforms: u,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${carry}
         uniform vec3 uBalls[2]; uniform vec3 uEye;
         in float aEye;
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec3 vL; out float vWhich; out vec3 vFace;
         void main() {
-          int vEye = int(aEye + 0.5); vWhich = aEye;
+          int vEye = aEye > 0.5 ? 1 : 0; vWhich = aEye;
           float t = uEye.y * (vEye == 0 ? 1.0 : -1.0), c = cos(t), s = sin(t);
           vec3 q = position * ${BALL.toFixed(4)} * uEye.x;
           float more = (q.x * c + q.y * s) * (uEye.z - 1.0);
@@ -122,16 +123,15 @@ export class Glance {
           vN = mat3(modelMatrix) * turned(position);
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         ${light}
         uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec3 uEye;
         in vec3 vL; in float vWhich; in vec3 vFace;
         void main() {
-          dissolve();
-          int vEye = int(vWhich + 0.5);
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), L = normalize(vL);
+          int vEye = vWhich > 0.5 ? 1 : 0;
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld), L = unit(vL);
           float side = vEye == 0 ? 1.0 : -1.0;
-          vec3 gaze = normalize(uGaze + vec3(uAim[vEye], 0.0));
+          vec3 gaze = unit(uGaze + vec3(uAim[vEye], 0.0));
           float slant = uEye.y * side, cs = cos(slant), sn = sin(slant);
           /* A longer eye has more white, not an oval iris. */
           vec3 off = L - gaze; off += (off.x * cs + off.y * sn) * (uEye.z - 1.0) * vec3(cs, sn, 0.0);
@@ -139,7 +139,7 @@ export class Glance {
 
           /* Where between the lids this is, in millimetres: under the upper one, above the lower one, from the temple, from the nose. */
           vec3 M = vec3(L.x * cs + L.y * sn, L.y * cs - L.x * sn, L.z);   /* as it was before the eye was set aslant */
-          float az = atan(M.x, M.z), el = asin(clamp(M.y, -1.0, 1.0));
+          float az = angle(M.x, M.z), el = asin(clamp(M.y, -1.0, 1.0));
           float x = clamp((degrees(az) + 60.0) / 120.0 * ${(STEPS - 1).toFixed(1)}, 0.0, ${(STEPS - 1.001).toFixed(3)}); int i = int(x) + vEye * ${STEPS};
           vec2 lid = mix(uLid[i], uLid[i + 1], fract(x));
           float under = (lid.x - el) * 14.6, above = (el - lid.y) * 14.6;
@@ -148,19 +148,19 @@ export class Glance {
           /* The white is not white: rosy towards the corners, and never of one tone. */
           float cloud = texture(uNoise, L.xy * 0.9 + side * 0.31).r;
           vec3 white = vec3(0.560, 0.520, 0.498) * (0.92 + 0.16 * cloud);
-          white = mix(white, vec3(0.42, 0.235, 0.205), 0.75 * smoothstep(3.0, 0.0, temple));
-          white = mix(white, vec3(0.45, 0.235, 0.200), 0.85 * smoothstep(3.6, 0.0, nose));
-          white = mix(white, vec3(0.24, 0.175, 0.155), 0.55 * smoothstep(0.52, 0.40, a));
+          white = mix(white, vec3(0.42, 0.235, 0.205), 0.75 * (1.0 - smoothstep(0.0, 3.0, temple)));
+          white = mix(white, vec3(0.45, 0.235, 0.200), 0.85 * (1.0 - smoothstep(0.0, 3.6, nose)));
+          white = mix(white, vec3(0.24, 0.175, 0.155), 0.55 * (1.0 - smoothstep(0.40, 0.52, a)));
 
           /* Fibres run from the pupil outwards; the rim is dark and has no hard edge. */
-          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), gaze)), up = cross(gaze, right);
-          float round_ = atan(dot(L, up), dot(L, right)) / 6.2831853, rho = a / 0.405;
+          vec3 right = unit(cross(vec3(0.0, 1.0, 0.0), gaze)), up = cross(gaze, right);
+          float round_ = angle(dot(L, up), dot(L, right)) / 6.2831853, rho = a / 0.405;
           float fibre = mix(texture(uNoise, vec2(round_ * 3.0, rho * 0.05 + 0.2)).r, texture(uNoise, vec2(round_ * 7.0, rho * 0.09 + 0.6)).b, 0.45);
           vec3 iris = mix(vec3(0.0110, 0.0056, 0.0044), vec3(0.0400, 0.0185, 0.0112), sat(0.10 + 1.0 * fibre));
-          iris *= 0.75 + 0.75 * smoothstep(0.1, -0.7, dot(L - gaze, up) / 0.4);
+          iris *= 0.75 + 0.75 * (1.0 - smoothstep(-0.7, 0.1, dot(L - gaze, up) / 0.4));
           iris = mix(iris, vec3(0.0065, 0.0042, 0.0038), smoothstep(0.66, 1.0, rho));
           iris = mix(vec3(0.0020), iris, smoothstep(0.150 - soft, 0.165 + soft, a));
-          float edge = smoothstep(0.405 + 0.022 + soft, 0.405 - 0.022 - soft, a);
+          float edge = 1.0 - smoothstep(0.405 - 0.022 - soft, 0.405 + 0.022 + soft, a);
 
           /* The upper lid and its lashes throw a soft shade, the corners lie deep. */
           float shade = mix(0.26, 1.0, smoothstep(-0.2, mix(3.2, 4.2, edge), under)) * mix(0.72, 1.0, smoothstep(-0.1, 1.4, above));
@@ -168,19 +168,19 @@ export class Glance {
           /* Brow, nose and hair keep most of the sun off: both eyes stay of one colour, on whichever side it stands. */
           float sun = sunlit() * smoothstep(0.2, 2.6, under) * smoothstep(-0.2, 2.0, temple) * 0.45;
           /* Wet and bright through and through, a white shows less than skin does from where its light comes. */
-          vec3 E = normalize(mix(N, normalize(vFace), 0.72));
+          vec3 E = unit(mix(N, unit(vFace), 0.72));
           vec3 c = mix(white, iris, edge) * (sky(E) * 0.80 * shade + SUN * sun * sat(dot(E, uSunDir) + 0.1) * 0.62 * shade);
 
           /* One small light in each eye, wherever they look: without it a face is asleep. */
           vec2 spot = vec2(dot(L, right), dot(L, up)) - vec2(-0.105, 0.120);
           float free = smoothstep(0.1, 1.2, under);
           vec3 lamp = sky(vec3(0.0, 0.8, 0.0));
-          c += mix(lamp, vec3(luma(lamp)) * vec3(1.05, 1.0, 0.95), 0.75) * 1.7 * smoothstep(0.070 + soft, 0.022, length(spot * vec2(1.0, 0.80))) * free * (1.0 - 0.25 * uOpen);
-          c += (SUN * (0.10 + 0.5 * sun) * pow(sat(dot(N, normalize(V + uSunDir + vec3(0.0, 0.42, 0.0)))), 420.0)) * uAmbient * free * edge;
+          c += mix(lamp, vec3(luma(lamp)) * vec3(1.05, 1.0, 0.95), 0.75) * 1.7 * (1.0 - smoothstep(0.022, 0.070 + soft, length(spot * vec2(1.0, 0.80)))) * free * (1.0 - 0.25 * uOpen);
+          c += (SUN * (0.10 + 0.5 * sun) * pow(sat(dot(N, unit(V + uSunDir + vec3(0.0, 0.42, 0.0)))), 420.0)) * uAmbient * free * edge;
           /* Wet: the sky lies on it, and a thin line of tears on the lower lid. */
           float bent = pow(1.0 - sat(dot(N, V)), 4.0);
           c += sky(reflect(-V, N)) * (0.018 + 0.16 * bent) * shade;
-          c += sky(vec3(0.0, 0.6, 0.0)) * 0.20 * smoothstep(3.0, 7.0, under + above) * exp(-pow((above - 0.16) / 0.13, 2.0)) * smoothstep(0.0, 2.0, nose) * smoothstep(0.0, 2.5, temple) * shade;
+          c += sky(vec3(0.0, 0.6, 0.0)) * 0.20 * smoothstep(3.0, 7.0, under + above) * exp(-sq((above - 0.16) / 0.13)) * smoothstep(0.0, 2.0, nose) * smoothstep(0.0, 2.5, temple) * shade;
           show(c);
         }`,
     }));
@@ -296,7 +296,7 @@ export class Glance {
     };
     const mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, transparent: true, depthWrite: false, uniforms: u,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${carry}
         ${turning}
         uniform vec2 uResolution; uniform float uSmile; uniform vec3 uBrows, uMouth; uniform vec4 uLash;
@@ -307,21 +307,20 @@ export class Glance {
           vec3 mien = aRaise * uBrows.x + aWorry * uBrows.y + aJoy * uBrows.z + aDown * uMouth.x + aPout * uMouth.y + aGape * uMouth.z;
           vec3 p = place(lidded(position, aShut, 0.030, 0.040) + aSmile * uSmile + mien);
           vIn = p; vInfo = aInfo; vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
-          vec3 T = normalize(mat3(modelMatrix) * turned(normalize(mix(normalize(aWay + 1e-5), normalize(aWayShut + 1e-5), t))));
-          vec3 V = normalize(cameraPosition - vWorld), side = normalize(cross(T, V) + 1e-5);
-          float wide = mix(0.000210, 0.000045, pow(aInfo.y, 0.8)) * mix(0.55, 1.0, aInfo.w) * (0.8 + 0.4 * aInfo.z) * uLash.w;
-          float real = max(wide, -(viewMatrix * vec4(vWorld, 1.0)).z * 2.5 / (projectionMatrix[1][1] * uResolution.y));
-          vCover = wide / real;
+          vec3 T = unit(mat3(modelMatrix) * turned(unit(mix(unit(aWay + 1e-5), unit(aWayShut + 1e-5), t))));
+          vec3 V = unit(cameraPosition - vWorld), side = unit(cross(T, V) + 1e-5);
+          float wide = mix(0.000210, 0.000045, pow(max(aInfo.y, 0.0), 0.8)) * mix(0.55, 1.0, aInfo.w) * (0.8 + 0.4 * aInfo.z) * uLash.w;
+          float real = max(wide, -(viewMatrix * vec4(vWorld, 1.0)).z * 2.5 / max(projectionMatrix[1][1] * uResolution.y, 1.0));
+          vCover = wide / max(real, 1e-7);
           vWorld += side * aInfo.x * real * 0.5 + V * 0.0001;
           vN = V;
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         ${light}
         in vec4 vInfo; in float vCover; uniform vec4 uLash;
         void main() {
-          dissolve();
-          show(uLash.rgb * (0.7 + 0.8 * vInfo.z) * (sky(normalize(vN)) + SUN * sunlit()));
+          show(uLash.rgb * (0.7 + 0.8 * vInfo.z) * (sky(unit(vN)) + SUN * sunlit()));
           outColor.a = vCover * mix(0.50, 0.95, vInfo.w) * (1.0 - 0.75 * smoothstep(0.7, 1.0, vInfo.y)) * (1.0 - 0.35 * vInfo.x * vInfo.x);
         }`,
     }));
