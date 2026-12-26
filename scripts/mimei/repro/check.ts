@@ -24,7 +24,7 @@ const CASES: Record<string, [query: string, holds: (r: Any, base: Any) => boolea
   'like the hood of the museum': [LIKE, (r) => Math.abs(r.measured.shell.area - 0.63) < 0.08 && Math.abs(r.measured.shell.xyCut - 550) < 90 && Math.abs(r.measured.shell.outside - 2843) < 300 && !r.measured.shell.nearCut],
 };
 (async () => {
-  const html = readFileSync(new URL('./two-surfaces.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../../../public/mimei/repro/two-surfaces.html', import.meta.url), 'utf8');
   const browser = await launch(engine, false);
   const run = async (q: string) => {
     const p = await browser.newPage({ viewport: { width: 900, height: 700 } });

@@ -155,17 +155,35 @@ function hunting(lost: boolean) {
 
 /* ---------------------------------------------------------------- index */
 
+/** Each of them says something about the cause, whether it is drawn to its end or not. */
+const THREE: [label: string, href: string][] = [
+  ['1. 終幕を触らずに最後まで流す（約2分）', href({ scene: 'finale' })],
+  ['2. フードと口を、完全に止めて描く（1分）', href({ test: 'face', view: 'near', hold: '1', time: '60', show: 'hood,mouth' })],
+  // As large in the picture, and cut by its edge as often, as the hood. It measures nothing here: that would be another condition.
+  ['3. 未明を使わない最小の描画（1分）', '/mimei/repro/two-surfaces.html?scale=1.2&dx=0.6&dy=-0.3&check=0&time=60'],
+];
+/** What the page of the third has left. */
+const apart = () => {
+  const kept = shelf?.getItem('two-surface');
+  return kept ? `[two-surfaces]\n${kept}` : '';
+};
+
 function index(cut: Head[]) {
   const groups = new Map<string, [string, string][]>();
   for (const [k, { label, group }] of Object.entries(PARTS)) groups.set(group, [...(groups.get(group) ?? []), [k, label]]);
   const runs = shelf ? Journal.list(shelf) : [];
-  const all = button('全部の記録をコピー', () => void copy(all, runs.map(text).join('\n\n----------\n\n')));
+  // Without the single steps: those are many, and a long text is easily cut off on its way.
+  const three: HTMLButtonElement = button('3つの結果をコピー', () => void copy(three, [apart(), ...runs.slice(0, 6).map((h) => Journal.text(h, shelf ? Journal.entries(shelf, h.id).filter(([, kind, what]) => kind === 'note' || /^(finale|go on|first)/.test(what)) : []))].filter(Boolean).join('\n\n----------\n\n')));
+  const all = button('全部の記録をコピー', () => void copy(all, [apart(), ...runs.map(text)].filter(Boolean).join('\n\n----------\n\n')));
   page(
     el('h1', { textContent: '未明 デバッグ' }),
     el('p', { textContent: `build ${build}。この画面はWebGLを使いません。描画は、各試験のページで「開始」を押すまで始まりません。` }),
     el('p', { className: 'warn', textContent: '試験はPCと同じ画質で描きます。iPadではブラウザ全体の表示が乱れることがあります。始める前に、ほかのページで入力中のものを保存してください。' }),
     ...(cut.length ? [fallen(cut)] : runs[0]?.status === 'lost' ? [el('p', { className: 'warn', textContent: '前回の試験で描画が失われました。まだブラウザを完全に終了していなければ、次の試験の前に終了して開き直してください。' })] : []),
-    hunting(runs[0]?.status === 'lost' || cut.length > 0),
+    el('h2', { textContent: 'お願いする3つの試験' }),
+    el('p', { textContent: '1から順に、1つずつ行ってください。落ちたら、ブラウザを完全に終了してからこのページを開き直し、次の番号へ進みます。3つ終わったら「3つの結果をコピー」を押してください。' }),
+    el('div', {}, ...THREE.map(([label, to]) => el('a', { href: to, textContent: label, className: 'go' }))),
+    el('div', {}, three),
     el('h2', { textContent: '1. 単独の試験' }),
     el('div', {}, link('A. 軽い顔を1つずつ、次に1つずつ増やす（約3分）', { test: 'face', view: 'near', step: 'long' }), link('B. 軽い顔を、動きを止めて描く（1分）', { test: 'face', view: 'near', hold: '1', time: '60' }), link('C. 顔のない主人公だけを長く描く（1分）', { test: 'figure', view: 'near', time: '60' })),
     ...[...groups].flatMap(([group, list]) => [el('p', { textContent: group }), el('div', {}, ...list.map(([k, label]) => link(label, { test: k })))]),
@@ -179,6 +197,7 @@ function index(cut: Head[]) {
     el('h2', { textContent: '3. 未明そのもの' }),
     el('div', {}, link('終幕', { scene: 'finale' }), link('終幕の後半（顔の前から）', { scene: 'finale', from: '50' }), link('朝', { scene: 'morning' }), link('館内', { scene: 'museum' })),
     el('p', { textContent: '保存された鑑賞の記録は読むだけで、変えません。' }),
+    hunting(runs[0]?.status === 'lost' || cut.length > 0),
     el('h2', { textContent: `記録（${runs.length}件）` }),
     ...(runs.length ? [el('div', {}, all, button('JSONで保存', () => save(runs)), button('記録を消す', () => {
       if (!confirm('試験の記録をすべて消します。鑑賞の記録は消えません。')) return;
