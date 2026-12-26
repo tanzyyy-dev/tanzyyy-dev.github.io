@@ -3,9 +3,10 @@ import { qualityOf } from '../core/engine';
 import { asked, gpu, settle } from '../core/gpu';
 import { Bench, VIEWS, type Thing, type Which } from './bench';
 import { about } from './follow';
-import { drawn, estimate, inspect, nameOf } from './inspect';
+import { drawn, estimate, inspect, nameOf, type Drawn } from './inspect';
 import { Journal, vault, type Head } from './journal';
 import { PARTS, SETS, partsOf } from './parts';
+import { Tail } from './tail';
 import { Probe } from './probe';
 
 /*
@@ -135,7 +136,7 @@ function index(cut: Head[]) {
     el('p', { className: 'warn', textContent: '試験はPCと同じ画質で描きます。iPadではブラウザ全体の表示が乱れることがあります。始める前に、ほかのページで入力中のものを保存してください。' }),
     ...(cut.length ? [fallen(cut)] : runs[0]?.status === 'lost' ? [el('p', { className: 'warn', textContent: '前回の試験で描画が失われました。まだブラウザを完全に終了していなければ、次の試験の前に終了して開き直してください。' })] : []),
     el('h2', { textContent: '1. 単独の試験' }),
-    el('div', {}, link('軽い顔を1つずつ確かめる（近距離）', { test: 'face', view: 'near', step: '1' }), link('軽い顔を1つずつ確かめる（通常距離）', { test: 'face', view: 'far', step: '1' })),
+    el('div', {}, link('A. 軽い顔を1つずつ、次に1つずつ増やす（約3分）', { test: 'face', view: 'near', step: 'long' }), link('B. 軽い顔を、動きを止めて描く（1分）', { test: 'face', view: 'near', hold: '1', time: '60' }), link('C. 顔のない主人公だけを長く描く（1分）', { test: 'figure', view: 'near', time: '60' })),
     ...[...groups].flatMap(([group, list]) => [el('p', { textContent: group }), el('div', {}, ...list.map(([k, label]) => link(label, { test: k })))]),
     el('p', { textContent: 'シェーダー' }), el('div', {}, link('すべてコンパイルだけする', { test: 'shader' })),
     el('p', { textContent: '続けて行う（1つずつ別のページで描き、異常があれば止まります）' }),
@@ -184,11 +185,15 @@ function ask(name: string, parts: NonNullable<ReturnType<typeof partsOf>>, cut: 
     el('p', { textContent: `見方: ${views().map((v) => ({ far: '通常距離', near: '近距離', finale: '終幕のカメラ' })[v]).join('、')}、それぞれ${seconds()}秒${q.has('step') ? '。先に、描くものを1つずつにして、GPUが描き終えたのを確かめながら進む' : ''}` }),
     el('div', {}, button('開始', () => void run(name, parts), 'go'), link('一覧へ', {})),
     el('h2', { textContent: '条件を変える' }),
-    el('div', {}, el('a', { href: go({ step: '1' }), textContent: '1つずつ確かめながら描く' }), el('a', { href: go({ time: 'long' }), textContent: '長時間（各100秒）' }), el('a', { href: go({ pipe: 'direct' }), textContent: '画面へ直接描く' }),
+    el('div', {}, el('a', { href: go({ step: '1' }), textContent: '1つずつ確かめながら描く' }), el('a', { href: go({ step: 'long' }), textContent: '1つずつ、次に1つずつ増やす（各12秒）' }), el('a', { href: go({ hold: '1' }), textContent: '動きを止めて描く' }), el('a', { href: go({ time: 'long' }), textContent: '長時間（各100秒）' }), el('a', { href: go({ pipe: 'direct' }), textContent: '画面へ直接描く' }),
       ...['samples', 'half', 'mirror', 'bloom', 'rays'].map((k) => el('a', { href: go({ off: k }), textContent: `${k} を外す` })), el('a', { href: go({ fence: '0' }), textContent: 'GPUの完了確認なし' })),
     ...(last && !cut.length ? [el('h2', { textContent: '前回の記録' }), record(last)] : []),
   );
 }
+
+/** `step=long`: long enough for what comes by chance, and then one more at a time until all are there. */
+const LONG = q.get('step') === 'long';
+const steps = (list: Drawn[]): Drawn[][] => (!q.has('step') ? [] : [[], ...list.map((o) => [o]), ...(LONG ? list.slice(1).map((_, i) => list.slice(0, i + 2)) : [])]);
 
 async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>) {
   const wish = asked(location.search);
@@ -207,6 +212,8 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
   let stop: (e: Error) => void = () => {};
   const broken = new Promise<never>((_, no) => (stop = no));
   broken.catch(() => {});
+  const tail = new Tail();
+  const began = performance.now();
   let lost = false;
   let left = false;
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -215,6 +222,11 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
     lost = true;
     const why = (e as WebGLContextEvent).statusMessage || 'no reason given';
     book.note('context lost', why);
+    book.note('last pictures', tail.tell());
+    if (bench) {
+      const faults = drawn(bench.engine.scene).flatMap((o) => inspect(o).faults.map((f) => `${nameOf(o)}: ${f}`));
+      book.note('data at the loss', faults.length ? faults : 'nothing wrong found');
+    }
     book.close('lost', why);
     bench?.engine.gl.setAnimationLoop(null);
     stop(new Error('context lost'));
@@ -283,6 +295,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
       probe!.about('');
     });
     probe.errors('compile');
+    tail.watch(all);
 
     if (name !== 'shader') {
       let [which, since, frames, last]: [Which, number, number, number] = ['far', 0, 0, performance.now()];
@@ -304,12 +317,14 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
         }, 100);
       });
       const draw = (now: number) => {
-        const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+        const took = now - last;
+        const dt = Math.min(0.05, Math.max(0.001, took / 1000));
         last = now;
         since += dt;
         if (gl.getContext().isContextLost()) return;
         try {
-          b.frame(dt, which, since);
+          b.frame(q.has('hold') ? 0 : dt, which, since);
+          tail.add(now - began, took);
         } catch (e) {
           gl.setAnimationLoop(null);
           stop(e as Error);
@@ -319,14 +334,16 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
       };
       for (const v of views()) {
         [which, since] = [v, 0];
-        // One at a time: whatever is under way when the picture is lost is what lost it. A loss is told late, so there is a rest after each.
-        if (q.has('step')) for (const o of [null, ...list]) {
-          probe.alone = { of: new Set(list), now: o };
-          await phase(`only ${o ? nameOf(o) : 'the passes'} ${v}`, 60e3, async () => {
+        // Whatever is under way when the picture is lost is what lost it. A loss is told late, so there is a rest after each.
+        for (const some of steps(list)) {
+          probe.alone = { of: new Set(list), now: new Set(some) };
+          const what = `only ${some.length ? some.map(nameOf).join(' + ') : 'the passes'} ${v}`;
+          await phase(what, 90e3, async () => {
             since = 0;
+            tail.begin();
             last = performance.now();
             gl.setAnimationLoop(draw);
-            await until(90, 0);
+            await (LONG ? until(120, 12) : until(90, 0));
             gl.setAnimationLoop(null);
             const well = await probe!.finished();
             // The page is about to be told.
@@ -334,8 +351,10 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
             if (!well) throw new Late('the card did not finish');
             await new Promise((go) => setTimeout(go, 500));
           });
+          book.note(`pace ${what}`, tail.pace());
           probe.alone = null;
         }
+        tail.begin();
         since = 0;
         await phase(`first picture ${v}`, 30e3, async () => {
           last = performance.now();

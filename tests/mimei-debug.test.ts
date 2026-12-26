@@ -5,6 +5,7 @@ import { qualityOf, share } from '../src/mimei/core/engine';
 import { asked, commonFor, endingOf, everywhere, gpuOf, levelOf } from '../src/mimei/core/gpu';
 import { asked as wanted, inspect, type Drawn } from '../src/mimei/debug/inspect';
 import { Journal } from '../src/mimei/debug/journal';
+import { Tail } from '../src/mimei/debug/tail';
 
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
 const devices = [
@@ -104,4 +105,22 @@ test('museum: data that a graphics card could stumble over is found before it is
   assert.match(more, /instances: 7 of 6/);
   assert.match(more, /aNone: named by the shader, not given/);
   assert.equal(inspect(new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3)), new ShaderMaterial({ vertexShader: 'void main() {}' })) as unknown as Drawn).faults.length, 0);
+});
+
+test('museum: the last moments before a loss tell what moved, and even what is no number', () => {
+  const uniforms = { uTime: { value: 0 }, uStill: { value: new Vector3(1, 2, 3) }, uBig: { value: new Float32Array(9) } };
+  const mesh = new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms }));
+  const tail = new Tail();
+  tail.watch([mesh]);
+  for (let i = 1; i <= 100; i++) {
+    uniforms.uTime.value = i === 100 ? NaN : i;
+    tail.add(i * 16, i === 50 ? 90 : 16);
+  }
+  const told = tail.tell();
+  assert.deepEqual([told.pictures, told.slowestMs, told.at.length, told.at.at(-1)], [100, 90, 24, 1600]);
+  assert.deepEqual(Object.keys(told.moved), ['uTime']);
+  assert.deepEqual((told.moved.uTime as unknown[]).slice(-2), [[98], ['NaN']]);
+  assert.deepEqual(told.still, { uStill: [1, 2, 3] });
+  tail.begin();
+  assert.deepEqual(tail.pace(), { pictures: 0, meanMs: 0, slowestMs: 0 });
 });
