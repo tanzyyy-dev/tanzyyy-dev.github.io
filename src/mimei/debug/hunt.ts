@@ -1,4 +1,4 @@
-import { GLSL3, ShaderMaterial } from 'three';
+import { BufferAttribute, GLSL3, ShaderMaterial, SphereGeometry, type BufferGeometry } from 'three';
 import { EYES } from '../face/worn';
 import type { Drawn } from './inspect';
 import type { Head } from './journal';
@@ -12,43 +12,44 @@ const KEY = 'mimei-debug-hunt';
 /** Whether an earlier try, counted from 0, brought the picture down, or was drawn to its end. */
 type Came = { fell: (i: number) => boolean; bore: (i: number) => boolean };
 export interface Try { label: string; query: Record<string, string>; /** Only made if the earlier ones came out like this. */ when?: (c: Came) => boolean }
-const eyes = ({ fell }: Came) => fell(0);
-const none = ({ bore }: Came) => bore(0) && bore(1) && bore(2);
+const pair = ({ fell }: Came) => fell(1);
+const small = { show: 'hood,mouth', plain: 'hood' };
 /**
- * Found so far: the triangles of the hood are enough, whatever colours them, and
- * the fault goes away when eyes, lashes and mouth are given one flat colour. So:
- * which of the three, and by which of its work?
+ * Found so far: in the size of the screen the hood falls together with any other
+ * piece whose light is worked out, even with the mouth, which has 22 corners and
+ * reads no texture. The colours of the hood do not matter. So: is it well alone,
+ * and what of its triangles, and of the other piece, is needed?
  */
 export const HUNT: { id: string; name: string; tries: Try[] } = {
-  id: 'eyes-1',
-  name: 'フードと一緒だと落ちる部位と、その処理',
+  id: 'pair-1',
+  name: 'フードと口だけに縮めて、落ちるのに必要なもの',
   tries: [
-    { label: 'フード + 目', query: { show: 'hood,eyes' } },
-    { label: 'フード + まつげ', query: { show: 'hood,lashes' } },
-    { label: 'フード + 口', query: { show: 'hood,mouth' } },
-    { label: 'フード + 肌 + 髪', query: { show: 'hood,skin,hair' } },
-    { label: 'フード + 目、配列を決まった番号だけで読む', query: { show: 'hood,eyes', alter: 'eyes:index' }, when: eyes },
-    { label: 'フード + 目、discard なし', query: { show: 'hood,eyes', alter: 'eyes:discard' }, when: eyes },
-    { label: 'フード + 目、fwidth なし', query: { show: 'hood,eyes', alter: 'eyes:fwidth' }, when: eyes },
-    { label: 'フード + 目、テクスチャを読まない', query: { show: 'hood,eyes', alter: 'eyes:noise' }, when: eyes },
-    { label: 'フード + まつげ、discard なし', query: { show: 'hood,lashes', alter: 'lashes:discard' }, when: ({ fell }) => fell(1) },
-    { label: 'フード + 口、discard なし', query: { show: 'hood,mouth', alter: 'mouth:discard' }, when: ({ fell }) => fell(2) },
-    { label: 'フード + 目 + まつげ', query: { show: 'hood,eyes,lashes' }, when: none },
-    { label: 'フード + 目 + 口', query: { show: 'hood,eyes,mouth' }, when: none },
-    { label: 'フード + まつげ + 口', query: { show: 'hood,lashes,mouth' }, when: none },
-    { label: '全部、目の配列を決まった番号だけで読む（1分）', query: { alter: 'eyes:index', time: '60' }, when: ({ fell, bore }) => fell(0) && bore(4) },
-    { label: '全部、何も変えない（比較用）', query: {} },
+    { label: 'フードだけ（40秒）', query: { show: 'hood', time: '40' } },
+    { label: 'フードの形 + 口', query: small },
+    { label: 'フードの形 + 口、画面へ直接描く', query: { ...small, pipe: 'direct' }, when: pair },
+    { label: '同じ、口をフードの後に描く', query: { ...small, last: 'mouth' }, when: pair },
+    { label: '同じ、フードの番号を32ビットにする', query: { ...small, form: 'hood:wide' }, when: pair },
+    { label: '同じ、フードを番号なしで描く', query: { ...small, form: 'hood:bare' }, when: pair },
+    { label: '同じ、フードの三角形の前半だけ', query: { ...small, form: 'hood:first' }, when: pair },
+    { label: '同じ、フードの三角形の後半だけ', query: { ...small, form: 'hood:second' }, when: pair },
+    { label: '同じ、フードの代わりに三角形の数が近い球', query: { ...small, form: 'hood:ball' }, when: pair },
+    { label: '同じ、口は頂点から渡された値だけで塗る', query: { ...small, alter: 'mouth:varyings' }, when: pair },
+    { label: '同じ、口はuniformだけで塗る', query: { ...small, alter: 'mouth:uniforms' }, when: pair },
+    { label: 'フード + 口、フードは1色', query: { show: 'hood,mouth', dull: 'hood' }, when: ({ bore }) => bore(1) },
+    { label: 'フード + 口、何も変えない（比較用）', query: { show: 'hood,mouth' }, when: ({ bore }) => bore(1) },
   ],
 };
 type Shelf = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-interface Kept { id: string; at: number; runs: (string | null)[] }
+/** What came of a try. It is kept here: the records themselves make room for newer ones. */
+interface Outcome { run: string; status: Head['status']; why?: string; seconds?: number; begun?: string; pictures?: number; canvas?: string }
+interface Kept { id: string; at: number; came: Outcome[][] }
 
 export class Hunt {
-  private kept: Kept = { id: HUNT.id, at: 0, runs: [] };
+  private kept: Kept = { id: HUNT.id, at: 0, came: [] };
   constructor(private shelf: Shelf | null, private heads: () => Head[]) {
     try {
       const k = JSON.parse(shelf?.getItem(KEY) ?? 'null') as Kept | null;
-      if (k?.id === HUNT.id && Array.isArray(k.runs)) this.kept = k;
+      if (k?.id === HUNT.id && Array.isArray(k.came)) this.kept = { ...k, came: k.came.map((c) => c ?? []) };
     } catch {
       // Not readable: it begins anew.
     }
@@ -60,44 +61,60 @@ export class Hunt {
       // Without a shelf it cannot be gone on with.
     }
   }
+  /** Takes over what the records tell about tries whose end is not known here yet. */
+  private learn() {
+    const open = this.kept.came.flat().filter((o) => o?.status === 'running');
+    if (!open.length) return;
+    const heads = this.heads();
+    for (const o of open) {
+      const h = heads.find((x) => x.id === o.run);
+      if (!h || h.status === 'running') continue;
+      Object.assign(o, {
+        status: h.status, why: h.why, seconds: Math.round((h.at - h.started) / 100) / 10, begun: h.begun,
+        pictures: (h.facts.pace as { pictures?: number } | undefined)?.pictures, canvas: (h.facts.targets as { canvas?: string } | undefined)?.canvas,
+      } satisfies Partial<Outcome>);
+    }
+    this.save();
+  }
   /** Which try is next, or null when all that are of use have been made. */
   get next() {
-    const heads = this.heads();
-    const was = (i: number) => heads.find((h) => h.id === this.kept.runs[i])?.status;
-    const came: Came = { fell: (i) => ['lost', 'cut'].includes(was(i) ?? ''), bore: (i) => was(i) === 'done' };
+    this.learn();
+    const was = (i: number) => (this.kept.came[i] ?? []).map((o) => o.status);
+    const fell = (i: number) => was(i).some((s) => s === 'lost' || s === 'cut');
+    const came: Came = { fell, bore: (i) => was(i).includes('done') && !fell(i) };
     const i = HUNT.tries.findIndex((t, k) => k >= this.kept.at && (t.when?.(came) ?? true));
     return i < 0 ? null : i;
   }
-  get runs() {
-    return this.kept.runs;
+  get begun() {
+    return this.kept.came.some((c) => c?.length);
   }
   query(i: number): Record<string, string> {
     return { test: 'face', view: 'near', hold: '1', time: '20', ...HUNT.tries[i].query, hunt: String(i) };
   }
   /** Counted before it is drawn: whatever happens, it is not made again by itself. */
   begin(i: number, run: string) {
-    this.kept.runs[i] = run;
-    this.kept.at = i + 1;
+    this.learn();
+    for (let k = this.kept.came.length; k <= i; k++) this.kept.came[k] = [];
+    this.kept.came[i].push({ run, status: 'running' });
+    this.kept.at = Math.max(this.kept.at, i + 1);
     this.save();
   }
   /** Nothing was drawn at all, so nothing was learnt. */
   undo(i: number) {
-    this.kept.runs[i] = null;
-    this.kept.at = i;
+    this.kept.came[i]?.pop();
+    if (!this.kept.came[i]?.length) this.kept.at = Math.min(this.kept.at, i);
     this.save();
   }
   again() {
-    this.kept = { id: HUNT.id, at: 0, runs: [] };
+    this.kept = { id: HUNT.id, at: 0, came: [] };
     this.save();
   }
   /** Short enough to be read at a glance. */
   text() {
-    const heads = this.heads();
+    this.learn();
     return HUNT.tries.map(({ label, query }, i) => {
-      const h = heads.find((x) => x.id === this.kept.runs[i]);
-      const what = `${i + 1}. ${label} ${JSON.stringify(query)}`;
-      if (!h) return `${what}\n   -`;
-      return `${what}\n   ${h.status.toUpperCase()}${h.why ? ` (${h.why})` : ''} after ${((h.at - h.started) / 1000).toFixed(1)}s | last begun: ${h.begun} | open: ${h.open.join(' > ') || '-'} | ${JSON.stringify(h.count)} | ${JSON.stringify(h.facts.pace ?? null)} | ${(h.facts.targets as { canvas?: string } | undefined)?.canvas ?? '-'}`;
+      const lines = (this.kept.came[i] ?? []).map((o) => `   ${o.status.toUpperCase()}${o.why ? ` (${o.why})` : ''} after ${o.seconds ?? '?'}s | pictures ${o.pictures ?? '?'} | last begun: ${o.begun ?? '?'} | ${o.canvas ?? '-'}`);
+      return [`${i + 1}. ${label} ${JSON.stringify(query)}`, ...(lines.length ? lines : ['   -'])].join('\n');
     }).join('\n');
   }
 }
@@ -129,6 +146,9 @@ export const WAYS: Record<string, [from: string | RegExp, to: string][]> = {
   ],
   discard: [['dissolve();', ''], [/void dissolve\(\) \{[^\n]*\}/, '']],
   fwidth: [['fwidth(a)', '0.01']],
+  /* The whole light is left out: what comes from the corners, or the numbers given to the shader, are all that is still read. */
+  varyings: [[/void main\(\) \{[\s\S]*$/, 'void main() { outColor = vec4(fract(abs(vWorld) + abs(vN) + abs(vIn)), 1.0); }']],
+  uniforms: [[/void main\(\) \{[\s\S]*$/, 'void main() { outColor = vec4(uSunDir * uDawn + uLampColor * uLampPower + uChroma.xyz + uSunIn * uAmbient + uShow * 0.1, 1.0); }']],
   noise: [[/texture\(uNoise, (?:[^()]|\([^()]*\))*\)/g, 'vec4(0.5)']],
 };
 export function altered(shader: string, way: string) {
@@ -145,4 +165,19 @@ export function altered(shader: string, way: string) {
 export function alter(o: Drawn, way: string) {
   const m = o.material as ShaderMaterial;
   m.fragmentShader = altered(m.fragmentShader, way);
+}
+
+/** The same piece from other data. `ball` is another thing altogether, with about as many triangles, just behind the face. */
+export const FORMS: Record<string, (g: BufferGeometry) => BufferGeometry> = {
+  wide: (g) => g.clone().setIndex(new BufferAttribute(new Uint32Array(g.index!.array), 1)),
+  bare: (g) => g.toNonIndexed(),
+  first: (g) => g.clone().setIndex(new BufferAttribute(g.index!.array.slice(0, half(g)), 1)),
+  second: (g) => g.clone().setIndex(new BufferAttribute(g.index!.array.slice(half(g)), 1)),
+  ball: () => new SphereGeometry(0.16, 136, 69).translate(0, 0, -0.17),
+};
+/** Between two triangles. */
+const half = (g: BufferGeometry) => Math.floor(g.index!.count / 6) * 3;
+export function reform(o: Drawn, how: string) {
+  if (!FORMS[how]) throw new Error(`${how}: not known`);
+  o.geometry = FORMS[how](o.geometry);
 }

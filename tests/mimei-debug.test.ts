@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 import { qualityOf, share } from '../src/mimei/core/engine';
 import { asked, commonFor, endingOf, everywhere, gpuOf, levelOf } from '../src/mimei/core/gpu';
 import { asked as wanted, inspect, type Drawn } from '../src/mimei/debug/inspect';
-import { altered, Hunt, HUNT } from '../src/mimei/debug/hunt';
+import { altered, FORMS, Hunt, HUNT } from '../src/mimei/debug/hunt';
 import { Journal, type Head } from '../src/mimei/debug/journal';
 import { Glance } from '../src/mimei/face/glance';
 import { Tail } from '../src/mimei/debug/tail';
@@ -131,7 +131,9 @@ test('museum: a hunt goes on where it was, makes no try twice, and does not coun
   const s = shelf();
   const heads: Head[] = [];
   const open = () => new Hunt(s, () => heads);
-  const came = (i: number, status: Head['status']) => heads.push({ id: `r${i}`, test: 'face', query: '', build: '', started: 0, at: 2900, status, begun: 'go on near', ended: '', open: ['go on near'], facts: {}, count: { frames: 121 }, entries: 0, dropped: 0 });
+  const head = (i: number, status: Head['status']): Head => ({ id: `r${i}`, test: 'face', query: '', build: '', started: 0, at: 2900, status, begun: 'go on near', ended: '', open: ['go on near'], facts: {}, count: { frames: 121 }, entries: 0, dropped: 0 });
+  const lost = (i: number) => head(i, 'lost');
+  const came = (i: number, status: Head['status']) => heads.push(head(i, status));
   const a = open();
   assert.equal(a.next, 0);
   a.begin(0, 'r0');
@@ -155,13 +157,20 @@ test('museum: a hunt goes on where it was, makes no try twice, and does not coun
     }
     return all;
   };
-  const last = HUNT.tries.length - 1;
-  assert.deepEqual(made([0, last]), [0, 1, 2, 3, 4, 5, 6, 7, 13, last], 'the eyes: what of them');
-  assert.deepEqual(made([0, 4, last]), [0, 1, 2, 3, 4, 5, 6, 7, last], 'no long try of what has just fallen');
-  assert.deepEqual(made([1]), [0, 1, 2, 3, 8, last]);
-  assert.deepEqual(made([]), [0, 1, 2, 3, 10, 11, 12, last], 'none alone: two at a time');
-  made([0]);
-  assert.match(open().text(), /^1\. [^\n]+\n   LOST after 2\.9s \| last begun: go on near/);
+  assert.deepEqual(made([]), [0, 1, 11, 12], 'the small pair is well: the larger ones instead');
+  assert.deepEqual(made([1]), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'the small pair falls: what of it');
+  // The records make room for newer ones; what came of a try stays.
+  heads.length = 0;
+  assert.match(open().text(), /\n2\. [^\n]+\n   LOST after 2\.9s \| pictures \? \| last begun: go on near/);
+  // Somebody asks for an earlier one once more: both are kept, and the hunt does not go back.
+  const c = open();
+  c.begin(4, 'more');
+  heads.push({ ...lost(4), id: 'more' });
+  assert.equal(c.next, null);
+  assert.match(c.text(), /\n5\. [^\n]+\n   DONE[^\n]+\n   LOST/);
+  c.begin(4, 'dead');
+  c.undo(4);
+  assert.equal(open().next, null);
   open().again();
   assert.equal(open().next, 0);
 });
@@ -181,4 +190,18 @@ test('museum: a changed shader is really changed, and only where it is meant to 
   assert.doesNotMatch(altered(fragmentShader, 'noise'), /texture\(/);
   assert.throws(() => altered('void main() {}', 'fwidth'));
   assert.throws(() => altered(fragmentShader, 'nothing'));
+});
+
+test('museum: a piece made from other data keeps its triangles', () => {
+  const g = new SphereGeometry(1, 7, 5);
+  const n = g.index!.count;
+  assert.equal(FORMS.wide(g).index!.array.constructor, Uint32Array);
+  assert.deepEqual([...FORMS.wide(g).index!.array], [...g.index!.array]);
+  assert.equal(FORMS.bare(g).index, null);
+  assert.equal(FORMS.bare(g).getAttribute('position').count, n);
+  const [a, b] = [FORMS.first(g).index!, FORMS.second(g).index!];
+  assert.equal(a.count % 3, 0);
+  assert.deepEqual([...a.array, ...b.array], [...g.index!.array]);
+  // About as many as the hood has.
+  assert.ok(Math.abs(FORMS.ball(g).index!.count / 55542 - 1) < 0.02);
 });
