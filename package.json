@@ -9,6 +9,7 @@
     "validate:projects": "node scripts/validate-projects.mjs",
     "sync": "tsx scripts/sync.ts",
     "test": "tsx --test tests/*.test.ts",
+    "ci": "tsx scripts/ci.ts",
     "check:work": "node scripts/check-work.mjs",
     "postbuild": "tsx scripts/verify-output.ts",
     "mimei:bake": "tsx scripts/mimei/bake.ts",

@@ -37,7 +37,7 @@ A shader that compiles is not thereby correct. GLSL ES 3.00 leaves the result of
   - puts on, builds and leaves everything six times (`again`): not every round may leave something more on the graphics card.
 - `--ways light,safe` goes the remaining ways of `core/gpu.ts`, `--engine firefox` or `webkit` takes another browser, `--tours` only some scenes. A new scene or material has to come up in `shaders/tour.ts`.
 - `npm run mimei:compare -- --before <old copy>` compares the same moments of all scenes pixel by pixel with an older copy of the repository.
-- The workflow for pull requests runs the audit without a graphics card. This says something about correctness and nothing about speed or a particular device.
+- `npm run ci` runs the audit on your own computer whenever something changed that the museum draws with. GitHub Actions does not run it: without a graphics card it takes more than twenty minutes.
 
 ## To be asked in a review
 
