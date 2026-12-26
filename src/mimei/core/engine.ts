@@ -23,7 +23,8 @@ export function qualityOf(level: Level): Quality {
   return { mobile: true, megapixels: 0.7, maxRatio: 1.25, samples: 0, mirror: 0.25, dust: 800, stars: 600 };
 }
 /** How much more or less may be drawn than that: a device that can lose its pictures never gets more. */
-export function share(wish: 'auto' | 'high' | 'low', level: Level) {
+export function share(wish: 'auto' | 'high' | 'low', level: Level, common = false) {
+  if (common) return 1;
   if (wish === 'low') return level === 'safe' ? 0.7 : 0.45;
   return wish === 'high' && (level === 'full' || level === 'light') ? 1.5 : 1;
 }
@@ -166,8 +167,8 @@ export class Engine {
   drawCalls = 0;
   /** Nothing is drawn: something else is shown over the world, or there is no picture any more. */
   resting = false;
-  private levels: { a: WebGLRenderTarget; b: WebGLRenderTarget }[] = [];
-  private raysTarget: WebGLRenderTarget;
+  readonly levels: { a: WebGLRenderTarget; b: WebGLRenderTarget }[] = [];
+  readonly raysTarget: WebGLRenderTarget;
   private downPass = new Pass(down, { uMap: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } }, store());
   private upPass = new Pass(up, { uMap: { value: null }, uAdd: { value: null }, uTexel: { value: new Vector2() }, uMixing: { value: 1 } }, store());
   private raysPass = new Pass(rays, { uMap: { value: null }, uSun: { value: new Vector2() }, uSeed: { value: 0 }, uReach: { value: 9 }, uAspect: { value: 1 } }, store());
@@ -175,9 +176,10 @@ export class Engine {
   private frames: number[] = [];
   private settled = 0;
 
-  constructor(canvas: HTMLCanvasElement, quality: Quality) {
+  /** `own`: a renderer that draws straight to the screen, for trying one thing by itself. */
+  constructor(canvas: HTMLCanvasElement, quality: Quality, own?: WebGLRenderer) {
     this.quality = quality;
-    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: gpu.half ? 'high-performance' : 'default' });
+    this.gl = own ?? new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: gpu.half ? 'high-performance' : 'default' });
     this.gl.outputColorSpace = LinearSRGBColorSpace;
     this.gl.toneMapping = NoToneMapping;
     this.gl.autoClear = false;

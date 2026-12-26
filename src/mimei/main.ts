@@ -1,14 +1,15 @@
-import { ImageBitmapLoader, LinearFilter, NoColorSpace, Texture, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { apple, device, handheld, tablet } from './core/device';
 import { Director } from './core/director';
 import { qualityOf, share } from './core/engine';
-import { asked, endingOf, gpu, levelOf, off, settle } from './core/gpu';
+import { asked, commonFor, endingOf, gpu, levelOf, off, settle } from './core/gpu';
 import { Score } from './core/score';
 import { Sound } from './core/sound';
 import { Watch } from './core/watch';
 import { shared } from './core/shared';
-import { again, blank, evening, forget, load, loadSettings, store, storeSettings } from './core/state';
+import { again, blank, debugging, evening, forget, load, loadSettings, store, storeSettings } from './core/state';
 import { Stage } from './stage';
+import { lightmap } from './world/lightmap';
 import { createInscriptions } from './world/script';
 import { text, type Lang } from './ui/text';
 import { Ui } from './ui/ui';
@@ -20,30 +21,6 @@ import { Moe } from './works/moe';
 import { Nagare } from './works/nagare';
 import { Toki } from './works/toki';
 
-/** Connections drop now and then on the move: ask a few times before giving up. */
-async function patiently<T>(ask: () => Promise<T>, times = 4): Promise<T> {
-  for (let i = 1; ; i++) {
-    try {
-      return await ask();
-    } catch (e) {
-      if (i >= times) throw e;
-      await new Promise((r) => setTimeout(r, 800 * i));
-    }
-  }
-}
-
-async function lightmap(name: string, small: boolean) {
-  const loader = new ImageBitmapLoader();
-  loader.setOptions({ colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const t = new Texture(await patiently(() => loader.loadAsync(`/mimei/light/${name}${small ? '-small' : ''}.webp`)));
-  t.colorSpace = NoColorSpace;
-  t.flipY = false;
-  t.generateMipmaps = false;
-  t.minFilter = t.magFilter = LinearFilter;
-  t.needsUpdate = true;
-  return t;
-}
-
 const lang = (document.body.dataset.lang as Lang) ?? 'ja';
 const t = text[lang];
 const settings = loadSettings();
@@ -51,23 +28,29 @@ const saved = again ? evening(load()) : load();
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 let stage: Stage | null = null;
 let broken = false;
+/** Everything that is drawn is written down, while a fault is looked for. */
+let trail: import('./debug/follow').Trail | null = null;
 
 const dev = device();
 const wish = asked(location.search);
+const common = commonFor(wish);
 const watch = new Watch((() => {
   try {
-    return localStorage;
+    const { localStorage: kept } = window;
+    // Looking for a fault leaves no marks on what other visits go by.
+    const own = (k: string) => `debug:${k}`;
+    return debugging ? { getItem: (k: string) => kept.getItem(own(k)), setItem: (k: string, v: string) => kept.setItem(own(k), v), removeItem: (k: string) => kept.removeItem(own(k)) } : kept;
   } catch {
     return null;
   }
 })(), document.body.dataset.build, apple(dev));
 // It happened on tablets only, but there on every one that was seen.
-watch.doubt = apple(dev) && tablet(dev);
-const level = levelOf(dev, watch.careful, wish.level);
+watch.doubt = !common && apple(dev) && tablet(dev);
+const level = levelOf(dev, watch.careful, wish.level, common);
 // Before anything is built: every shader and every picture depends on it.
 settle(level, wish);
 const ending = () => endingOf(dev, gpu, {
-  high: settings.quality === 'high', careful: watch.careful, fell: watch.finales, wish: wish.finale ?? watch.wish, sure: watch.trusts('face') && watch.trusts('birds'),
+  high: settings.quality === 'high', careful: watch.careful, fell: watch.finales, wish: wish.finale ?? (common ? null : watch.wish), common, sure: watch.trusts('face') && watch.trusts('birds'),
 });
 
 const ui = new Ui(t, {
@@ -105,7 +88,10 @@ const ui = new Ui(t, {
   report,
   ending: (way) => (watch.wish = way),
   // A page of its own, on which nothing else is going on.
-  trial: () => location.assign(`${location.pathname}?trial#morning`),
+  trial: () => {
+    watch.agree();
+    location.assign(`${location.pathname}?trial#morning`);
+  },
   leave(href) {
     stage?.persist();
     watch.left();
@@ -144,7 +130,7 @@ const best = { ...quality };
 function applyQuality() {
   if (!stage) return;
   const q = stage.engine.quality;
-  q.megapixels = best.megapixels * share(settings.quality, level);
+  q.megapixels = best.megapixels * share(settings.quality, level, common);
   stage.engine.scale = 1;
   resize();
 }
@@ -166,8 +152,9 @@ function report() {
     `build: ${watch.log.build}`,
     `device: ${apple(dev) ? 'apple handheld' : handheld(dev) ? 'handheld' : 'computer'}, fingers ${dev.fingers}, coarse ${dev.coarse}, screen ${width}x${height} @${devicePixelRatio}`,
     `agent: ${dev.agent}`,
-    `level: ${level}, wish ${settings.quality}, up to ${(best.megapixels * share(settings.quality, level)).toFixed(2)} MP, ratio ${best.maxRatio}`,
+    `level: ${level}, wish ${settings.quality}, up to ${(best.megapixels * share(settings.quality, level, common)).toFixed(2)} MP, ratio ${best.maxRatio}`,
     `gpu: ${Object.entries(gpu).map(([k, v]) => `${v ? '+' : '-'}${k}`).join(' ')}${off.size ? `  left out: ${[...off].join(', ')}` : ''}`,
+    `picture: ${common ? 'the same for every device' : 'by device'}`,
     `finale: ${ending()}`,
     ...(watch.doubt || Object.keys(watch.tried).length ? [`trial: ${Object.entries(watch.tried).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}`] : []),
     `context lost: ${watch.log.lost ? 'yes' : 'no'}`,
@@ -211,6 +198,7 @@ async function pictures() {
   // After a lost picture Safari gives no new one to any page before it has been closed.
   ui.gate(watch.log.lost && apple(dev) ? t.aid.over + (document.body.dataset.lang === 'en' ? ' ' : '') + t.aid.rest : t.aid.over, [[t.aid.walk, () => {
     on = false;
+    watch.agree();
     watch.left();
     // In the way of a trial nothing is kept, so the morning has to be asked for.
     if (again) location.hash = '#morning';
@@ -225,9 +213,17 @@ const waiting = () => {
 function gate(why: string, go: [name: string, fn: () => void]) {
   broken = true;
   const still: [string, () => void] = [t.aid.still, () => void pictures()];
-  ui.gate(apple(dev) ? why + (document.body.dataset.lang === 'en' ? ' ' : '') + t.aid.quit : why, waiting() ? (stage || watch.finaleFell ? [still, go] : [go, still]) : [go]);
+  ui.gate(apple(dev) ? why + (document.body.dataset.lang === 'en' ? ' ' : '') + t.aid.quit : why, [...(waiting() ? (stage || watch.finaleFell ? [still, go] : [go, still]) : [go]), ...(debugging ? [records] : [])]);
 }
-const reload: [string, () => void] = [t.aid.again, () => location.reload()];
+/** Without the graphics card, and without the museum. */
+const records: [string, () => void] = [t.aid.report, () => {
+  watch.left();
+  location.assign(`${location.pathname}?debug`);
+}];
+const reload: [string, () => void] = [t.aid.again, () => {
+  watch.agree();
+  location.reload();
+}];
 
 /** A page that was closed by the device is opened again by the browser itself: without this it would fall again and again. */
 function open() {
@@ -235,9 +231,11 @@ function open() {
     gate(t.unsupported, reload);
     return;
   }
-  if (watch.fallen && (handheld(dev) || watch.often > 1)) {
-    gate(t.aid.fell, [t.aid.light, () => {
+  if (watch.halted || (watch.fallen && (common || handheld(dev) || watch.often > 1))) {
+    watch.hold();
+    gate(t.aid.fell, [common ? t.aid.again : t.aid.light, () => {
       broken = false;
+      watch.agree();
       ui.wait();
       start();
     }]);
@@ -258,22 +256,28 @@ async function boot() {
   look();
   document.addEventListener('visibilitychange', look);
   addEventListener('pagehide', () => watch.seen(false));
+  if (debugging) {
+    const { follow } = await import('./debug/follow');
+    trail = await follow(watch, wish, { level, quality, gpu, finale: ending() });
+  }
   watch.facts({ level, finale: ending() });
   watch.step('boot');
   ui.progress(0.12);
-  const small = quality.mobile || settings.quality === 'low';
+  const small = quality.mobile || (!common && settings.quality === 'low');
   const light = await lightmap('a', small);
   ui.progress(0.5);
   await new Promise((r) => setTimeout(r));
   // Before the renderer hears of it: a picture that was taken away is not asked back, and nothing is drawn any more.
   canvas.addEventListener('webglcontextlost', (e) => {
     e.stopImmediatePropagation();
+    trail?.lost((e as WebGLContextEvent).statusMessage);
     lost();
   });
   watch.step('world');
   if (wish.trial && saved) saved.pup = 0;
   stage = new Stage(canvas, quality, light, ui, t, settings, saved, watch);
   stage.ending = ending;
+  trail?.attach(stage);
   // Letters are painted onto stone, so the typeface has to be there first.
   await Promise.race([document.fonts?.load("40px 'Mimei Mincho'", t.title), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   stage.engine.scene.add(createInscriptions(t, lang));
@@ -302,10 +306,14 @@ async function boot() {
     // Some browsers take the picture away without saying so.
     if (now - looked > 1000) {
       looked = now;
-      if (s.engine.gl.getContext().isContextLost()) return lost();
+      if (s.engine.gl.getContext().isContextLost()) {
+        trail?.lost('');
+        return lost();
+      }
     }
-    if (s.portrait ? s.portrait.pace(ms) : settings.quality === 'auto' && (gpu.half || !s.director.playing) && s.engine.pace(ms)) resize();
+    if (s.portrait ? s.portrait.pace(ms) : !common && settings.quality === 'auto' && (gpu.half || !s.director.playing) && s.engine.pace(ms)) resize();
     s.frame(Math.min(0.05, Math.max(0.001, ms / 1000)));
+    trail?.frame();
   });
   addEventListener('pagehide', () => s.walking && s.persist());
   // Coming back with the browser's own button finds the page as it was left: washed out.
@@ -320,7 +328,7 @@ async function boot() {
     s.stone.uniforms.uLightB.value = b;
     s.stone.uniforms.uSunReady.value = 1;
   });
-  if (import.meta.env.DEV) Object.assign(window, { mimei: { stage: s, shared } });
+  if (import.meta.env.DEV || debugging) Object.assign(window, { mimei: { stage: s, shared } });
 }
 
 /** This device draws what it is not trusted with yet, and nothing else. */
@@ -350,6 +358,7 @@ async function begin(fresh: boolean) {
   ui.enter();
   s.rig.view = null;
   s.begin();
+  trail?.begin(s);
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch) ui.touch();
   if (!s.save.path.length) ui.hint(touch ? t.moveTouch : t.moveMouse);
@@ -393,5 +402,7 @@ function lost() {
 
 open();
 ui.showEnding(watch.wish);
+// With one picture for everybody there is nothing to choose.
+if (common) ui.oneQuality();
 if (watch.doubt) ui.offerTrial(watch.trusts('face') && watch.trusts('birds'));
 if (wish.open) ui.openReport(watch.wish);

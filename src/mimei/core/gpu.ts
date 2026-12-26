@@ -30,18 +30,32 @@ export type Level = 'full' | 'light' | 'compat' | 'safe';
 const all = (on: boolean): Gpu => ({ half: on, readback: on, samples: on, mirror: on, bloom: on, rays: on, shadows: on, mips: on });
 export const gpuOf = (level: Level): Gpu => (level === 'compat' || level === 'safe' ? all(false) : { ...all(true), samples: level === 'full' });
 
+/**
+ * One picture for every device: the one of computers, with the fine face in the
+ * finale, and nothing that lowers it by itself. While `everywhere` is false only
+ * the development server and `?debug` show it, because on iPads the picture
+ * still brings the browser down and the reason is not known. Once a real iPad
+ * has borne it, set it to true and take out what then no longer has a use:
+ * levels, `endingOf`, `share`, `pace`, `coat`, `doubt` and `trial.ts`.
+ */
+export const everywhere = false;
+export const commonFor = (a: Pick<Asked, 'debug' | 'current'>, dev = !!import.meta.env?.DEV) => everywhere || a.debug || (dev && !a.current);
+/** Settled together with `gpu`. */
+export const rule = { common: false, /** Second at which the finale begins, for whoever looks for a fault in its end. */ from: 0 };
+
 /** Parts of the finale that can be left out to find out which one is too much. */
 export const SCENES = ['face', 'act', 'sun', 'birds', 'release'] as const;
 export type Part = (typeof SCENES)[number];
 
 /** What stands behind the address: `?off=bloom,birds&on=mirror&gpu=safe&finale=still`. */
-export interface Asked { off: Set<string>; on: Set<string>; level: Level | null; finale: 'gentle' | 'still' | null; open: boolean; trial: boolean }
+export interface Asked { off: Set<string>; on: Set<string>; level: Level | null; finale: 'gentle' | 'still' | null; open: boolean; trial: boolean; debug: boolean; current: boolean; scene: string | null; from: number }
 export function asked(search: string): Asked {
   const q = new URLSearchParams(search);
   const list = (k: string) => new Set((q.get(k) ?? '').split(',').filter(Boolean));
   const [level, finale] = [q.get('gpu'), q.get('finale')];
   return {
     off: list('off'), on: list('on'), open: q.has('diag'), trial: q.has('trial'),
+    debug: q.has('debug'), current: q.has('current'), scene: q.get('scene'), from: Math.min(58, Math.max(0, Number(q.get('from')) || 0)),
     level: level === 'full' || level === 'light' || level === 'compat' || level === 'safe' ? level : null,
     finale: finale === 'gentle' || finale === 'still' ? finale : null,
   };
@@ -51,6 +65,8 @@ export function asked(search: string): Asked {
 export const gpu: Gpu = all(true);
 export const off = new Set<string>();
 export function settle(level: Level, a: Asked) {
+  rule.common = commonFor(a);
+  rule.from = a.debug ? a.from : 0;
   Object.assign(gpu, gpuOf(level));
   for (const k of Object.keys(gpu) as Trait[]) gpu[k] = (gpu[k] || a.on.has(k)) && !a.off.has(k);
   off.clear();
@@ -132,7 +148,9 @@ function coat() {
 
 /* ----------------------------------------------------------- decisions */
 
-export function levelOf(d: Device, careful: boolean, wish: Level | null = null): Level {
+export function levelOf(d: Device, careful: boolean, wish: Level | null = null, common = false): Level {
+  // The same for everybody; only whoever looks for a fault may ask for something else.
+  if (common) return wish ?? 'full';
   const own = handheld(d) ? (careful ? 'safe' : apple(d) ? 'compat' : 'light') : careful ? 'compat' : 'full';
   // An address may ask for less anywhere, but for more only where no other page can be harmed.
   return !wish || (apple(d) && (wish === 'full' || wish === 'light')) ? own : wish;
@@ -140,7 +158,8 @@ export function levelOf(d: Device, careful: boolean, wish: Level | null = null):
 
 /** portrait: the finest face; gentle: the one that is walked about in; still: pictures, without the graphics card. */
 export type Ending = 'portrait' | 'gentle' | 'still';
-export function endingOf(d: Device, has: Gpu, o: { high: boolean; careful: boolean; fell: number; wish: 'gentle' | 'still' | null; sure?: boolean }): Ending {
+export function endingOf(d: Device, has: Gpu, o: { high: boolean; careful: boolean; fell: number; wish: 'gentle' | 'still' | null; sure?: boolean; common?: boolean }): Ending {
+  if (o.common) return o.wish ?? 'portrait';
   // Where the face has not been drawn without harm yet, nobody can ask for it.
   if (o.sure === false) return 'still';
   if (o.wish) return o.wish;

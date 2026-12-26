@@ -1,11 +1,12 @@
 import { Vector3, type BufferGeometry, type Material, type Mesh, type Texture } from 'three';
+import { rule } from '../core/gpu';
 import type { View } from '../core/rig';
 import { shared } from '../core/shared';
 import type { Stage } from '../stage';
 import { casts, DAWN, Morning, morning, shadow } from './dawn';
 import { windowLight } from './eye';
 import type { Detail } from './hair';
-import { createHer, type Her } from './her';
+import { createHer, type Fine, type Her } from './her';
 import { createHood, glow } from './hood';
 import { around, lent } from './light';
 import { unpack } from './packed';
@@ -46,22 +47,31 @@ export class Portrait implements Finale {
 
   private constructor(private s: Stage, private her: Her, private level: number) {}
 
-  /** Fetches and prepares everything, in pieces, so that the world outside goes on moving. */
-  static async load(s: Stage) {
+  /**
+   * Fetches and prepares everything, in pieces, so that the world outside goes on moving. Whoever looks for a
+   * fault makes only some of it (`only`), and is told what is done next (`mark`).
+   */
+  static async load(s: Stage, only?: readonly Fine[], mark: (what: string) => void = () => {}) {
     const { gl, camera, scene, quality } = s.engine;
     const small = quality.mobile;
+    const want = (k: Fine) => !only || only.includes(k);
+    mark('fetch');
     const file = await fetchAll();
+    mark('decode');
     const parts = await person(file);
     await rest();
-    const locks = hair(file('hoodhair.bin'));
+    const locks = want('hair') ? hair(file('hoodhair.bin')) : (null as never);
     await rest();
-    const fine = hair(file('hoodfine.bin'));
+    const fine = want('loose') ? hair(file('hoodfine.bin')) : (null as never);
     await rest();
     if (small) shadow.resize(1024);
     const level = small ? 2 : 0;
-    const her = createHer(parts, { shade: DAWN, hair: locks, fine, texture: small ? 768 : 1024, detail: LEVELS[level] });
+    mark('build');
+    const her = createHer(parts, { only, shade: DAWN, hair: locks, fine, texture: small ? 768 : 1024, detail: LEVELS[level] });
     await rest();
-    const hood = createHood(gl, shadow, unpack(file('hood.bin')), (p) => {
+    // The weave of its cloth is drawn by the card here already.
+    if (want('hood')) mark('build:hood');
+    const hood = want('hood') && createHood(gl, shadow, unpack(file('hood.bin')), (p) => {
       // A little wider at the shoulders and higher at the crown than it was sewn.
       for (let i = 0; i < p.length; i += 3) {
         const k = soft(p[i + 1], -210, -70);
@@ -70,14 +80,20 @@ export class Portrait implements Finale {
         p[i + 2] = -60 + (p[i + 2] + 60) * (1 + 0.07 * k);
       }
     });
-    hood.mesh.scale.setScalar(0.001);
-    her.group.add(hood.mesh);
-    casts(her.inner, her.skin.mesh, her.hair, small ? 0.4 : 1);
-    her.skin.uniforms.uCut.value.set(0.172, -0.012);
+    if (hood) {
+      hood.mesh.name = 'portrait-hood';
+      hood.mesh.scale.setScalar(0.001);
+      her.group.add(hood.mesh);
+    }
+    if (her.skin && her.hair) casts(her.inner, her.skin.mesh, her.hair, small ? 0.4 : 1);
+    her.skin?.uniforms.uCut.value.set(0.172, -0.012);
     await rest();
     const portrait = new Portrait(s, her, level);
+    mark('compile');
     await gl.compileAsync(her.group, camera, scene);
+    mark('compile:shadow');
     await shadow.compile(gl);
+    mark('compile:passes');
     for (const p of lent.passes) await gl.compileAsync(p.scene, p.camera);
     return portrait;
   }
@@ -107,9 +123,11 @@ export class Portrait implements Finale {
     s.lamp.jump(far.fromArray(m.lamp).multiplyScalar(0.001).applyMatrix4(head.matrixWorld));
 
     far.set(-0.09, m.gaze, 1).applyAxisAngle(UP, p.heading).multiplyScalar(3).add(head.position).lerp(eye, m.meet);
-    for (const h of [her.hair, her.fine]) h.uniforms.uWind.value = now;
-    her.hair.uniforms.uSway.value = still * 0.0004;
-    her.fine.uniforms.uSway.value = still * 0.0011;
+    for (const [h, sway] of [[her.hair, 0.0004], [her.fine, 0.0011]] as const) {
+      if (!h) continue;
+      h.uniforms.uWind.value = now;
+      h.uniforms.uSway.value = still * sway;
+    }
     her.look(far, m.dart[0], m.dart[1], 1 - m.open, m.smile);
     her.prepare(gl, shared.uResolution.value.x, shared.uResolution.value.y, false);
 
@@ -119,7 +137,7 @@ export class Portrait implements Finale {
     if (seen !== this.seen) {
       this.light.update(gl);
       shadow.render(gl, at.set(0, -0.014, 0).applyMatrix4(head.matrixWorld));
-      her.skin.update(gl);
+      her.skin?.update(gl);
       this.seen = seen;
     }
     return m.fade;
@@ -191,7 +209,7 @@ export class Portrait implements Finale {
 
   /** On a slow device first the hairs become fewer, then the picture coarser. Returns true when its size has changed. */
   pace(ms: number) {
-    if (document.hidden || ms > 250) return false;
+    if (rule.common || document.hidden || ms > 250) return false;
     this.frames.push(ms);
     if (this.frames.length < 24) return false;
     const typical = this.frames.sort((a, b) => a - b)[14];

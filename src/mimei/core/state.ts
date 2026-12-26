@@ -58,9 +58,13 @@ export const blank = (): Save => ({
  * is remembered of a real visit is neither changed nor forgotten. `#morning`
  * does the same for the time after that, with the small dog already there.
  */
-const wish = typeof location === 'undefined' ? '' : location.hash;
-export const again = wish === '#dawn' || wish === '#morning';
+const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+/** Looking for a fault: whatever is remembered of a real visit is only read. */
+export const debugging = query.has('debug');
+const wish = typeof location === 'undefined' ? '' : debugging ? ({ finale: '#dawn', morning: '#morning' }[query.get('scene') ?? ''] ?? '') : location.hash;
+export const again = debugging || wish === '#dawn' || wish === '#morning';
 export function evening(s: Save | null, morning = wish === '#morning'): Save {
+  if (debugging && !wish && !morning) return s ?? blank();
   const e = s?.awake.length === 6 && s.path.length ? s : { ...blank(), awake: [1, 2, 3, 4, 5, 6], when: [60, 200, 330, 480, 640, 800], poem: [0, 1, 2, 3, 4], ...stroll() };
   if (morning) return { ...e, done: true, pup: e.pup || 1, at: [2, 21, Math.PI, 1.2] };
   return { ...e, done: false, at: [0, 10.5, Math.PI, 1.2] };
@@ -143,6 +147,7 @@ export function loadSettings(): Settings {
   return base;
 }
 export function storeSettings(s: Settings) {
+  if (debugging) return;
   try {
     localStorage.setItem(`${KEY}-settings`, JSON.stringify(s));
   } catch {

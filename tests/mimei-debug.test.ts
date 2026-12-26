@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { qualityOf, share } from '../src/mimei/core/engine';
+import { asked, commonFor, endingOf, everywhere, gpuOf, levelOf } from '../src/mimei/core/gpu';
+import { asked as wanted, inspect, type Drawn } from '../src/mimei/debug/inspect';
+import { Journal } from '../src/mimei/debug/journal';
+
+const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+const devices = [
+  { coarse: true, fingers: 5, agent: mac }, { coarse: true, fingers: 5, agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)' },
+  { coarse: true, fingers: 5, agent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) Mobile Safari/537.36' }, { coarse: false, fingers: 0, agent: mac },
+];
+
+test('museum: the common picture is the same for every device, after any fall and whatever was chosen', () => {
+  for (const d of devices) for (const careful of [false, true]) {
+    const level = levelOf(d, careful, null, true);
+    assert.deepEqual(qualityOf(level), { mobile: false, megapixels: 2.9, maxRatio: 2, samples: 4, mirror: 0.5, dust: 3600, stars: 2400 });
+    assert.ok(Object.values(gpuOf(level)).every(Boolean));
+    for (const high of [false, true]) for (const fell of [0, 3]) assert.equal(endingOf(d, gpuOf(level), { high, careful, fell, wish: null, sure: false, common: true }), 'portrait');
+    for (const q of ['auto', 'high', 'low'] as const) assert.equal(share(q, level, true), 1);
+  }
+});
+
+test('museum: visitors get the common picture only once it has been switched on for everybody', () => {
+  assert.equal(commonFor(asked('?gpu=full&on=half'), false), everywhere, 'nothing else in an address may ask for it');
+  assert.ok(commonFor(asked('?debug'), false));
+  assert.ok(commonFor(asked(''), true) && (everywhere || !commonFor(asked('?current'), true)), 'the development server shows both');
+});
+
+function shelf() {
+  const kept = new Map<string, string>();
+  return { kept, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
+}
+
+test('museum: what a test had begun can be read after everything has stopped, and no other run writes over it', () => {
+  const s = shelf();
+  s.setItem('mimei', '{"v":1}');
+  let now = 1e12;
+  const a = new Journal(s, 'face', '?debug&test=face', 'abc', null, () => now);
+  a.begin('compile');
+  for (let i = 0; i < 70; i++) {
+    now += 10;
+    a.begin(`shader ${i}`);
+    a.end(`shader ${i}`);
+  }
+  a.end('compile');
+  a.begin('first picture');
+  a.begin('draw face-hair', { faults: ['x'] });
+  a.count({ frames: 31 });
+  // The browser is gone. Another run begins without looking back.
+  now += 60e3;
+  const b = new Journal(s, 'birds', '', 'abc', null, () => now);
+  b.begin('compile');
+  b.close('done');
+  b.begin('too late');
+  const cut = Journal.recover(s);
+  assert.deepEqual(cut.map((h) => [h.test, h.status]), [['face', 'cut']]);
+  assert.deepEqual(Journal.recover(s), [], 'told once');
+  const [last, first] = Journal.list(s);
+  assert.deepEqual([last.test, last.status, last.begun], ['birds', 'done', 'compile']);
+  assert.deepEqual([first.begun, first.ended, first.open, first.count.frames], ['draw face-hair', 'compile', ['first picture', 'draw face-hair'], 31]);
+  const entries = Journal.entries(s, first.id);
+  assert.equal(entries.length, 144);
+  assert.deepEqual(entries.at(-1)!.slice(1), ['begin', 'draw face-hair', { faults: ['x'] }]);
+  assert.match(Journal.text(first, entries), /last begun: draw face-hair[\s\S]*begun and not ended: first picture > draw face-hair/);
+  Journal.drop(s, first.id);
+  assert.equal(Journal.list(s).length, 1);
+  assert.equal(s.getItem('mimei'), '{"v":1}', 'the visit itself is never touched');
+});
+
+test('museum: old runs make room, and a shelf that refuses does not stop a test', () => {
+  const s = shelf();
+  let now = 1e12;
+  for (let i = 0; i < 40; i++) {
+    now += 1000;
+    const j = new Journal(s, `t${i}`, '', '', null, () => now);
+    j.begin('x');
+    j.close('done');
+  }
+  assert.equal(Journal.list(s).length, 24);
+  assert.equal(Journal.list(s)[0].test, 't39');
+  const full = { ...shelf(), length: 0, setItem: () => { throw new Error('full'); } };
+  new Journal(full, 'x', '', '').begin('y');
+});
+
+test('museum: data that a graphics card could stumble over is found before it is drawn', () => {
+  const shader = 'in vec3 aWay, aOther; /* in vec2 aNever; */\nin highp vec4 aLock;\nout vec3 vC; void main() {}';
+  assert.deepEqual(wanted(shader), ['aWay', 'aOther', 'aLock']);
+  const material = () => new ShaderMaterial({ vertexShader: 'in vec2 aTone; void main() {}', uniforms: { uFar: { value: new Vector3(0, NaN, 0) } } });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
+  g.setAttribute('aTone', new BufferAttribute(new Uint8Array(6), 2, true));
+  g.setIndex([0, 1, 3]);
+  const { faults } = inspect(new Mesh(g, material()) as unknown as Drawn);
+  assert.equal(faults.length, 3, faults.join());
+  assert.match(faults.join(), /aTone: stride 2.*index: 3 of 3.*uFar: not finite/);
+  const many = new InstancedBufferGeometry();
+  many.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, Infinity]), 3));
+  many.setAttribute('aLock', new InstancedBufferAttribute(new Uint8Array(8), 4, true, 3));
+  many.instanceCount = 7;
+  const more = inspect(new Mesh(many, new ShaderMaterial({ vertexShader: 'in vec4 aLock; in vec3 aNone; void main() {}' })) as unknown as Drawn).faults.join();
+  assert.match(more, /position: not finite at 2/);
+  assert.match(more, /instances: 7 of 6/);
+  assert.match(more, /aNone: named by the shader, not given/);
+  assert.equal(inspect(new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3)), new ShaderMaterial({ vertexShader: 'void main() {}' })) as unknown as Drawn).faults.length, 0);
+});

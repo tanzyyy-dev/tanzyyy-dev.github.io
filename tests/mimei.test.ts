@@ -318,7 +318,7 @@ test('museum: the light fits its atlas', () => {
 test('museum: every sound it asks for exists, and none is left over', () => {
   const files = new Set(fs.readdirSync('public/mimei/audio').filter((f) => f.endsWith('.m4a')).map((f) => f.slice(0, -4)));
   const code = fs.readdirSync('src/mimei', { recursive: true, encoding: 'utf8' })
-    .filter((f) => f.endsWith('.ts'))
+    .filter((f) => f.endsWith('.ts') && !f.startsWith('debug')) // no sound is played there
     .map((f) => fs.readFileSync(`src/mimei/${f}`, 'utf8'))
     .join('\n');
   const asked = new Set(Object.keys(LOOPS));

@@ -64,6 +64,14 @@ test('museum: a visit that was cut off is noticed, with the step it had come to,
   const next = visit();
   assert.ok(next.careful && next.falls.at(-1)!.lost, 'the picture was taken away');
   assert.ok(next.before!.lost);
+  assert.ok(next.halted && visit().halted, 'not drawn again by itself, however often it is opened');
+  next.agree();
+  assert.ok(!visit().halted, 'somebody has asked for it');
+  const closed = visit();
+  closed.hold();
+  visit().left();
+  assert.ok(visit().halted, 'a page the device closed waits just as long');
+  visit().agree();
   now += 1000;
   next.chosen();
   assert.ok(!visit().careful, 'the visitor has chosen');
@@ -203,8 +211,8 @@ test('museum: every part can be left out by itself', () => {
 
 test('museum: no shader of what a tablet draws uses the word flat, and every shader of the world can be bent for eight bits', () => {
   const files = fs.readdirSync('src/mimei', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
-  // Only the fine portrait, which no tablet of Apple gets, may use it.
-  for (const f of files.filter((f) => !['face/hair.ts', 'face/hood.ts'].includes(f))) assert.doesNotMatch(fs.readFileSync(`src/mimei/${f}`, 'utf8'), /\bflat\s+(in|out)\b/, f);
+  // Only the fine portrait, which no tablet of Apple gets, may use it, and the test that looks for its fault.
+  for (const f of files.filter((f) => !['face/hair.ts', 'face/hood.ts', 'debug/basics.ts'].includes(f))) assert.doesNotMatch(fs.readFileSync(`src/mimei/${f}`, 'utf8'), /\bflat\s+(in|out)\b/, f);
   const shader = 'in vec3 a; out vec4 outColor;\nvoid main() { outColor = vec4(a, 1.0); }';
   for (const blending of [1, 2, 5]) {
     const s = bent(shader, blending);

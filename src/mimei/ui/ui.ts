@@ -175,6 +175,10 @@ export class Ui {
     $<HTMLInputElement>('input[name=ending][value=gentle]').disabled = !passed;
     $('#trial button').addEventListener('click', () => this.act.trial());
   }
+  /** The same picture for every device: the choices about it go. */
+  oneQuality() {
+    for (const q of ['#quality', '#ending']) $<HTMLElement>(q).hidden = true;
+  }
   showEnding(ending: 'gentle' | 'still' | null) {
     for (const r of document.querySelectorAll<HTMLInputElement>('input[name=ending]')) r.checked = r.value === (ending ?? 'auto');
   }

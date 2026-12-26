@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { View } from '../core/rig';
 import { clamp, ease, easeInOut, mix } from '../core/director';
-import { gpu, off } from '../core/gpu';
+import { gpu, off, rule } from '../core/gpu';
 import { GLSL, uniforms } from '../core/shared';
 import { Gentle } from '../face/gentle';
 import type { Finale } from '../face/scene';
@@ -65,6 +65,10 @@ export class Ato extends Work {
   private lastPoint = 0;
   /** The face that returns in the finale, once it has arrived. */
   private portrait: Finale | null = null;
+  /** Whoever comes to the table now sees the face. */
+  get ready() {
+    return !!this.portrait;
+  }
   private asked = false;
   private view: View = { eye: new Vector3(), at: new Vector3(), fov: 42 };
   private bearing = NaN;
@@ -351,7 +355,7 @@ export class Ato extends Work {
       if (off.has('face') || ending === 'still') this.portrait = null;
       else if (ending === 'portrait') {
         s.step('finale:portrait:load');
-        void import('../face/portrait').then((m) => m.Portrait.load(s)).then((p) => {
+        void import('../face/portrait').then((m) => m.Portrait.load(s, undefined, rule.common ? (what) => s.step(`finale:portrait:${what}`) : undefined)).then((p) => {
           if (this.awake) this.release(p);
           else this.portrait = p;
           if (!s.director.playing) s.step('finale:portrait:ready');
@@ -465,8 +469,9 @@ export class Ato extends Work {
       // With little to spare, what the morning needs comes one after another, and long before it is seen.
       const [veil, wings] = gpu.half ? [50, 50.1] : [27, 43];
       let drawn = 0;
-      await s.director.to(LENGTH, (q) => {
-        const t = q * LENGTH;
+      const { from } = rule;
+      await s.director.to(LENGTH - from, (q) => {
+        const t = mix(from, LENGTH, q);
         // The gentle one has no other face than the one that is put on in the air.
         if (t < FACE - 1.2) face = this.portrait instanceof Gentle && !s.figure.faced ? null : this.portrait;
         s.dawn(off.has('sun') ? 0 : clamp((t - 30) / 38));

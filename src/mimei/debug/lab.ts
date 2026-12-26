@@ -1,0 +1,383 @@
+import type { Object3D } from 'three';
+import { qualityOf } from '../core/engine';
+import { asked, gpu, settle } from '../core/gpu';
+import { Bench, VIEWS, type Thing, type Which } from './bench';
+import { about } from './follow';
+import { drawn, estimate, inspect, nameOf } from './inspect';
+import { Journal, vault, type Head } from './journal';
+import { PARTS, SETS, partsOf } from './parts';
+import { Probe } from './probe';
+
+/*
+ * `?debug`: a workshop, not a part of the museum. Opening it asks nothing of the
+ * graphics card, so it can be read after everything has fallen. Every test has a
+ * page of its own, and none begins before somebody presses the button.
+ */
+const q = new URLSearchParams(location.search);
+const test = q.get('test');
+const shelf = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+})();
+const safe = vault();
+const build = document.body.dataset.build ?? '';
+const QUEUE = 'mimei-debug-queue';
+
+const CSS = `
+  html, body { overflow: auto !important; height: auto; background: #101113; }
+  #lab { font: 15px/1.7 system-ui, sans-serif; color: #e8e7e3; max-width: 880px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 80px; }
+  #lab h1 { font-size: 21px; margin: 0 0 4px; } #lab h2 { font-size: 16px; margin: 30px 0 8px; } #lab p { margin: 6px 0; color: #b9b8b3; }
+  #lab a, #lab button { font: inherit; display: inline-flex; align-items: center; min-height: 44px; padding: 4px 14px; margin: 4px 6px 4px 0; color: #fff; background: #26282c; border: 1px solid #4a4d53; border-radius: 6px; text-decoration: none; cursor: pointer; }
+  #lab .go { background: #a53b26; border-color: #c9553f; font-weight: 600; }
+  #lab .warn { border-left: 4px solid #d8a13a; padding: 6px 12px; background: #1c1b17; color: #eee6d2; }
+  #lab pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, Menlo, monospace; background: #17181b; padding: 12px; border-radius: 6px; user-select: text; -webkit-user-select: text; }
+  #lab summary { min-height: 40px; cursor: pointer; padding: 6px 0; } #lab .done { color: #8fc98f; } #lab .bad { color: #ef8d7a; } #lab .off { color: #b9b8b3; }
+  #bench { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
+  #state { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); font: 13px/1.5 ui-monospace, Menlo, monospace; color: #fff; background: rgb(0 0 0 / .62); padding: 8px 12px; border-radius: 6px; white-space: pre-wrap; }`;
+type Child = Node | string;
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: Child[]) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
+const page = (...kids: Child[]) => {
+  document.title = '未明 - debug';
+  document.head.append(el('style', { textContent: CSS }));
+  document.body.replaceChildren(el('main', { id: 'lab' }, ...kids));
+};
+const href = (o: Record<string, string>) => `${location.pathname}?debug${Object.entries(o).map(([k, v]) => `&${k}=${v}`).join('')}`;
+const link = (label: string, o: Record<string, string>) => el('a', { href: href(o), textContent: label });
+const button = (label: string, fn: () => void, className = '') => {
+  const b = el('button', { type: 'button', textContent: label, className });
+  b.addEventListener('click', fn);
+  return b;
+};
+
+/* -------------------------------------------------------------- records */
+
+const WORDS: Record<Head['status'], [string, string]> = {
+  running: ['実行中', 'off'], done: ['最後まで描画', 'done'], error: ['例外', 'bad'], timeout: ['時間切れ', 'bad'], lost: ['context lost', 'bad'], left: ['途中で閉じた', 'off'], cut: ['異常終了', 'bad'],
+};
+const whole = (h: Head) => ({ ...h, entries: shelf ? Journal.entries(shelf, h.id) : [] });
+const text = (h: Head) => Journal.text(h, whole(h).entries);
+async function copy(b: HTMLButtonElement, s: string, pre?: HTMLElement) {
+  const was = b.textContent;
+  try {
+    await navigator.clipboard.writeText(s);
+    b.textContent = 'コピーしました';
+  } catch {
+    // Refused: what is shown is marked, to be copied by hand.
+    if (pre) getSelection()?.selectAllChildren(pre);
+    b.textContent = '選択しました';
+  }
+  setTimeout(() => (b.textContent = was), 2000);
+}
+function save(list: Head[]) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ made: new Date().toISOString(), device: about(), runs: list.map(whole) }, null, 1)], { type: 'application/json' }));
+  el('a', { href: url, download: `mimei-debug-${build}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function record(h: Head, open = false) {
+  const [word, tone] = WORDS[h.status];
+  const pre = el('pre');
+  const box = el('details', { open }, el('summary', {}, el('span', { className: tone, textContent: word }), ` ${h.test}　${new Date(h.started).toLocaleString()}`));
+  const fill = () => {
+    if (!pre.textContent) pre.textContent = text(h);
+  };
+  if (open) fill();
+  box.addEventListener('toggle', fill);
+  const b: HTMLButtonElement = button('この記録をコピー', () => {
+    fill();
+    void copy(b, text(h), pre);
+  });
+  box.append(b, pre);
+  return box;
+}
+
+/* ---------------------------------------------------------------- queue */
+
+/** Tests that follow each other, each on a page of its own. It is only gone on with after an orderly end. */
+const queue = {
+  get list(): string[] {
+    try {
+      return JSON.parse(sessionStorage.getItem(QUEUE) ?? '[]');
+    } catch {
+      return [];
+    }
+  },
+  set list(v: string[]) {
+    if (v.length) sessionStorage.setItem(QUEUE, JSON.stringify(v));
+    else sessionStorage.removeItem(QUEUE);
+  },
+};
+/** Good for one page only: a page that the browser opens again by itself has none and waits for somebody. */
+const TICKET = `${QUEUE}-next`;
+const onward = (names: string[]) => {
+  queue.list = names.slice(1);
+  sessionStorage.setItem(TICKET, names[0]);
+  location.assign(href({ test: names[0] }));
+};
+const line = (names: string[]) => () => onward(names);
+
+/* ---------------------------------------------------------------- index */
+
+function index(cut: Head[]) {
+  const groups = new Map<string, [string, string][]>();
+  for (const [k, { label, group }] of Object.entries(PARTS)) groups.set(group, [...(groups.get(group) ?? []), [k, label]]);
+  const runs = shelf ? Journal.list(shelf) : [];
+  const all = button('全部の記録をコピー', () => void copy(all, runs.map(text).join('\n\n----------\n\n')));
+  page(
+    el('h1', { textContent: '未明 デバッグ' }),
+    el('p', { textContent: `build ${build}。この画面はWebGLを使いません。描画は、各試験のページで「開始」を押すまで始まりません。` }),
+    el('p', { className: 'warn', textContent: '試験はPCと同じ画質で描きます。iPadではブラウザ全体の表示が乱れることがあります。始める前に、ほかのページで入力中のものを保存してください。' }),
+    ...(cut.length ? [fallen(cut)] : []),
+    el('h2', { textContent: '1. 単独の試験' }),
+    ...[...groups].flatMap(([group, list]) => [el('p', { textContent: group }), el('div', {}, ...list.map(([k, label]) => link(label, { test: k })))]),
+    el('p', { textContent: 'シェーダー' }), el('div', {}, link('すべてコンパイルだけする', { test: 'shader' })),
+    el('p', { textContent: '続けて行う（1つずつ別のページで描き、異常があれば止まります）' }),
+    el('div', {},
+      ...[...groups].map(([group, list]) => button(`${group} ${list.length}件`, line(list.map(([k]) => k)))),
+      button('組み合わせ', line(Object.keys(SETS)))),
+    el('h2', { textContent: '2. 組み合わせの試験' }),
+    el('div', {}, ...Object.entries(SETS).map(([k, label]) => link(label, { test: k }))),
+    el('h2', { textContent: '3. 未明そのもの' }),
+    el('div', {}, link('終幕', { scene: 'finale' }), link('終幕の後半（顔の前から）', { scene: 'finale', from: '50' }), link('朝', { scene: 'morning' }), link('館内', { scene: 'museum' })),
+    el('p', { textContent: '保存された鑑賞の記録は読むだけで、変えません。' }),
+    el('h2', { textContent: `記録（${runs.length}件）` }),
+    ...(runs.length ? [el('div', {}, all, button('JSONで保存', () => save(runs)), button('記録を消す', () => {
+      if (!confirm('試験の記録をすべて消します。鑑賞の記録は消えません。')) return;
+      for (const h of runs) Journal.drop(shelf!, h.id, safe);
+      location.assign(href({}));
+    })), ...runs.map((h) => record(h))] : [el('p', { textContent: 'まだありません。' })]),
+  );
+}
+const fallen = (cut: Head[]) => el('div', {},
+  el('p', { className: 'warn', textContent: '終わらずに途切れた試験があります。表示が乱れているときは、Safariを完全に終了してから開き直してください。記録は残っています。' }),
+  ...cut.map((h) => record(h, true)));
+
+/* ----------------------------------------------------------------- test */
+
+class Late extends Error {}
+const within = <T>(ms: number, p: Promise<T>, what: string) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Late(`${what}: ${ms / 1000} s`)), ms))]);
+
+/** How long each view is drawn, in seconds. */
+const TIMES: Record<string, number> = { short: 5, long: 100 };
+const seconds = () => TIMES[q.get('time') ?? 'short'] ?? Math.min(1800, Math.max(1, Number(q.get('time')) || 5));
+const views = (): Which[] => {
+  const v = VIEWS.filter((k) => k === q.get('view'));
+  return v.length ? v : [...VIEWS];
+};
+
+function ask(name: string, parts: NonNullable<ReturnType<typeof partsOf>>, cut: Head[]) {
+  const last = shelf ? Journal.list(shelf).find((h) => h.test === name) : undefined;
+  const now = Object.fromEntries([...q].filter(([k]) => !['debug', 'test'].includes(k)));
+  const go = (o: Record<string, string>) => href({ test: name, ...now, ...o });
+  page(
+    el('h1', { textContent: name === 'shader' ? 'シェーダーのコンパイル' : parts.map(([, p]) => p.label).join(' + ') }),
+    el('p', { textContent: `test=${name}` }),
+    ...(cut.length ? [fallen(cut)] : []),
+    el('p', { textContent: `描き方: ${q.get('pipe') === 'direct' ? '画面へ直接（中間の画像と後処理なし）' : '共通品質（HDR、MSAA、反射、ブルーム、光芒）'}${q.get('off') ? `、外したもの: ${q.get('off')}` : ''}` }),
+    el('p', { textContent: `見方: ${views().map((v) => ({ far: '通常距離', near: '近距離', finale: '終幕のカメラ' })[v]).join('、')}、それぞれ${seconds()}秒` }),
+    el('div', {}, button('開始', () => void run(name, parts), 'go'), link('一覧へ', {})),
+    el('h2', { textContent: '条件を変える' }),
+    el('div', {}, el('a', { href: go({ time: 'long' }), textContent: '長時間（各100秒）' }), el('a', { href: go({ pipe: 'direct' }), textContent: '画面へ直接描く' }),
+      ...['samples', 'half', 'mirror', 'bloom', 'rays'].map((k) => el('a', { href: go({ off: k }), textContent: `${k} を外す` })), el('a', { href: go({ fence: '0' }), textContent: 'GPUの完了確認なし' })),
+    ...(last && !cut.length ? [el('h2', { textContent: '前回の記録' }), record(last)] : []),
+  );
+}
+
+async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>) {
+  const wish = asked(location.search);
+  settle('full', wish);
+  const quality = qualityOf('full');
+  const direct = q.get('pipe') === 'direct';
+  const book = new Journal(shelf, name, location.search, build, safe);
+  const canvas = el('canvas', { id: 'bench' });
+  const state = el('div', { id: 'state' });
+  document.body.replaceChildren(canvas, state);
+  const say = (s: string) => (state.textContent = `${name}\n${s}`);
+  book.facts({ device: about(), picture: { ...quality, pipe: direct ? 'direct' : 'common' }, features: { ...gpu }, leftOut: [...wish.off] });
+
+  let bench: Bench | null = null;
+  let probe: Probe | null = null;
+  let stop: (e: Error) => void = () => {};
+  const broken = new Promise<never>((_, no) => (stop = no));
+  broken.catch(() => {});
+  let lost = false;
+  let left = false;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    // Nothing is asked back, and nothing more is drawn.
+    e.stopImmediatePropagation();
+    lost = true;
+    const why = (e as WebGLContextEvent).statusMessage || 'no reason given';
+    book.note('context lost', why);
+    book.close('lost', why);
+    bench?.engine.gl.setAnimationLoop(null);
+    stop(new Error('context lost'));
+  });
+  canvas.addEventListener('webglcontextcreationerror', (e) => book.note('no context', (e as WebGLContextEvent).statusMessage));
+  const hidden = () => book.note(document.hidden ? 'hidden' : 'visible');
+  document.addEventListener('visibilitychange', hidden);
+  addEventListener('pagehide', () => {
+    left = true;
+    book.close('left');
+  });
+
+  /** One piece of work: written down, brought to the disk, done, and its end written down. */
+  const phase = async <T>(what: string, ms: number, fn: () => Promise<T> | T): Promise<T> => {
+    say(what);
+    book.begin(what);
+    await book.sure();
+    const r = await within(ms, Promise.race([Promise.resolve().then(fn), broken]), what);
+    book.end(what);
+    return r;
+  };
+
+  try {
+    const b = (bench = await phase('renderer', 20e3, () => new Bench(canvas, quality, direct)));
+    const { engine } = b;
+    const { gl } = engine;
+    probe = b.probe = new Probe(gl, book, q.get('fence') !== '0');
+    book.facts(Probe.facts(gl.getContext() as WebGL2RenderingContext));
+    const size = () => engine.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
+    size();
+    addEventListener('resize', size);
+    const made: Thing[] = [];
+    for (const [k, part] of parts) {
+      made.push(await phase(`make ${k}`, 90e3, async () => {
+        let step = '';
+        const mark = (s: string) => {
+          if (step) book.end(step);
+          if (s) book.begin((step = `make ${k}: ${s}`));
+        };
+        const t = await part.make(b, mark);
+        mark('');
+        return t;
+      }));
+    }
+    for (const t of made) b.add(t);
+    const all: Object3D[] = [engine.scene];
+    engine.scene.updateMatrixWorld(true);
+    const list = all.flatMap(drawn);
+    const check = (when: string) => {
+      const now = all.flatMap(drawn);
+      const faults = now.flatMap((o) => inspect(o).faults.map((f) => `${nameOf(o)}: ${f}`));
+      book.note(`data ${when}`, faults.length ? faults : `nothing wrong found in ${now.length} objects`);
+    };
+    check('before');
+    const targets = [...(direct ? [] : [engine.main, engine.mirror, ...engine.levels.flatMap((l) => [l.a, l.b]), engine.raysTarget]), ...made.flatMap((t) => t.targets ?? [])];
+    book.facts({ targets: direct ? 'screen only' : engine.facts(), estimateNotMeasured: estimate(all, targets) });
+    await phase('compile', 120e3, async () => {
+      for (const o of list) {
+        const what = `compile ${nameOf(o)}`;
+        say(what);
+        probe!.about(what);
+        book.begin(what);
+        await Promise.race([gl.compileAsync(o, engine.camera, engine.scene), broken]);
+        book.end(what);
+      }
+      probe!.about('');
+    });
+    probe.errors('compile');
+
+    if (name !== 'shader') {
+      let [which, since, frames, last]: [Which, number, number, number] = ['far', 0, 0, performance.now()];
+      /** Pictures count: behind another window nothing is drawn, and that proves nothing. */
+      const until = (n: number, s: number) => new Promise<void>((done, no) => {
+        let [from, seen, idle] = [frames, frames, 0];
+        const t0 = since;
+        const timer = setInterval(() => {
+          if (lost || left) return clearInterval(timer);
+          idle = document.hidden || frames !== seen ? 0 : idle + 100;
+          seen = frames;
+          if (idle > 20e3) {
+            clearInterval(timer);
+            no(new Late('no picture for 20 s'));
+          } else if (frames - from >= n && since - t0 >= s) {
+            clearInterval(timer);
+            done();
+          }
+        }, 100);
+      });
+      const draw = (now: number) => {
+        const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+        last = now;
+        since += dt;
+        if (gl.getContext().isContextLost()) return;
+        try {
+          b.frame(dt, which, since);
+        } catch (e) {
+          gl.setAnimationLoop(null);
+          stop(e as Error);
+          return;
+        }
+        frames++;
+      };
+      for (const v of views()) {
+        [which, since] = [v, 0];
+        await phase(`first picture ${v}`, 30e3, async () => {
+          last = performance.now();
+          if (frames) return until(1, 0);
+          draw(last + 16);
+          await new Promise((r) => requestAnimationFrame(r));
+          gl.setAnimationLoop(draw);
+          return until(1, 0);
+        });
+        await phase(`go on ${v}`, Math.max(60e3, seconds() * 4e3), () => until(Math.min(120, seconds() * 24), seconds()));
+        probe.errors(v);
+      }
+      gl.setAnimationLoop(null);
+      // Some come onto the bench only while it is drawn, and some have been changed since.
+      check('after');
+      book.facts({ targets: direct ? 'screen only' : engine.facts(), estimateNotMeasured: estimate(all, targets) });
+      book.count({ frames });
+    }
+    book.close('done');
+  } catch (e) {
+    const err = e as Error;
+    bench?.engine.gl.setAnimationLoop(null);
+    book.note('exception', `${err.message}\n${err.stack ?? ''}`.slice(0, 1500));
+    book.close(err instanceof Late ? 'timeout' : 'error', err.message);
+  }
+  await book.sure();
+  if (left) return;
+  const h = shelf && Journal.list(shelf).find((r) => r.id === book.id);
+  const well = h?.status === 'done';
+  const next = queue.list;
+  // Given back before the next page asks for its own.
+  if (!lost) bench?.engine.gl.dispose();
+  if (well && next.length) {
+    onward(next);
+    return;
+  }
+  queue.list = [];
+  page(
+    el('h1', { textContent: well ? '最後まで描画できました' : '試験が止まりました' }),
+    ...(lost ? [el('p', { className: 'warn', textContent: '描画が失われました。Safariを完全に終了してから、このページを開き直してください。記録は残っています。' })] : []),
+    ...(h ? [record(h, true)] : [el('p', { textContent: '記録を保存できませんでした。' })]),
+    el('div', {}, link('一覧へ', {}), link('同じ試験', Object.fromEntries([...q].filter(([k]) => k !== 'debug')))),
+  );
+}
+
+async function open() {
+  const ticket = sessionStorage.getItem(TICKET);
+  sessionStorage.removeItem(TICKET);
+  if (shelf && safe) await Promise.race([Journal.restore(shelf, safe), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+  const cut = shelf ? Journal.recover(shelf) : [];
+  if (cut.length) queue.list = [];
+  const parts = test === null ? null : partsOf(test);
+  if (!parts) {
+    index(cut);
+    return;
+  }
+  const row = !cut.length && ticket === test;
+  if (row) void run(test!, parts);
+  else {
+    queue.list = [];
+    ask(test!, parts, cut);
+  }
+}
+void open();
