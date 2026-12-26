@@ -115,15 +115,15 @@ export const depthMaterial = (
 export const SHADE = /* glsl */ `
   uniform highp sampler2D uShade; uniform mat4 uShadeM; uniform float uShadeSpan; uniform float uShadeDepth; uniform float uShadeSize;
   const vec2 DISC[16] = vec2[16](vec2(-0.94201624,-0.39906216),vec2(0.94558609,-0.76890725),vec2(-0.09418410,-0.92938870),vec2(0.34495938,0.29387760),vec2(-0.91588581,0.45771432),vec2(-0.81544232,-0.87912464),vec2(-0.38277543,0.27676845),vec2(0.97484398,0.75648379),vec2(0.44323325,-0.97511554),vec2(0.53742981,-0.47373420),vec2(-0.26496911,-0.41893023),vec2(0.79197514,0.19090188),vec2(-0.24188840,0.99706507),vec2(-0.81409955,0.91437590),vec2(0.19984126,0.78641367),vec2(0.14383161,-0.14100790));
-  float shadeTap(vec3 q, vec2 d) { return step(q.z, texture(uShade, q.xy + d).r); }
+  float shadeTap(vec3 q, vec2 d) { return step(q.z, textureLod(uShade, q.xy + d, 0.0).r); }
   /* metres of matter between this point and the sun, by the map */
-  float shadeDepthAt(vec3 q, vec2 d) { return max(0.0, q.z - texture(uShade, q.xy + d).r) * uShadeDepth; }
+  float shadeDepthAt(vec3 q, vec2 d) { return max(0.0, q.z - textureLod(uShade, q.xy + d, 0.0).r) * uShadeDepth; }
   vec3 shadeAt(vec3 p, vec3 n, float turn, float soft) {
     float nl = dot(n, uSunDir); vec3 q = (uShadeM * vec4(p + n * (0.0006 + 0.0011 * (1.0 - clamp(nl, 0.0, 1.0))), 1.0)).xyz;
     if (any(greaterThan(abs(q - 0.5), vec3(0.5)))) return vec3(1.0); q.z -= 0.00030; float c = cos(turn), s = sin(turn); mat2 r = mat2(c, s, -s, c);
-    vec3 sum = vec3(0.0), w = vec3(0.0); float rad = soft / uShadeSpan; for (int i = 0; i < 16; i++) {
+    vec3 sum = vec3(0.0), w = vec3(0.0); float rad = soft / max(uShadeSpan, 1e-3); for (int i = 0; i < 16; i++) {
       vec2 d = r * DISC[i]; float l = dot(d, d); vec3 k = exp(-l * vec3(1.3, 2.4, 3.0)); float t = shadeTap(q, d * rad); sum += k * t; w += k;
     }
-    vec2 rim = abs(q.xy - 0.5); return mix(sum / w, vec3(1.0), smoothstep(0.44, 0.5, max(rim.x, rim.y)));
+    vec2 rim = abs(q.xy - 0.5); return mix(sum / max(w, 1e-4), vec3(1.0), smoothstep(0.44, 0.5, max(rim.x, rim.y)));
   }
 `;

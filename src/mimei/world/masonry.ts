@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, GLSL3, ShaderMaterial, Vector3, Vector4 } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { OPEN_AIR } from './loose';
 
@@ -11,7 +12,7 @@ export function weathered() {
   const own = uniforms({ uFires: { value: Array.from({ length: FIRES }, () => new Vector4(0, -99, 0, 0)) } });
   const material = new ShaderMaterial({
     glslVersion: GLSL3, uniforms: own,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       in vec2 aShade; out vec3 vWorld; out vec3 vN; out float vOpen;
       void main() {
         mat4 m = modelMatrix;
@@ -28,28 +29,28 @@ export function weathered() {
       uniform vec4 uFires[${FIRES}];
       in vec3 vWorld; in vec3 vN; in float vOpen; out vec4 outColor;
       vec4 grain(vec3 p, vec3 n, float k) {
-        vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
+        vec3 w = pow(abs(n), vec3(4.0)); w /= max(w.x + w.y + w.z, 1e-4);
         return texture(uNoise, p.zy * k) * w.x + texture(uNoise, p.xz * k) * w.y + texture(uNoise, p.xy * k) * w.z;
       }
       void main() {
-        vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
-        float close = smoothstep(26.0, 3.0, distance(cameraPosition, vWorld));
+        vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
+        float close = 1.0 - smoothstep(3.0, 26.0, distance(cameraPosition, vWorld));
         vec4 wide = grain(vWorld, N, 0.09), near = grain(vWorld, N, 0.42), fine = grain(vWorld, N, 2.1);
-        vec3 T = normalize(abs(N.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), N)), B = cross(N, T);
+        vec3 T = unit(abs(N.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), N)), B = cross(N, T);
         vec2 slope = (wide.rg - 0.5) * 0.3 + (near.rg - 0.5) * 0.6 + (fine.rg - 0.5) * 0.7 * close;
-        vec3 n = normalize(N - T * slope.x - B * slope.y);
+        vec3 n = unit(N - T * slope.x - B * slope.y);
         vec3 albedo = vec3(0.39, 0.383, 0.370) * (1.0 + 0.6 * (wide.b - 0.5) + 0.4 * (near.b - 0.5) + 0.3 * (fine.b - 0.5) * close);
         albedo *= 1.0 - 0.45 * max(near.a, fine.a * close);
-        float wet = smoothstep(0.75, 0.05, vWorld.y + (wide.b - 0.5) * 0.7);
+        float wet = 1.0 - smoothstep(0.05, 0.75, vWorld.y + (wide.b - 0.5) * 0.7);
         albedo *= mix(1.0, 0.36, wet);
         vec3 E = (openSky(n) + openSun(n)) * vOpen + lampLight(vWorld, n);
         for (int i = 0; i < ${FIRES}; i++) {
-          vec3 l = uFires[i].xyz - vWorld; float d2 = dot(l, l);
+          vec3 l = uFires[i].xyz - vWorld; float d2 = max(dot(l, l), 1e-6);
           E += uLampColor * uFires[i].w * sat(dot(n, l) / sqrt(d2) * 0.8 + 0.2) / (1.2 + d2);
         }
         /* Where the dog will come down again. */
         vec3 p = vWorld - uPup.xyz;
-        if (p.y < 0.3) E *= 1.0 - 0.72 * smoothstep(0.52, 0.12, length(p.xz)) * smoothstep(-3.0, 0.0, p.y) * sat(N.y);
+        if (p.y < 0.3) E *= 1.0 - 0.72 * (1.0 - smoothstep(0.12, 0.52, length(p.xz))) * smoothstep(-3.0, 0.0, p.y) * sat(N.y);
         vec3 c = albedo * E;
         vec3 R = reflect(-V, n);
         c += atmosphere(vec3(R.x, abs(R.y), R.z)) * mix(0.05, 0.5, wet) * (0.05 + 0.95 * pow(1.0 - sat(dot(V, n)), 5.0)) * vOpen;

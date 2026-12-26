@@ -16,6 +16,7 @@ import {
   Vector4,
   type IUniform,
 } from 'three';
+import { SAFE } from '../core/safe';
 import { around, MIRROR, type Shade } from './light';
 
 /** The strongest directions of light, for hair, whose gloss needs directions. xyz direction, w spread in radians. */
@@ -71,15 +72,15 @@ export const HAIR_VERTEX = /* glsl */ `
   uniform float uWind; uniform float uSway; uniform float uKin; uniform vec3 uHead; uniform sampler2D uHairLit;
   /* how much light arrives at a point of a hair (x) and from which side (yzw) */
   vec4 hairLit(int i, float t) {
-    float x = t * (uPoints - 1.0); int k = int(min(floor(x), uPoints - 2.0)), n = i * int(uPoints) + k, w = int(uHairSize.x);
+    float x = t * (uPoints - 1.0); int k = int(clamp(floor(x), 0.0, uPoints - 2.0)), n = i * int(uPoints) + k, w = max(int(uHairSize.x), 1);
     return mix(texelFetch(uHairLit, ivec2(n % w, n / w), 0), texelFetch(uHairLit, ivec2((n + 1) % w, (n + 1) / w), 0), x - float(k));
   }
   vec4 hairAt(int i, int k) {
-    int n = i * int(uPoints) + clamp(k, 0, int(uPoints) - 1); int w = int(uHairSize.x); return texelFetch(uHair, ivec2(n % w, n / w), 0);
+    int n = i * int(uPoints) + clamp(k, 0, max(int(uPoints) - 1, 0)); int w = max(int(uHairSize.x), 1); return texelFetch(uHair, ivec2(n % w, n / w), 0);
   }
   /* a smooth line through the points */
   void strand(int i, float t, out vec3 p, out vec3 d) {
-    float x = t * (uPoints - 1.0); int k = int(min(floor(x), uPoints - 2.0)); float f = x - float(k);
+    float x = t * (uPoints - 1.0); int k = int(clamp(floor(x), 0.0, uPoints - 2.0)); float f = x - float(k);
     vec3 a = hairAt(i, k - 1).xyz, b = hairAt(i, k).xyz, c = hairAt(i, k + 1).xyz, e = hairAt(i, k + 2).xyz; if (k == 0) a = 2.0 * b - c;
     if (k == int(uPoints) - 2) e = 2.0 * c - b; vec3 m1 = (c - a) * 0.5, m2 = (e - b) * 0.5; float f2 = f * f, f3 = f2 * f;
     p = (2.0 * f3 - 3.0 * f2 + 1.0) * b + (f3 - 2.0 * f2 + f) * m1 + (3.0 * f2 - 2.0 * f3) * c + (f3 - f2) * m2;
@@ -104,13 +105,13 @@ const WANDER = /* glsl */ `
   #endif
   }
   void wander(int i, float t, float seed, inout vec3 p, inout vec3 d) {
-    float x = t * (uPoints - 1.0); int k = int(min(floor(x), uPoints - 2.0));
+    float x = t * (uPoints - 1.0); int k = int(clamp(floor(x), 0.0, uPoints - 2.0));
     float a = hairAt(i, k).w, b = hairAt(i, k + 1).w, f = x - float(k), s = mix(floor(a), floor(b), f) * 1e-4, calm = mix(fract(a), fract(b), f) / 0.98;
     float r1 = fract(seed * 17.31 + 0.13), r2 = fract(seed * 41.77 + 0.71), r3 = fract(seed * 73.19 + 0.37), r4 = fract(seed * 129.7 + 0.59), fall =
       1.0 - smoothstep(0.215, 0.285, p.y);
     float amp = (0.00025 + 0.0019 * r1 * r1 * r1) * (1.0 + 0.7 * fall) * smoothstep(0.012, 0.09, s) * calm * uLoose, w1 = 6.2832 / mix(0.075, 0.150,
       r2), w2 = 6.2832 / mix(0.042, 0.070, r3), h1 = s * w1 + r3 * 6.2832, h2 = s * w2 + r4 * 6.2832, turn = r4 * 6.2832 + s * 9.0 * (r2 - 0.5);
-    vec3 T = normalize(d), up = normalize(p - uHead + 1e-5), sd = normalize(cross(T, up) + 1e-6), way = sd * cos(turn) + up * sin(turn) * mix(0.30, 1.0, fall);
+    vec3 T = unit(d), up = unit(p - uHead + 1e-5), sd = unit(cross(T, up) + 1e-6), way = sd * cos(turn) + up * sin(turn) * mix(0.30, 1.0, fall);
     p += way * amp * (sin(h1) + 0.30 * sin(h2)); d = T + way * amp * (w1 * cos(h1) + 0.30 * w2 * cos(h2));
   }
 `;
@@ -264,26 +265,26 @@ export function createHair(d: HairData, o: { fine?: boolean; detail?: Detail; sh
       depthWrite: !o.fine,
       defines: o.fine ? { FINE: 1 } : {},
       uniforms,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${HAIR_VERTEX}${WANDER}
         out vec3 vWorld; out vec3 vT; out vec3 vP; out vec4 vLock; out vec2 vU; out float vCover; out vec4 vLit; out float vKin;
         flat out vec2 vStreak;
         void main() {
-          vec3 p, d; int id = gl_InstanceID / int(uKin), kin = gl_InstanceID - id * int(uKin); strand(id, position.y, p, d);
+          vec3 p, d; int id = gl_InstanceID / max(int(uKin), 1), kin = gl_InstanceID - id * max(int(uKin), 1); strand(id, position.y, p, d);
           wander(id, position.y, fract(aLock.x * 3.77 + float(id) * 0.6180340 + float(kin) * 0.381966), p, d); vec4 lock = aLock; vKin = float(kin);
           vec4 lt = hairLit(id, position.y); vLit = vec4(lt.x * lt.x, mat3(modelMatrix) * ((lt.yzw * 2.0 - 1.0) * 1.5)); if (kin > 0) {
             /* near relatives of a hair: beside it, a little above or below, crossing over */
             float k = float(kin), a = fract(aLock.x * 7.13 + k * 0.381966) * 6.2832, r = (0.45 + 0.75 * fract(aLock.x * 13.7 + k * 0.618)) * 0.00085;
-            vec3 up = normalize(p - uHead + 1e-5), sd = normalize(cross(d, up) + 1e-6);
+            vec3 up = unit(p - uHead + 1e-5), sd = unit(cross(d, up) + 1e-6);
             a += position.y * (fract(aLock.x * 31.0 + k * 0.71) - 0.5) * 5.0; float open = mix(0.75, 1.5, position.y);
             p += (sd * cos(a) + up * sin(a) * 0.55) * r * open * smoothstep(-0.10, 0.19, position.y);
           }
           vStreak = exp((vec2(dot(aStreak.xy, vec2(1.0)), dot(aStreak.zw, vec2(1.0))) - 1.03) * uStreak); vP = p; vec4 w = modelMatrix * vec4(p, 1.0);
-          vec3 T = normalize(mat3(modelMatrix) * d), V = normalize(cameraPosition - w.xyz), side = normalize(cross(T, V) + 1e-6);
+          vec3 T = unit(mat3(modelMatrix) * d), V = unit(cameraPosition - w.xyz), side = unit(cross(T, V) + 1e-6);
           float u = position.y;
           float wide = uWide * (0.75 + 0.5 * fract(lock.x * 5.3 + float(kin) * 0.377)) * uLone(lock.z, lock.y) * mix(1.0, 0.35, smoothstep(0.84, 1.0,
             u)) * mix(0.6, 1.0, smoothstep(0.0, 0.08, u));
-          float px = 2.0 * -(viewMatrix * w).z / (projectionMatrix[1][1] * uPixel.y), real = max(wide, px * 0.95);
+          float px = 2.0 * -(viewMatrix * w).z / max(projectionMatrix[1][1] * uPixel.y, 1.0), real = max(max(wide, px * 0.95), 1e-7);
           /* hairs inside the mass close it completely; only the outermost ones stay finer than a pixel */
         #ifdef FINE
           vCover = wide / real;
@@ -294,7 +295,7 @@ export function createHair(d: HairData, o: { fine?: boolean; detail?: Detail; sh
           gl_Position = projectionMatrix * viewMatrix * w;
         }
       `,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         precision highp float; precision highp sampler2D; uniform mat4 modelMatrix; ${MIRROR} ${shade.glsl}
         uniform vec4 uBeam[6]; uniform vec3 uBeamE[6]; uniform vec3 uDark; uniform float uGlossH; uniform vec3 uHead; uniform float uRound;
         uniform float uGroove; uniform vec3 uCool; uniform vec3 uDown; uniform vec2 uGrain; in vec3 vWorld; in vec3 vT; in vec3 vP; in vec4 vLock;
@@ -306,26 +307,26 @@ export function createHair(d: HairData, o: { fine?: boolean; detail?: Detail; sh
         vec3 hairLight(vec3 T, vec3 V, vec3 L, float spread, vec3 base, float shift) {
           float sl = clamp(dot(T, L), -1.0, 1.0), sv = clamp(dot(T, V), -1.0, 1.0), th = (asin(sl) + asin(sv)) * 0.5, cl = sqrt(max(0.0, 1.0 - sl * sl));
           vec3 lp = L - T * sl, vp = V - T * sv; float cp = dot(lp, vp) / (length(lp) * length(vp) + 1e-4), hc = sqrt(sat(0.5 + 0.5 * cp));
-          float b = 0.24 * spread; vec3 c2 = pow(base * 7.0, vec3(0.7));
+          float b = 0.24 * spread; vec3 c2 = pow(max(base, 0.0) * 7.0, vec3(0.7));
           float R = lobe(th + 0.06 + shift, sqrt(0.080 * 0.080 + b * b)) * 0.25 * hc * 0.046, TR = lobe(th - 0.10 + shift * 1.5, sqrt(0.15 * 0.15 +
             b * b)) * 0.055 * (0.25 + 0.75 * hc);
           return cl * (uCool * R + c2 * TR * 0.35) * uGlossH + base * cl * 0.32 * (0.4 + 0.6 * hc);
         }
         void main() {
-          vec3 T = normalize(vT), V = normalize(cameraPosition - vWorld); float s = vLock.x, s2 = fract(s + vKin * 0.377), lam = vLock.y, u = vU.y;
+          vec3 T = unit(vT), V = unit(cameraPosition - vWorld); float s = vLock.x, s2 = fract(s + vKin * 0.377), lam = vLock.y, u = vU.y;
           float r1 = h1(s2 * 911.0 + 3.0), r2 = h1(s * 377.0 + 0.7), r3 = h1(s * 613.0 + 5.0); vec3 base = uDark * (0.55 + 0.9 * r1);
           /* hairs that lie together shine together */
           float shine = (0.30 + 1.6 * r2 * r2) * (0.65 + 0.7 * h1(s2 * 129.0 + 1.0)); base = mix(base, base * vec3(1.35, 1.08, 0.92), r3 * 0.6);
           float shift = (h1(s * 173.0) - 0.5) * 0.20 + sin(vP.x * 95.0 + vP.y * 60.0 + vP.z * 71.0) * 0.035;
           /* the surface the hair lies in: away from the head, further down away from the neck */
           vec3 c0 = vec3(0.0, max(uHead.y, vP.y - 0.02) * step(0.27, vP.y) + vP.y * step(vP.y, 0.27), mix(-0.004, uHead.z, smoothstep(0.24, 0.31, vP.y)));
-          vec3 Nh = normalize(mat3(modelMatrix) * (vP - c0) + 1e-5); /* across a lock the surface is round */
-          Nh = normalize(Nh + cross(Nh, T) * (vLock.w * 2.0 - 1.0) * uRound); vec3 N = normalize(V - T * dot(T, V) + 1e-4); vec3 c = vec3(0.0);
+          vec3 Nh = unit(mat3(modelMatrix) * (vP - c0) + 1e-5); /* across a lock the surface is round */
+          Nh = unit(Nh + cross(Nh, T) * (vLock.w * 2.0 - 1.0) * uRound); vec3 N = unit(V - T * dot(T, V) + 1e-4); vec3 c = vec3(0.0);
           for (int i = 0; i < 6; i++) {
             if (uBeamE[i].g < 1e-4) continue; vec3 L = uBeam[i].xyz;
             c += uBeamE[i] * hairLight(T, V, L, uBeam[i].w, base, shift) * clamp(vLit.x + dot(vLit.yzw, L), 0.0, 1.0) * shine;
           }
-          c += evenly(normalize(Nh + N * 0.5)) * base * 0.55 * min(1.0, vLit.x * 2.0);
+          c += evenly(unit(Nh + N * 0.5)) * base * 0.55 * min(1.0, vLit.x * 2.0);
           c += sunFast(vWorld, Nh) * 3.14159265 * hairLight(T, V, uSunDir, 0.03, base, shift) * clamp(vLit.x + dot(vLit.yzw, uSunDir), 0.0, 1.0) * shine;
         #ifdef FINE
           c *= 0.62;
@@ -333,7 +334,7 @@ export function createHair(d: HairData, o: { fine?: boolean; detail?: Detail; sh
           /* the down before the ears lets light through: brown, without gloss */
           float line = step(abs(vLock.z - 0.502), 0.004), down = max(step(abs(vLock.z - 0.36), 0.004), line);
           vec3 brown = uDown * (0.7 + 0.6 * r1) * mix(vLock.y, vLock.w, line) * min(1.0, vLit.x * 2.0);
-          c = mix(c, (evenly(normalize(Nh + N * 0.5)) + sunFast(vWorld, Nh) * clamp(dot(Nh, uSunDir), 0.0, 1.0)) * brown + c * 0.32, down);
+          c = mix(c, (evenly(unit(Nh + N * 0.5)) + sunFast(vWorld, Nh) * clamp(dot(Nh, uSunDir), 0.0, 1.0)) * brown + c * 0.32, down);
         #endif
           c *= mix(vStreak.y, vStreak.x, smoothstep(0.215, 0.290, vP.y)) * uGain; c *= veilAt(vWorld);
           float a = vCover * (1.0 - smoothstep(0.90, 1.0, u) * 0.8);

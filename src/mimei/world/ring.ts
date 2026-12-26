@@ -157,14 +157,14 @@ export class RingStones {
           vA = step(0.0, age) * step(0.0, p.y) * (1.0 - smoothstep(4.0, 6.5, born));
           vec4 q = viewMatrix * vec4(p, 1.0);
           gl_Position = vA > 0.0 ? projectionMatrix * q : vec4(0.0, 0.0, 2.0, 1.0);
-          gl_PointSize = clamp((0.05 + 0.07 * position.z) * uResolution.y * projectionMatrix[1][1] / -q.z, 1.0, 14.0);
+          gl_PointSize = clamp((0.05 + 0.07 * position.z) * uResolution.y * projectionMatrix[1][1] / max(-q.z, 1e-4), 1.0, 14.0);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         in float vA; in vec3 vWorld; out vec4 outColor;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          vec3 c = atmosphere(vec3(0.0, 0.05, -1.0)) * 0.55 * vA * smoothstep(1.0, 0.2, d);
+          vec3 c = atmosphere(vec3(0.0, 0.05, -1.0)) * 0.55 * vA * (1.0 - smoothstep(0.2, 1.0, d));
           outColor = vec4(develop(c, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
         }`,
     }));

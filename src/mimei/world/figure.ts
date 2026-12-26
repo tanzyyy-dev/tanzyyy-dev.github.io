@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform, type Object3D, type Texture } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
 import { FIRST, LASHES, MIENS, baseOf, browsOf, mixed, painted, tintOf, type Form, type Fringe, type Looks, type Mien } from '../wear/me';
@@ -89,11 +90,11 @@ float folds(float a, float h) {
 }
 
 vec3 cloak(float a, float h) {
-  float loose = pow(1.0 - h, 1.25);
+  float loose = pow(max(1.0 - h, 0.0), 1.25);
   float speed = uGait.y;
   float step = uGait.x * PI;
   float f = folds(a, h);
-  float r = profile(h) * (1.0 + f * mix(0.035, 0.23, smoothstep(0.92, 0.0, h)));
+  float r = profile(h) * (1.0 + f * mix(0.035, 0.23, 1.0 - smoothstep(0.0, 0.92, h)));
   /* Knees push the cloth forward in turn. */
   float left = bell(wrapPi(a - 0.42), 0.55) * max(0.0, sin(step));
   float right = bell(wrapPi(a + 0.42), 0.55) * max(0.0, -sin(step));
@@ -219,7 +220,7 @@ export class Figure {
         glslVersion: GLSL3,
         side: DoubleSide,
         uniforms: this.own,
-        vertexShader: /* glsl */ `
+        vertexShader: /* glsl */ `${SAFE}
           #define PI 3.14159265359
           ${shape}
           out vec3 vWorld;
@@ -232,9 +233,9 @@ export class Figure {
             vec3 p = body(a, h, part);
             vec3 pa = body(a + 0.018, h, part) - body(a - 0.018, h, part);
             vec3 ph = body(a, min(1.0, h + 0.02), part) - body(a, max(0.0, h - 0.02), part);
-            vec3 n = normalize(cross(pa, ph) + vec3(0.0, 1e-5, 0.0));
+            vec3 n = unit(cross(pa, ph) + vec3(0.0, 1e-5, 0.0));
             /* Where the body underneath faces, as if the cloth had no folds. */
-            vec2 girth = normalize(vec2(sin(a) / 1.08, cos(a) / 0.84)) * sqrt(max(0.0, 1.0 - n.y * n.y));
+            vec2 girth = unit(vec2(sin(a) / 1.08, cos(a) / 0.84)) * sqrt(max(0.0, 1.0 - n.y * n.y));
             vec3 b = vec3(girth.x, n.y, girth.y);
             kneel(p, a, n, b);
             vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
@@ -258,28 +259,28 @@ export class Figure {
           in float vFold;
           out vec4 outColor;
           void main() {
+            vec3 weave = texture(uNoise, vec2(vForm.x * 1.9, vForm.y * 2.6)).rgb;
             if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
             if (uFace > 2.5 && (vForm.z > 0.5 || vForm.y > 0.86)) discard;
             /* The face brings its own hood along, the one of the finale. */
             if (uFace > 0.5 && uFace < 2.5 && (vForm.z > 0.5 || vForm.y > (uFace > 1.5 ? 0.80 : 0.83))) discard;
-            vec3 V = normalize(cameraPosition - vWorld);
+            vec3 V = unit(cameraPosition - vWorld);
             float a = mod(vForm.x + PI, 2.0 * PI) - PI;
             float opening = 0.0;
             if (vForm.z > 0.5 && vForm.z < 1.5) {
               /* The face is an opening in the hood. */
               float oval = length(vec2(a / 0.86, (vForm.y - 0.575) / 0.235));
               if (oval < 1.0) discard;
-              opening = smoothstep(1.35, 1.0, oval);
+              opening = 1.0 - smoothstep(1.0, 1.35, oval);
             }
-            vec3 N = normalize(vN);
-            vec3 B = normalize(vBody);
+            vec3 N = unit(vN);
+            vec3 B = unit(vBody);
             bool lining = !gl_FrontFacing;
             if (lining) {
               N = -N;
               B = -B;
             }
-            vec3 weave = texture(uNoise, vec2(vForm.x * 1.9, vForm.y * 2.6)).rgb;
-            N = normalize(N + vec3(weave.r - 0.5, weave.g - 0.5, 0.0) * 0.22);
+            N = unit(N + vec3(weave.r - 0.5, weave.g - 0.5, 0.0) * 0.22);
 
             vec3 albedo = mix(vec3(0.085, 0.090, 0.118), vec3(0.120, 0.120, 0.145), weave.b) * uWool;
             if (lining || vForm.y < 0.022 && vForm.z < 0.5) albedo = vec3(0.42, 0.085, 0.045) * uLining;
@@ -292,8 +293,8 @@ export class Figure {
 
             /* Sky as three broad patches; the horizon does most of the work. From the side of a fold half of it is hidden by the next. */
             vec3 E = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * N.y) * 1.2;
-            vec3 open = normalize(N + B + 1e-4);
-            vec3 flatN = normalize(vec3(open.x, 0.04, open.z) + 1e-4);
+            vec3 open = unit(N + B + 1e-4);
+            vec3 flatN = unit(vec3(open.x, 0.04, open.z) + 1e-4);
             E += atmosphere(flatN) * 1.35 * (1.0 - 0.4 * abs(N.y));
             float f = vForm.z > 0.5 ? 0.0 : vFold;
             /* The lower the cloth hangs, the less it sees of the sky. */
@@ -310,7 +311,7 @@ export class Figure {
             /* Nap of the wool: light grazes along the outline of the body. The side of a fold looks at the next fold,
                not at the sky; lit as well, it would be a line thinner than a pixel and break into dots. */
             float rim = pow(1.0 - sat(abs(dot(B, V))), 3.0) * aloft;
-            c += rim * (atmosphere(normalize(reflect(-V, B) * vec3(1.0, 0.5, 1.0) + vec3(0.0, 0.02, 0.0))) * uAmbient * 0.16 + lampLight(vWorld, B) * 0.05) * (vForm.z > 1.5 ? 0.0 : 1.0);
+            c += rim * (atmosphere(unit(reflect(-V, B) * vec3(1.0, 0.5, 1.0) + vec3(0.0, 0.02, 0.0))) * uAmbient * 0.16 + lampLight(vWorld, B) * 0.05) * (vForm.z > 1.5 ? 0.0 : 1.0);
             c *= 1.0 - 0.5 * opening;
             c = applyFog(c, vWorld, cameraPosition);
             outColor = vec4(develop(c, vWorld), 1.0);

@@ -13,6 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { Pass } from '../core/engine';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import { depthMaterial, SHADE, type SmallShade } from './shade';
 import type { Pack } from './packed';
@@ -27,20 +28,20 @@ export const glow = {
 };
 export const SKINLIGHT = /* glsl */ `
   uniform vec3 uSunE; uniform vec3 uGround; uniform float uAir; uniform float uLamped; uniform float uVeil;
-  float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+  float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / max(PI * d * d, 1e-9); }
   /* The sun has come down to uVeil (millimetres above the eyes); below it is still night inside the hood. x: how much is seen, y: the red line of first light. */
   vec2 unveiled(vec3 p) {
     float e = 9.0 * (texture(uNoise, p.xy / 130.0).b - 0.5) + 0.10 * abs(p.x); float k = smoothstep(-17.0, 17.0, p.y + e - uVeil);
     return vec2(k * k, 4.0 * k * (1.0 - k));
   }
-  float vis(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); }
+  float vis(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / max((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k), 1e-6); }
   /* what stands around: sky above, the lit sand below */
   vec3 around(vec3 d) {
-    vec3 up = atmosphere(normalize(vec3(d.x, max(d.y, 0.0) + 0.02, d.z))); return mix(uGround, up, smoothstep(-0.10, 0.06, d.y)) * uAir;
+    vec3 up = atmosphere(unit(vec3(d.x, max(d.y, 0.0) + 0.02, d.z))); return mix(uGround, up, smoothstep(-0.10, 0.06, d.y)) * uAir;
   }
   /* the same sky as an even light: what a surface sees is half of it, so nothing in it is sharp */
   vec3 ambient(vec3 n) {
-    float south = 0.5 + 0.5 * dot(normalize(n.xz + 1e-5), normalize(uSunDir.xz)) * sqrt(max(0.0, 1.0 - n.y * n.y));
+    float south = clamp(0.5 + 0.5 * dot(unit(n.xz + 1e-5), unit(uSunDir.xz)) * sqrt(max(0.0, 1.0 - n.y * n.y)), 0.0, 1.0);
     float k = smoothstep(0.0, 1.0, uDawn);
     vec3 low = mix(mix(vec3(0.070, 0.085, 0.122), vec3(0.47, 0.50, 0.55), pow(1.0 - south, 3.0)), mix(vec3(0.42, 0.41, 0.52), vec3(1.42, 0.98, 0.76),
       south * south * (1.6 - 0.6 * south)), k);
@@ -159,15 +160,15 @@ export function createHood(
       glslVersion: GLSL3,
       side: 2,
       uniforms: own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         in vec3 aAlong; in vec4 aInfo; out vec3 vWorld; out vec3 vN; out vec3 vT; out vec4 vInfo; out vec3 vP; flat out vec3 vEye;
         uniform float uTime;
         void main() {
-          vec3 p = position; float loose_ = smoothstep(60.0, -210.0, p.y) * 0.8 + 0.2 * smoothstep(-90.0, 20.0, p.z);
-          p += normalize(vec3(p.x, 0.0, p.z + 40.0) + 1e-4) * loose_ * (1.5 * sin(uTime * 1.3 + p.x * 0.021 + p.y * 0.013) + 0.8 * sin(uTime * 2.9 +
+          vec3 p = position; float loose_ = (1.0 - smoothstep(-210.0, 60.0, p.y)) * 0.8 + 0.2 * smoothstep(-90.0, 20.0, p.z);
+          p += unit(vec3(p.x, 0.0, p.z + 40.0) + 1e-4) * loose_ * (1.5 * sin(uTime * 1.3 + p.x * 0.021 + p.y * 0.013) + 0.8 * sin(uTime * 2.9 +
             p.x * 0.047 - p.z * 0.03));
-          vec4 w = modelMatrix * vec4(p, 1.0); mat3 m = mat3(modelMatrix); vEye = (cameraPosition - modelMatrix[3].xyz) * m / dot(m[0], m[0]);
-          vWorld = w.xyz; vP = position; vN = normalize(m * normal); vT = normalize(m * aAlong); vInfo = aInfo;
+          vec4 w = modelMatrix * vec4(p, 1.0); mat3 m = mat3(modelMatrix); vEye = (cameraPosition - modelMatrix[3].xyz) * m / max(dot(m[0], m[0]), 1e-12);
+          vWorld = w.xyz; vP = position; vN = unit(m * normal); vT = unit(m * aAlong); vInfo = aInfo;
           gl_Position = projectionMatrix * viewMatrix * w;
         }
       `,
@@ -175,41 +176,41 @@ export function createHood(
         ${GLSL} ${SHADE} ${SKINLIGHT}
         uniform sampler2D uWeave; in vec3 vWorld; in vec3 vN; in vec3 vT; in vec4 vInfo; in vec3 vP; flat in vec3 vEye; out vec4 outColor;
         void main() {
-          if (vInfo.y < -12.0 && vP.y < -96.0 && vP.z < 0.0) discard;
+          bool gone = vInfo.y < -12.0 && vP.y < -96.0 && vP.z < 0.0;
           /* the lining where only folds could show it */
-          vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN + V * 1e-5), L = uSunDir;
-          float down = vInfo.y, inside = smoothstep(-11.5, -12.1, down); float ao = clamp(vInfo.z, 0.0, 1.0);
+          vec3 V = unit(cameraPosition - vWorld), N = unit(vN + V * 1e-5), L = uSunDir;
+          float down = vInfo.y, inside = 1.0 - smoothstep(-12.1, -11.5, down); float ao = clamp(vInfo.z, 0.0, 1.0);
           /* the lower lining lies in the shade of neck and folds: it darkens before it ends */
-          float deepIn = inside * smoothstep(-54.0, -93.0, vP.y) * smoothstep(46.0, 5.0, vP.z);
+          float deepIn = inside * (1.0 - smoothstep(-93.0, -54.0, vP.y)) * (1.0 - smoothstep(5.0, 46.0, vP.z));
           /* seen from behind, the outer cloth shows the lining too */
           if (!gl_FrontFacing && inside < 0.5) {
-            inside = 1.0; N = -N; deepIn = smoothstep(-40.0, -93.0, vP.y) * smoothstep(46.0, 5.0, vP.z); ao *= 0.30 * mix(1.0, 0.45, deepIn);
+            inside = 1.0; N = -N; deepIn = (1.0 - smoothstep(-93.0, -40.0, vP.y)) * (1.0 - smoothstep(5.0, 46.0, vP.z)); ao *= 0.30 * mix(1.0, 0.45, deepIn);
           }
           /* and so does what has folded over behind the neck, seen through the opening */
           else if (inside < 0.5 && vP.z < -10.0 && vP.y < -92.0 && vEye.z > 0.0) {
-            vec2 h = mix(vEye.xy, vP.xy, vEye.z / (vEye.z - vP.z)); if (abs(h.x) < 90.0 && h.y > -215.0) {
+            vec2 h = mix(vEye.xy, vP.xy, vEye.z / max(vEye.z - vP.z, 1e-3)); if (abs(h.x) < 90.0 && h.y > -215.0) {
               inside = 1.0; ao *= 0.30 * mix(0.22, 1.0, 1.0 - smoothstep(-150.0, -92.0, vP.y)); deepIn = 1.0;
               /* begins as dark as the lining above it */
             }
           }
-          vec3 T = normalize(vT - N * dot(N, vT) + 1e-5), B = cross(N, T); vec2 uv = vInfo.xy / 8.6;
+          vec3 T = unit(vT - N * dot(N, vT) + 1e-5), B = cross(N, T); vec2 uv = vInfo.xy / 8.6;
           vec4 w = texture(uWeave, uv * mix(1.0, 1.9, inside)); vec2 s = (w.rg - 0.5) * 2.0;
           /* a hem folded over and stitched down; the lining begins behind it */
           float hem = abs(abs(down + 2.0) - 9.2); float stitch = exp(-hem * hem / 0.42); float beat = abs(fract(vInfo.x / 4.6) - 0.5) * 2.0;
           float dent = stitch * smoothstep(0.15, 0.5, beat);
-          float puff = (exp(-pow((abs(down + 2.0) - 7.4) / 1.5, 2.0)) - exp(-pow((abs(down + 2.0) - 11.0) / 1.5, 2.0))) * 0.28 * sign(down + 2.0);
-          vec3 Ns = normalize(N + (T * s.x + B * s.y) * mix(0.62, 0.26, inside) + B * puff * 0.9 * (inside > 0.5 ? 0.6 : 1.0));
+          float puff = (exp(-sq((abs(down + 2.0) - 7.4) / 1.5)) - exp(-sq((abs(down + 2.0) - 11.0) / 1.5))) * 0.28 * sign(down + 2.0);
+          vec3 Ns = unit(N + (T * s.x + B * s.y) * mix(0.62, 0.26, inside) + B * puff * 0.9 * (inside > 0.5 ? 0.6 : 1.0));
           float cloudy = texture(uNoise, vInfo.xy / 210.0).b, worn = texture(uNoise, vInfo.xy / 61.0 + 0.4).b;
           vec3 wool = mix(vec3(0.050, 0.056, 0.094), vec3(0.088, 0.092, 0.130), cloudy) * (0.72 + 0.62 * w.b) * (0.90 + 0.2 * worn);
           wool += vec3(0.05, 0.045, 0.04) * smoothstep(0.66, 0.92, w.a) * 0.35;
           vec3 silk = mix(vec3(0.20, 0.018, 0.017), vec3(0.29, 0.034, 0.026), cloudy) * (0.80 + 0.36 * w.b); vec3 albedo = mix(wool, silk, inside);
           vec3 yarn = vec3(0.62, 0.40, 0.17); albedo = mix(albedo, yarn, dent * 0.85);
-          albedo *= 1.0 - 0.5 * stitch * (1.0 - smoothstep(0.15, 0.5, beat)); float nl = dot(Ns, L), nv = sat(dot(Ns, V)) + 1e-3;
+          albedo *= 1.0 - 0.5 * stitch * (1.0 - smoothstep(0.15, 0.5, beat)); float nl = dot(Ns, L), nv = max(sat(dot(Ns, V)), 1e-3);
           float turn = hash12(gl_FragCoord.xy + fract(uTime) * 47.0) * 6.2832;
           float lit = shadeAt(vWorld, N, turn, 0.0048).y * smoothstep(0.03, 0.34, dot(N, L)) * (1.0 - 0.94 * deepIn);
           /* the folds are made of flat pieces: fade before their edges shade each other */
-          vec3 H = normalize(V + L); float nh = sat(dot(Ns, H)); float si = sqrt(max(0.0, 1.0 - nh * nh)); float inv = mix(3.2, 2.2, inside);
-          float sheen = (2.0 + inv) * pow(si, inv) / (2.0 * PI) / (4.0 * (sat(nl) + nv - sat(nl) * nv) + 0.05);
+          vec3 H = unit(V + L); float nh = sat(dot(Ns, H)); float si = sqrt(max(0.0, 1.0 - nh * nh)); float inv = mix(3.2, 2.2, inside);
+          float sheen = (2.0 + inv) * pow(si, inv) / (2.0 * PI) / max(4.0 * (sat(nl) + nv - sat(nl) * nv) + 0.05, 0.05);
           vec3 sun = uSunE * lit * sat((nl + 0.06) / 1.06) * mix(1.7, 1.0, inside);
           vec3 aoc = mix(vec3(ao), pow(vec3(ao), vec3(0.55, 1.0, 1.05)), inside); aoc *= 1.0 - 0.72 * deepIn;
           vec3 c = albedo * (sun + ambient(N) * aoc + uLamped * lampLight(vWorld, N) * ao);
@@ -219,8 +220,9 @@ export function createHood(
           c += dent * uSunE * PI * min(ggx(nh, 0.16) * vis(sat(nl), nv, 0.16) * 0.55 * sat(nl), 3.0) * vec3(1.0, 0.72, 0.36) * lit;
           /* loose fibres at the outline */ float edge = pow(1.0 - sat(dot(N, V)), 4.0) * (1.0 - inside * 0.6);
           c += edge * ao * (ambient(N) * 0.055 + uSunE * lit * 0.05 * sat(nl + 0.4));
-          { vec2 k = unveiled(vP); c *= mix(1.0, mix(0.03, 1.0, k.x), inside * smoothstep(-13.0, -40.0, down)); }
+          { vec2 k = unveiled(vP); c *= mix(1.0, mix(0.03, 1.0, k.x), inside * (1.0 - smoothstep(-40.0, -13.0, down))); }
           c = applyFog(c, vWorld, cameraPosition); outColor = vec4(develop(c, vWorld), 1.0);
+          if (gone) discard;
         }
       `,
     }),

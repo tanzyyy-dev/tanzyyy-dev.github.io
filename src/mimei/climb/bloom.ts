@@ -12,7 +12,7 @@ const ROOM = new Vector3(26, 18, 26);
 /** Petals are thin: sky, sun and lamp come from in front and from behind. */
 const PETAL = /* glsl */ `
 vec3 petal(vec3 world, vec3 n, float along, float tone) {
-  vec3 V = normalize(cameraPosition - world);
+  vec3 V = unit(cameraPosition - world);
   if (dot(n, V) < 0.0) n = -n;
   vec3 E = openSky(n) * 0.95 + openSun(n) * 0.75 + openSun(-n) * 0.6 + lampLight(world, n) * 0.6 + lampLight(world, -n) * 0.4;
   return mix(vec3(0.66, 0.26, 0.36), vec3(0.76, 0.60, 0.645), smoothstep(0.0, 0.65, along)) * tone * E;
@@ -76,10 +76,11 @@ export class Bloom {
         out vec3 vWorld, vN; out vec2 vInfo;
         void main() {
           float open = smoothstep(0.0, 1.5, uBloom - aFace.w) * step(aLot, uRich);
+          vWorld = vec3(0.0); vN = vec3(0.0, 1.0, 0.0); vInfo = vec2(0.0);
           if (open <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
           float flower = floor(position.z / 5.0), number = mod(position.z, 5.0);
           vec3 h = hash31(aSite.x * 91.7 + aSite.z * 47.3 + flower * 7.7) - 0.5;
-          vec3 axis = normalize(aFace.xyz + h * 1.6);
+          vec3 axis = unit(aFace.xyz + h * 1.6);
           float k = 1.0 / (1.0 + max(axis.y, -0.96));
           vec3 u = vec3(1.0 - axis.x * axis.x * k, -axis.x, -axis.x * axis.z * k), v = vec3(-axis.x * axis.z * k, -axis.z, 1.0 - axis.z * axis.z * k);
           float turn = (number + h.x) * 1.25663706;
@@ -90,7 +91,7 @@ export class Bloom {
           vec3 p = aSite.xyz + h * aSite.w * 2.4 * min(flower, 1.0);
           p += (bent * position.x + side * position.y * mix(0.45, 1.0, open)) * size;
           p += vec3(sin(uTime * 0.8 + p.y * 0.4), 0.3 * sin(uTime * 1.2 + p.x), cos(uTime * 0.7 + p.x * 0.4)) * 0.05;
-          vN = normalize(axis * cos(lift) - way * sin(lift) + side * position.y * 0.6);
+          vN = unit(axis * cos(lift) - way * sin(lift) + side * position.y * 0.6);
           vWorld = p; vInfo = vec2(position.x, 0.86 + 0.28 * (h.z + 0.5));
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
@@ -100,7 +101,7 @@ export class Bloom {
         ${PETAL}
         in vec3 vWorld, vN; in vec2 vInfo; out vec4 outColor;
         void main() {
-          vec3 c = petal(vWorld, normalize(vN), vInfo.x, vInfo.y);
+          vec3 c = petal(vWorld, unit(vN), vInfo.x, vInfo.y);
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));
@@ -121,18 +122,18 @@ export class Bloom {
         void main() {
           vec3 q = aSeed.xyz * uRoom - vec3(0.0, uTime * (0.45 + 0.3 * aSeed.w), 0.0) + uCarried * (0.75 + 0.5 * aSeed.w);
           q.xz += 0.5 * vec2(sin(uTime * 0.9 + aSeed.x * 30.0), cos(uTime * 0.7 + aSeed.z * 30.0));
-          vec3 rel = mod(q - cameraPosition, uRoom) - uRoom * 0.5;
+          vec3 rel = mod(q - cameraPosition, max(uRoom, 1e-3)) - uRoom * 0.5;
           vec3 p = cameraPosition + rel;
           float s = uTime * (1.5 + aSeed.y * 1.6) + aSeed.x * 40.0;
-          vec3 a = normalize(vec3(cos(s), 0.55 * sin(s * 0.7), sin(s))), b = normalize(cross(a, vec3(sin(s * 0.6 + aSeed.z * 9.0), 1.0, 0.3)));
+          vec3 a = unit(vec3(cos(s), 0.55 * sin(s * 0.7), sin(s))), b = unit(cross(a, vec3(sin(s * 0.6 + aSeed.z * 9.0), 1.0, 0.3)));
           /* In a gust they lie along it, and are drawn out. */
           float blow = length(uBlow);
-          b = normalize(mix(b, uBlow / max(blow, 1e-3), sat(blow * 0.12)));
-          vec3 edge = abs(rel) / (uRoom * 0.5);
-          float fade = smoothstep(1.0, 0.8, max(edge.x, max(edge.y, edge.z))) * step(fract(aSeed.w * 7.3), uMany) * smoothstep(0.6, 1.6, length(rel)) * step(0.02, p.y);
+          b = unit(mix(b, uBlow / max(blow, 1e-3), sat(blow * 0.12)));
+          vec3 edge = abs(rel) / max(uRoom * 0.5, 1e-3);
+          float fade = (1.0 - smoothstep(0.8, 1.0, max(edge.x, max(edge.y, edge.z)))) * step(fract(aSeed.w * 7.3), uMany) * smoothstep(0.6, 1.6, length(rel)) * step(0.02, p.y);
           float size = 0.052 * (0.7 + 0.6 * aSeed.w) * fade;
           p += a * position.x * size * 0.72 + b * position.y * size * (1.0 + 0.22 * blow);
-          vN = normalize(cross(a, b)); vQ = position.xy; vTone = 0.9 + 0.2 * aSeed.y; vWorld = p;
+          vN = unit(cross(a, b)); vQ = position.xy; vTone = 0.9 + 0.2 * aSeed.y; vWorld = p;
           gl_Position = fade > 0.0 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -142,9 +143,9 @@ export class Bloom {
         in vec3 vWorld, vN; in vec2 vQ; in float vTone; out vec4 outColor;
         void main() {
           float y = vQ.y * 0.5 + 0.5;
-          float wide = sqrt(max(0.0, y * (1.06 - y))) * 1.9 - 0.32 * smoothstep(0.86, 1.0, y) * smoothstep(0.35, 0.0, abs(vQ.x));
+          float wide = sqrt(max(0.0, y * (1.06 - y))) * 1.9 - 0.32 * smoothstep(0.86, 1.0, y) * (1.0 - smoothstep(0.0, 0.35, abs(vQ.x)));
           if (abs(vQ.x) > wide) discard;
-          outColor = vec4(develop(applyFog(petal(vWorld, normalize(vN), y, vTone), vWorld, cameraPosition), vWorld), 1.0);
+          outColor = vec4(develop(applyFog(petal(vWorld, unit(vN), y, vTone), vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));
     petals.frustumCulled = false;

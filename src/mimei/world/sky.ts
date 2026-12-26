@@ -1,11 +1,12 @@
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, GLSL3, Mesh, Points, ShaderMaterial, SphereGeometry, Vector4 } from 'three';
 import { gpu, mirrored } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import { mulberry } from './kit';
 
 /** What the bloom would lay around the sun, where there is none. */
 const HALO = /* glsl */ `
-          float away = acos(min(s, 1.0)) * 57.2958;
+          float away = acos(clamp(s, -1.0, 1.0)) * 57.2958;
           c += vec3(1.0, 0.72, 0.44) * (2.6 * exp(-away * 0.9) + 0.55 * exp(-away * 0.17)) * k * (1.0 - uEclipse.x);
 `;
 
@@ -18,7 +19,7 @@ export function createSky(starCount: number) {
       side: BackSide,
       depthWrite: false,
       uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vDir;
         void main() {
           vDir = position;
@@ -30,31 +31,33 @@ export function createSky(starCount: number) {
         in vec3 vDir;
         out vec4 outColor;
         void main() {
-          vec3 d = normalize(vDir);
+          vec3 d = unit(vDir);
           vec3 c = atmosphere(d);
           float k = smoothstep(0.0, 1.0, uDawn);
+          /* Two sheets of stratus on a plane far above the sea. */
+          vec2 p = d.xz / (max(d.y, 0.0) + 0.055);
+          float t = uFlowTime * 0.0011;
+          float broad = texture(uNoise, p * vec2(0.021, 0.052) + vec2(t, 0.0)).b;
+          float thin = texture(uNoise, p * vec2(0.075, 0.24) + vec2(t * 2.3, 0.4)).b;
           if (d.y > 0.004) {
-            /* Two sheets of stratus on a plane far above the sea. */
-            vec2 p = d.xz / (d.y + 0.055);
-            float t = uFlowTime * 0.0011;
-            float broad = texture(uNoise, p * vec2(0.021, 0.052) + vec2(t, 0.0)).b;
-            float thin = texture(uNoise, p * vec2(0.075, 0.24) + vec2(t * 2.3, 0.4)).b;
             float band = smoothstep(0.47, 0.80, broad * 0.72 + thin * 0.36);
             band *= smoothstep(0.004, 0.09, d.y) * (1.0 - smoothstep(0.30, 0.85, d.y));
             float toSun = max(dot(d, uSunDir), 0.0);
-            vec3 lit = mix(atmosphere(normalize(vec3(d.x, d.y * 0.35, d.z))) * 1.04 + 0.012, vec3(1.7, 0.80, 0.46) * (0.35 + 1.1 * pow(toSun, 5.0)) + vec3(0.10, 0.06, 0.09), k);
+            vec3 lit = mix(atmosphere(unit(vec3(d.x, d.y * 0.35, d.z))) * 1.04 + 0.012, vec3(1.7, 0.80, 0.46) * (0.35 + 1.1 * pow(toSun, 5.0)) + vec3(0.10, 0.06, 0.09), k);
             c = mix(c, lit, band * mix(0.42, 0.62, k));
           }
           float s = dot(d, uSunDir);
           float disc = smoothstep(0.99985, 0.99992, s) * k;
           float above = smoothstep(-0.012, 0.004, d.y);
-          if (uEclipse.y > 0.0 && s > 0.9) {
-            /* The sun as something that can be eaten: degrees on the sky around its middle. */
-            vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir));
-            vec2 q = vec2(dot(d, side), dot(d, cross(uSunDir, side))) * 57.2958;
-            float r = length(q);
+          if (uEclipse.y > 0.0) {
+          /* The sun as something that can be eaten: degrees on the sky around its middle. */
+          vec3 side = unit(cross(vec3(0.0, 1.0, 0.0), uSunDir));
+          vec2 q = vec2(dot(d, side), dot(d, cross(uSunDir, side))) * 57.2958;
+          float r = length(q), a = angle(q.y, q.x);
+          float strands = texture(uNoise, vec2(a * 0.21 + 0.37, 0.12 + r * 0.004)).b * texture(uNoise, vec2(a * 0.67, 0.61 - r * 0.006)).b * 3.4;
+          if (s > 0.9) {
             float R = mix(0.95, 2.25, uEclipse.y);
-            float ball = smoothstep(R + 0.035, R - 0.035, r);
+            float ball = 1.0 - smoothstep(R - 0.035, R + 0.035, r);
             float left = 1.0;
             for (int i = 0; i < 3; i++) {
               float n = float(i), bite = sat(uEclipse.z - n);
@@ -62,18 +65,17 @@ export function createSky(starCount: number) {
               /* Each mouthful leaves the marks of the teeth. */
               float from = 0.35 - n * 0.55 + n * n * 0.42;
               vec2 at = q - R * vec2(cos(from), sin(from)) * mix(1.9, i == 2 ? 0.1 : 0.72, bite);
-              float mouth = R * (i == 2 ? 1.5 : 0.80) + 0.075 * R * abs(sin(atan(at.y, at.x) * 8.0));
+              float mouth = R * (i == 2 ? 1.5 : 0.80) + 0.075 * R * abs(sin(angle(at.y, at.x) * 8.0));
               left *= smoothstep(mouth - 0.04, mouth + 0.04, length(at));
             }
             float gone = ball * (1.0 - left);
             c = mix(c, vec3(0.0015, 0.002, 0.004), gone);
             disc = ball * left;
-            float a = atan(q.y, q.x);
-            float strands = texture(uNoise, vec2(a * 0.21 + 0.37, 0.12 + r * 0.004)).b * texture(uNoise, vec2(a * 0.67, 0.61 - r * 0.006)).b * 3.4;
             float out1 = max(r - R, 0.0);
             float wide = 0.75 + 0.5 * cos(a * 2.0 + 0.5);
             vec3 ring = vec3(0.92, 0.97, 1.10) * (exp(-out1 * 9.0) * 2.6 + exp(-out1 * mix(1.5, 0.85, wide)) * (0.22 + 0.95 * strands * wide) * 1.15);
             c += ring * uEclipse.w * (1.0 - ball) * above;
+          }
           }
           c += disc * vec3(26.0, 14.0, 6.5) * above;
 ${gpu.bloom ? '' : HALO}          float reach = max(uChroma.w, smoothstep(180.0, 420.0, uChroma.z));
@@ -106,7 +108,7 @@ ${gpu.bloom ? '' : HALO}          float reach = max(uChroma.w, smoothstep(180.0,
       depthWrite: false,
       blending: AdditiveBlending,
       uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uFlowTime;
         uniform float uStars;
         uniform float uDawn;
@@ -116,7 +118,7 @@ ${gpu.bloom ? '' : HALO}          float reach = max(uChroma.w, smoothstep(180.0,
         void main() {
           /* The sky turns about a tilted pole, but only once time runs. */
           float a = uFlowTime * 0.0045;
-          vec3 axis = normalize(vec3(0.16, 0.57, -0.80));
+          vec3 axis = unit(vec3(0.16, 0.57, -0.80));
           vec3 p = position * cos(a) + cross(axis, position) * sin(a) + axis * dot(axis, position) * (1.0 - cos(a));
           float twinkle = 1.0 - 0.45 * step(0.001, uFlowTime) * (0.5 + 0.5 * sin(uFlowTime * (1.5 + aStar.y * 4.0) + aStar.z * 40.0));
           float low = smoothstep(0.02, 0.30, p.y);
@@ -133,7 +135,7 @@ ${gpu.bloom ? '' : HALO}          float reach = max(uChroma.w, smoothstep(180.0,
         void main() {
           float d = length(gl_PointCoord - 0.5);
           float reach = max(uChroma.w, smoothstep(180.0, 420.0, uChroma.z));
-          outColor = vec4(tint(vStar, reach) * smoothstep(0.5, 0.05, d), 1.0);
+          outColor = vec4(tint(vStar, reach) * (1.0 - smoothstep(0.05, 0.5, d)), 1.0);
         }`,
     }),
   );
@@ -182,7 +184,7 @@ export function createSea() {
     new ShaderMaterial({
       glslVersion: GLSL3,
       uniforms: own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld;
         void main() {
           vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -211,8 +213,8 @@ export function createSea() {
             float x = front - r;
             float wide = 0.35 + 0.9 * q.w + age * 0.5;
             if (x < -0.4 || x > wide * 3.0) continue;
-            float wave = 5.6 / (0.35 + 1.1 * q.w + 0.22 * age);
-            float k = smoothstep(-0.35, 0.15, x) * exp(-max(x, 0.0) / wide) * (1.0 - age / life);
+            float wave = 5.6 / max(0.35 + 1.1 * q.w + 0.22 * age, 0.1);
+            float k = smoothstep(-0.35, 0.15, x) * exp(-max(x, 0.0) / max(wide, 0.1)) * (1.0 - age / max(life, 0.1));
             sum += d / r * sin(x * wave) * k * q.w * 1.1 / (0.7 + 0.16 * r);
           }
           return sum;
@@ -228,14 +230,14 @@ export function createSea() {
 
         void main() {
           vec3 v = cameraPosition - vWorld;
-          float dist = length(v);
+          float dist = max(length(v), 1e-4);
           v /= dist;
           float swell = uFlow * mix(1.0, 1.5, uDawn);
           vec2 slope = ripples(vWorld.xz, uFlowTime, dist) * swell * 0.62 + rings(vWorld.xz) * 0.34;
-          vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+          vec3 n = unit(vec3(-slope.x, 1.0, -slope.y));
 
           vec4 m = uMirrorMatrix * vec4(vWorld, 1.0);
-          vec2 uvm = m.xy / m.w;
+          vec2 uvm = m.xy / max(m.w, 1e-4);
           vec2 bend = n.xz * vec2(1.0, 1.7) * (0.10 + 0.55 / (1.0 + dist * 0.06));
           vec3 back = reflect(-v, n);
           vec3 refl = ${mirrored('textureLod(uMirror, clamp(uvm + bend, 0.001, 0.999), swell * 1.6).rgb', 'back')};
@@ -256,13 +258,13 @@ export function createSea() {
               float d2 = dot(q, q);
               g += (exp(-d2 * 0.9) * 0.5 + exp(-d2 * 14.0) * 1.3) * (0.65 + 0.35 * sin(uTime * 0.9 + k * 2.0));
             }
-            c += vec3(0.22, 0.78, 0.95) * g * uBelow * (1.0 - 0.75 * f) * smoothstep(13.4, 12.0, mid);
+            c += vec3(0.22, 0.78, 0.95) * g * uBelow * (1.0 - 0.75 * f) * (1.0 - smoothstep(12.0, 13.4, mid));
           }
 
           /* Glitter path: ripples smear the sun upright, never sideways. */
           vec3 r = reflect(-v, n);
-          vec3 up = normalize(vec3(r.x, abs(r.y), r.z));
-          float aside = max(dot(normalize(up.xz), normalize(uSunDir.xz)), 0.0);
+          vec3 up = unit(vec3(r.x, abs(r.y), r.z));
+          float aside = max(dot(unit(up.xz), unit(uSunDir.xz)), 0.0);
           float path = pow(aside, 260.0) * exp(-abs(up.y - uSunDir.y) * 5.5);
           float spark = pow(max(dot(up, uSunDir), 0.0), 700.0) * swell / (1.0 + dist * 0.012);
           c += smoothstep(0.35, 1.0, uDawn) * vec3(1.0, 0.58, 0.28) * (path * 0.75 + spark * 5.0);

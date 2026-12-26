@@ -17,3 +17,49 @@ jobs:
       - run: node --test tests/deployment.test.mjs
       - run: npx tsc --noEmit
       - run: npm run build
+  # Every shader of the museum as three.js hands it over, without a graphics card. See manual/mimei-shaders.md.
+  shaders:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - --ways full --tours finale
+          - --ways full --tours museum,morning,song
+          - --ways full --tours dress,race,parade,words
+          - --ways full --tours climb,meadow,deep
+          - --ways full --tours hunt,dream,again
+          - --ways compat --tours museum,finale,morning,song,dress,race,parade
+          - --ways compat --tours words,climb,meadow,deep,hunt,dream,again
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run mimei:audit -- --engine chrome --soft --size 192x108 --out told ${{ matrix.part }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: told-${{ strategy.job-index }}
+          path: told
+          retention-days: 3
+  judge:
+    needs: shaders
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: told-*
+          path: told
+          merge-multiple: true
+      - run: npm run mimei:audit -- --read told

@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, FrontSide, GLSL3, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector4 } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { mulberry } from '../world/kit';
 import { OPEN_AIR } from '../world/loose';
@@ -133,23 +134,23 @@ const SKIN: Record<Look, string> = {
     float old = smoothstep(0.35, 0.9, vUv.y);
     vec4 g = texture(uNoise, vec2(vUv.y * 2.2 + 0.05 * sin(vUv.x * 3.0) + vInfo.z, vUv.x * 0.08));
     vec4 m = texture(uNoise, vLocal.xz * 0.35 + vInfo.z * 3.1), f = texture(uNoise, vLocal.xz * 1.7 + vInfo.z);
-    vec3 n = normalize(N + vec3(m.r - 0.5, 0.0, m.g - 0.5) * 0.7 + vec3(f.r - 0.5, 0.0, f.g - 0.5) * 0.6);
+    vec3 n = unit(N + vec3(m.r - 0.5, 0.0, m.g - 0.5) * 0.7 + vec3(f.r - 0.5, 0.0, f.g - 0.5) * 0.6);
     vec3 albedo = mix(vec3(0.185, 0.150, 0.122), vec3(0.330, 0.285, 0.235), smoothstep(0.35, 0.65, g.b)) * (0.75 + 0.5 * f.b);
     /* A pale rim, as everything has that still grows. */
     float low = vLocal.y / max(vSize, 0.1);
     albedo = mix(albedo, vec3(0.52, 0.45, 0.36) * (0.7 + 0.6 * f.b), smoothstep(0.93, 1.03, vUv.y) * smoothstep(-0.20, -0.06, low) * (0.75 + 0.5 * (g.b - 0.5)));
     /* Its underside is full of fine pores and folds. */
-    albedo *= mix(1.0, 0.55 + 0.45 * smoothstep(0.2, 0.7, abs(sin(vUv.x * 46.0))), smoothstep(-0.12, -0.24, low));
+    albedo *= mix(1.0, 0.55 + 0.45 * smoothstep(0.2, 0.7, abs(sin(vUv.x * 46.0))), 1.0 - smoothstep(-0.24, -0.12, low));
     vec4 h = texture(uNoise, vLocal.xz * 4.3);
-    float moss = smoothstep(0.44, 0.74, m.b + 0.10 + 0.34 * (f.b - 0.5) + 0.16 * (h.b - 0.5)) * smoothstep(0.98, 0.66, vUv.y) * top;
+    float moss = smoothstep(0.44, 0.74, m.b + 0.10 + 0.34 * (f.b - 0.5) + 0.16 * (h.b - 0.5)) * (1.0 - smoothstep(0.66, 0.98, vUv.y)) * top;
     albedo = mix(albedo, mix(vec3(0.060, 0.080, 0.046), vec3(0.150, 0.178, 0.094), f.b * 0.6 + h.b * 0.5) * (0.55 + 0.9 * h.b), moss * 0.92);
-    n = normalize(n + vec3(h.r - 0.5, 0.0, h.g - 0.5) * 1.1 * moss);
+    n = unit(n + vec3(h.r - 0.5, 0.0, h.g - 0.5) * 1.1 * moss);
     vec3 c = albedo * (openSky(n) * mix(0.45, 0.95, top) + openSun(n) + lampLight(vWorld, n));`,
   leaf: /* glsl */ `
     float side = abs(sin(vUv.x * 9.0));
-    float vein = smoothstep(0.030, 0.0, side / 9.0 * vUv.y) + 0.6 * smoothstep(0.12, 0.0, abs(sin(vUv.x * 9.0 * 2.0 + vUv.y * 5.0 * sign(sin(vUv.x * 9.0 * 2.0)))) ) * smoothstep(0.25, 0.6, vUv.y) * 0.4;
+    float vein = (1.0 - smoothstep(0.0, 0.030, side / 9.0 * vUv.y)) + 0.6 * (1.0 - smoothstep(0.0, 0.12, abs(sin(vUv.x * 9.0 * 2.0 + vUv.y * 5.0 * sign(sin(vUv.x * 9.0 * 2.0)))) )) * smoothstep(0.25, 0.6, vUv.y) * 0.4;
     vec4 f = texture(uNoise, vLocal.xz * 0.8 + vInfo.z);
-    vec3 n = normalize(N + vec3(f.r - 0.5, 0.0, f.g - 0.5) * 0.35);
+    vec3 n = unit(N + vec3(f.r - 0.5, 0.0, f.g - 0.5) * 0.35);
     vec3 albedo = mix(vec3(0.112, 0.180, 0.104), vec3(0.200, 0.262, 0.138), f.b);
     albedo = mix(albedo, vec3(0.42, 0.52, 0.30), vein * 0.75);
     albedo = mix(albedo, vec3(0.40, 0.20, 0.12), vHeat * 0.75 * smoothstep(0.35, 1.0, vUv.y + 0.4 * (f.b - 0.5)));
@@ -162,19 +163,19 @@ const SKIN: Record<Look, string> = {
     float q = fract(vUv.x / 6.2831853 * 8.0 + vUv.y * 0.5);
     vec4 f = texture(uNoise, vec2(q * 0.4, vUv.y * 0.5) + vInfo.z);
     float line = smoothstep(0.35, 0.65, texture(uNoise, vec2(q * 2.1 + floor(vUv.x * 1.27), vUv.y * 0.12)).b);
-    vec3 n = normalize(N + vec3(f.r - 0.5, f.b - 0.5, f.g - 0.5) * 0.25);
-    float low = smoothstep(-0.25, -0.95, vLocal.y / max(vSize, 0.1));
+    vec3 n = unit(N + vec3(f.r - 0.5, f.b - 0.5, f.g - 0.5) * 0.25);
+    float low = 1.0 - smoothstep(-0.95, -0.25, vLocal.y / max(vSize, 0.1));
     vec3 albedo = mix(vec3(0.72, 0.42, 0.47), vec3(0.62, 0.26, 0.35), line * 0.6);
-    albedo = mix(albedo, vec3(0.80, 0.66, 0.62), smoothstep(0.5, 0.0, vUv.y) * top);
+    albedo = mix(albedo, vec3(0.80, 0.66, 0.62), (1.0 - smoothstep(0.0, 0.5, vUv.y)) * top);
     albedo = mix(albedo, vec3(0.17, 0.26, 0.13), low);
     albedo *= mix(0.45, 1.0, smoothstep(0.0, 0.14, q) );
     vec3 E = openSky(n) * 0.9 + openSun(n) + lampLight(vWorld, n) + (openSun(-n) * 0.4 + lampLight(vWorld, -n) * 0.3);
     vec3 c = albedo * E;
     /* Something glows inside, and shows when it is pressed. */
-    c += vec3(1.0, 0.46, 0.34) * (0.05 + 0.04 * sin(uTime * 2.0 + vInfo.z * 9.0) + 0.7 * vInfo.y) * (1.0 - low) * (0.35 + 0.65 * smoothstep(0.25, 0.0, q));`,
+    c += vec3(1.0, 0.46, 0.34) * (0.05 + 0.04 * sin(uTime * 2.0 + vInfo.z * 9.0) + 0.7 * vInfo.y) * (1.0 - low) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 0.25, q)));`,
   bough: /* glsl */ `
     vec4 g = texture(uNoise, vec2(vLocal.x * 1.5 + vInfo.z, vLocal.z * 0.12)), m = texture(uNoise, vLocal.xz * 0.33 + vInfo.z * 2.0), f = texture(uNoise, vLocal.xz * 1.6);
-    vec3 n = normalize(N + vec3(g.r - 0.5, 0.0, (f.g - 0.5) * 0.5) * 0.9);
+    vec3 n = unit(N + vec3(g.r - 0.5, 0.0, (f.g - 0.5) * 0.5) * 0.9);
     vec3 albedo = mix(vec3(0.150, 0.124, 0.104), vec3(0.260, 0.222, 0.185), smoothstep(0.35, 0.65, g.b)) * (0.75 + 0.5 * f.b);
     vec4 h = texture(uNoise, vLocal.xz * 4.3);
     float moss = smoothstep(0.44, 0.74, m.b + 0.10 + 0.34 * (f.b - 0.5) + 0.16 * (h.b - 0.5)) * top;
@@ -217,7 +218,7 @@ export class Pads {
   private solid(kind: Look) {
     return new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.uniforms, side: kind === 'leaf' ? DoubleSide : FrontSide,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uTime;
         in vec4 aAt; /* place, size */
         in vec4 aInfo; /* grown, give, seed, near */
@@ -230,7 +231,7 @@ export class Pads {
           ${kind === 'bough' ? 's.y = 1.0;' : 's = vec3(aAt.w);'}
           ${kind === 'bud' ? 's *= vec3(1.0 + 0.16 * aInfo.y, 1.0 - 0.38 * aInfo.y, 1.0 + 0.16 * aInfo.y);' : ''}
           vec3 p = position * s * k;
-          vec3 n = normal / s;
+          vec3 n = normal / max(s, 1e-4);
           ${kind === 'leaf' ? `
           float r = length(position.xz);
           p.y += (sin(uTime * 1.7 + aInfo.z * 20.0 + position.x * 2.0) * 0.012 + sin(uTime * 41.0 + position.z * 3.0) * 0.045 * aMore.z) * r * r * aAt.w;
@@ -250,15 +251,15 @@ export class Pads {
         uniform vec4 uUnder;
         in vec3 vWorld, vN, vLocal; in vec2 vUv; in vec4 vInfo; in float vHeat, vSize; out vec4 outColor;
         void main() {
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
           ${kind === 'leaf' ? 'if (dot(N, V) < 0.0) N = -N;' : ''}
-          float top = smoothstep(0.35, 0.8, vN.y / length(vN));
+          float top = smoothstep(0.35, 0.8, unit(vN).y);
           ${SKIN[kind]}
           /* What is next shows its rim; what lies below the feet carries a ring of light. */
           float rim = ${kind === 'bough' ? 'smoothstep(0.55, 1.0, abs(vUv.x))' : 'smoothstep(0.80, 1.02, vUv.y)'} * step(-0.12, vLocal.y);
           c += vec3(1.0, 0.86, 0.60) * rim * vInfo.w * (0.10 + 0.05 * sin(uTime * 3.0));
           float d = distance(vWorld.xz, uUnder.xz), drop = uUnder.y - vWorld.y;
-          c += vec3(1.0, 0.90, 0.70) * (smoothstep(0.075, 0.02, abs(d - 0.36)) + 0.18 * smoothstep(0.36, 0.1, d)) * step(-0.1, drop) * smoothstep(5.0, 1.0, drop) * uUnder.w * top;
+          c += vec3(1.0, 0.90, 0.70) * ((1.0 - smoothstep(0.02, 0.075, abs(d - 0.36))) + 0.18 * (1.0 - smoothstep(0.1, 0.36, d))) * step(-0.1, drop) * (1.0 - smoothstep(1.0, 5.0, drop)) * uUnder.w * top;
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     });
@@ -267,7 +268,7 @@ export class Pads {
   private hairs() {
     return new ShaderMaterial({
       glslVersion: GLSL3, uniforms: this.uniforms, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uTime; uniform vec2 uResolution;
         in vec4 aAt, aInfo, aMore;
         out vec3 vWorld; out vec2 vQ; out float vFine, vNear, vThin;
@@ -285,10 +286,10 @@ export class Pads {
           vFine = abs(uv.y) - 1.0; vQ = vec2(uv.x, sign(uv.y)); vNear = aInfo.w;
           vec4 v = viewMatrix * vec4(vWorld, 1.0);
           vec3 w = mat3(viewMatrix) * d;
-          vec2 across = normalize(vec2(-w.y, w.x) + 1e-5);
-          float pixel = -v.z / (uResolution.y * projectionMatrix[1][1] * 0.5);
+          vec2 across = unit(vec2(-w.y, w.x) + 1e-5);
+          float pixel = -v.z / max(uResolution.y * projectionMatrix[1][1] * 0.5, 1.0);
           float wide = mix(0.0062, 0.0042, vFine) * aAt.w;
-          vThin = min(1.0, wide / pixel) * 0.9;
+          vThin = min(1.0, wide / max(pixel, 1e-6)) * 0.9;
           v.xy += across * sign(uv.y) * max(wide, pixel * 0.9);
           gl_Position = aInfo.x > 0.0 ? projectionMatrix * v : vec4(0.0, 0.0, 2.0, 1.0);
         }`,
@@ -298,12 +299,12 @@ export class Pads {
         uniform vec4 uUnder;
         in vec3 vWorld; in vec2 vQ; in float vFine, vNear, vThin; out vec4 outColor;
         void main() {
-          float a = (1.0 - abs(vQ.y)) * vThin * mix(0.28 + 0.42 * vQ.x + 1.6 * smoothstep(0.10, 0.02, vQ.x), 1.0 - 0.7 * vQ.x, vFine);
+          float a = (1.0 - abs(vQ.y)) * vThin * mix(0.28 + 0.42 * vQ.x + 1.6 * (1.0 - smoothstep(0.02, 0.10, vQ.x)), 1.0 - 0.7 * vQ.x, vFine);
           vec3 up = vec3(0.0, 1.0, 0.0);
-          vec3 c = (openSky(up) * 0.55 + openSun(normalize(uSunDir + 1e-4)) * 0.35 + lampLight(vWorld, normalize(uLamp - vWorld)) * 0.5 + vec3(0.20, 0.18, 0.13)) * a * mix(0.75, 1.0, vFine);
+          vec3 c = (openSky(up) * 0.55 + openSun(unit(uSunDir + 1e-4)) * 0.35 + lampLight(vWorld, unit(uLamp - vWorld)) * 0.5 + vec3(0.20, 0.18, 0.13)) * a * mix(0.75, 1.0, vFine);
           c += vec3(1.0, 0.86, 0.60) * vFine * vNear * 0.35 * a;
           float d = distance(vWorld.xz, uUnder.xz), drop = uUnder.y - vWorld.y;
-          c += vec3(1.0, 0.90, 0.70) * smoothstep(0.30, 0.0, abs(d - 0.36)) * step(-0.3, drop) * smoothstep(5.0, 1.0, drop) * uUnder.w * a * 2.0 * vFine;
+          c += vec3(1.0, 0.90, 0.70) * (1.0 - smoothstep(0.0, 0.30, abs(d - 0.36))) * step(-0.3, drop) * (1.0 - smoothstep(1.0, 5.0, drop)) * uUnder.w * a * 2.0 * vFine;
           outColor = vec4(develop(c, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
         }`,
     });

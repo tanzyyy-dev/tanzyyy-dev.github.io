@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, GLSL3, Group, Matrix3, Mesh, ShaderMaterial, Vector2, Vector3, type IUniform } from 'three';
+import { SAFE } from '../core/safe';
 import { mood } from './head';
 import { around, MIRROR, type Shade } from './light';
 
@@ -66,13 +67,13 @@ export function createEyes(d: EyeData, balls: number[][], shade: Shade) {
         uniforms: uni,
         vertexShader:
           'uniform mat3 uEye; out vec3 vL; out vec3 vWorld; out vec3 vHead; void main() { vL = position; vHead = uEye * position; vec4 w = modelMatrix * vec4(vHead, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: /* glsl */ `
+        fragmentShader: /* glsl */ `${SAFE}
           precision highp float; precision highp sampler2D; uniform mat4 modelMatrix; ${MIRROR} ${sh.glsl}
           uniform mat3 uEye; uniform vec2 uLid[32]; uniform float uSide; uniform float uEnd; uniform float uIn; uniform float uWet;
           uniform float uIris; uniform float uPupil; uniform vec3 uPane; uniform vec2 uPaneSize; uniform float uPaneRow; uniform vec3 uPanePower;
           in vec3 vL; in vec3 vWorld; in vec3 vHead; out vec4 o;
           #define sat(x) clamp(x, 0.0, 1.0)
-          float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+          float ss(float a, float b, float x) { float w = b - a, t = w > 0.0 ? clamp((x - a) / w, 0.0, 1.0) : w < 0.0 ? clamp((x - a) / w, 0.0, 1.0) : step(a, x); return t * t * (3.0 - 2.0 * t); }
           float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
           float noise(vec2 p) {
             vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -88,26 +89,26 @@ export function createEyes(d: EyeData, balls: number[][], shade: Shade) {
             float x = clamp((degrees(az) + 60.0) / 120.0 * 31.0, 0.0, 30.999); int i = int(x); return mix(uLid[i], uLid[i + 1], fract(x));
           }
           void main() {
-            float len = length(vL), th = acos(clamp(vL.z / len, -1.0, 1.0)); vec3 q = vL * 1000.0; /* true normal of the turned profile */
+            float len = max(length(vL), 1e-6), th = acos(clamp(vL.z / len, -1.0, 1.0)); vec3 q = vL * 1000.0; /* true normal of the turned profile */
             float t = clamp((0.52 - th) / 0.52, 0.0, 1.0), dr = -0.00163 * 6.0 * t * (1.0 - t) / 0.52;
-            vec3 er = vL / len, et = th > 1e-4 ? (er * cos(th) - vec3(0, 0, 1)) / sin(th) : vec3(0.0); vec3 nl = normalize(er * len - et * dr);
+            vec3 er = vL / len, et = th > 1e-4 ? (er * cos(th) - vec3(0, 0, 1)) / max(sin(th), 1e-5) : vec3(0.0); vec3 nl = unit(er * len - et * dr);
             mat3 toWorld = mat3(modelMatrix) * uEye;
-            vec3 N = normalize(toWorld * nl), V = normalize(cameraPosition - vWorld), Vl = normalize(V * toWorld);
+            vec3 N = unit(toWorld * nl), V = unit(cameraPosition - vWorld), Vl = unit(V * toWorld);
             /* place between the lids, in millimetres */
-            float az = atan(vHead.x, vHead.z), el = asin(vHead.y / len); vec2 lid = lidAt(az);
+            float az = angle(vHead.x, vHead.z), el = asin(clamp(vHead.y / len, -1.0, 1.0)); vec2 lid = lidAt(az);
             float du = (lid.x - el) * 14.6, dl = (el - lid.y) * 14.6, gap = (lid.x - lid.y) * 14.6;
             float near = ss(-0.10, 3.4, du) * 0.72 + 0.28 * ss(0.0, 6.5, du); near *= mix(0.62, 1.0, ss(-0.05, 1.5, dl));
             near *= mix(0.58, 1.0, ss(0.5, 4.6, gap)); float temple = (uEnd - uSide * az) * 14.6;
             /* millimetres from the outer corner: there the white lies in shade and turns to flesh */
             near *= mix(0.40, 1.0, ss(-0.2, 4.2, temple)); float nose = (uIn + uSide * az) * 14.6; /* and from the inner one */
             near *= mix(0.62, 1.0, ss(-0.2, 2.8, nose)); float shadowed = clamp(near, 0.0, 1.0);
-            vec3 Ne = normalize(mix(N, normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0)), 0.12)); vec3 sunE = sunFine(vWorld, Ne);
+            vec3 Ne = unit(mix(N, unit(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0)), 0.12)); vec3 sunE = sunFine(vWorld, Ne);
             vec3 E = evenly(Ne) * mix(0.16, 0.97, shadowed) + sunE * clamp(dot(Ne, uSunDir), 0.0, 1.0) * ss(0.0, 2.2, du) * 0.62;
             E *= veilAt(vWorld) * (1.0 - 0.10 * ss(0.50, 0.86, uSide * az));
             /* white of the eye: not white, faintly veined towards the corners */
             float out_ = length(q.xy); vec2 sp = vec2(q.x * uSide, q.y);
-            float vein = pow(1.0 - abs(2.0 * noise(vec2(sp.y * 1.3 + 2.0 * noise(sp * 0.9), sp.x * 0.25 + 4.0)) - 1.0), 14.0) + 0.5 * pow(1.0 -
-              abs(2.0 * noise(vec2(sp.y * 2.9 + 3.0 * noise(sp * 1.7 + 5.0), sp.x * 0.5 + 9.0)) - 1.0), 18.0);
+            float vein = pow(sat(1.0 - abs(2.0 * noise(vec2(sp.y * 1.3 + 2.0 * noise(sp * 0.9), sp.x * 0.25 + 4.0)) - 1.0)), 14.0) + 0.5 * pow(sat(1.0 -
+              abs(2.0 * noise(vec2(sp.y * 2.9 + 3.0 * noise(sp * 1.7 + 5.0), sp.x * 0.5 + 9.0)) - 1.0)), 18.0);
             float side_ = ss(6.0, 12.5, out_); vec3 white = mix(vec3(0.625, 0.590, 0.568), vec3(0.640, 0.500, 0.470), side_ * 0.72);
             white = mix(vec3(0.44, 0.245, 0.215), white, ss(0.5, 3.4, gap)); float inward = ss(-0.04, 0.52, -uSide * az);
             /* the side of the nose: shows wide when she looks aside */
@@ -115,15 +116,15 @@ export function createEyes(d: EyeData, balls: number[][], shade: Shade) {
             white *= mix(vec3(1.0), vec3(0.94, 0.865, 0.84), inward); white *= 0.95 + 0.08 * noise(sp * 0.8);
             /* iris: seen through the cornea, on a plane behind it */
             vec3 rd = refract(-Vl, nl, 1.0 / 1.336); const float PLANE = 13.02; float k = (PLANE - q.z) / min(rd.z, -0.05);
-            vec2 ip = q.xy + rd.xy * max(k, 0.0); float R = uIris * 1000.0, rho = length(ip) / R, a = atan(ip.y, ip.x);
+            vec2 ip = q.xy + rd.xy * max(k, 0.0); float R = max(uIris * 1000.0, 1e-3), rho = length(ip) / R, a = angle(ip.y, ip.x);
             float fib = ring(a, 90.0, rho * 1.6) * 0.55 + ring(a, 210.0, rho * 3.0 + 7.0) * 0.45, fold = ring(a, 34.0, rho * 1.1 + 3.0);
             float pupil = uPupil * (1.0 + 0.012 * sin(a * 3.0 + 1.0)); float coll = pupil + 0.17 + 0.05 * (fold - 0.5);
             vec3 deep = vec3(0.0100, 0.0052, 0.0044), brown = vec3(0.0285, 0.0128, 0.0082);
-            vec3 ir = mix(deep, brown, sat(0.24 + 0.72 * pow(fib, 1.5) * (0.65 + 0.7 * fold))); ir *= mix(1.35, 1.0, ss(0.0, 0.10, abs(rho - coll)));
+            vec3 ir = mix(deep, brown, sat(0.24 + 0.72 * pow(max(fib, 0.0), 1.5) * (0.65 + 0.7 * fold))); ir *= mix(1.35, 1.0, ss(0.0, 0.10, abs(rho - coll)));
             ir *= mix(0.60, 1.0, ss(pupil, pupil + 0.13, rho)); ir = mix(ir, vec3(0.010, 0.0062, 0.0055), ss(0.70, 0.99, rho) * 0.90);
             /* light is gathered on the side away from the lamp */
-            vec3 G = normalize((uSky[3] * vec3(1, 0, 0) + uSky[1] * vec3(0, 1, 0) + uSky[2] * vec3(0, 0, 1)) + 1e-4) ;
-            vec3 Ld = normalize(vec3(uSky[3].g, uSky[1].g, uSky[2].g) + uSunE.g * uSunDir * 2.0 + 1e-4); vec2 Lp = (vec3(Ld * toWorld)).xy;
+            vec3 G = unit((uSky[3] * vec3(1, 0, 0) + uSky[1] * vec3(0, 1, 0) + uSky[2] * vec3(0, 0, 1)) + 1e-4) ;
+            vec3 Ld = unit(vec3(uSky[3].g, uSky[1].g, uSky[2].g) + uSunE.g * uSunDir * 2.0 + 1e-4); vec2 Lp = (vec3(Ld * toWorld)).xy;
             float gather = 1.0 + 2.9 * clamp(-dot(ip / R, Lp), -0.27, 1.0) * ss(0.2, 0.9, rho);
             ir *= gather * (0.74 + 0.52 * noise(ip * 0.85 + 11.0)); /* no iris is of one colour */ float hole = ss(pupil + 0.060, pupil - 0.045, rho);
             ir = mix(ir, vec3(0.0022, 0.0018, 0.0018), hole);
@@ -149,7 +150,7 @@ export function createEyes(d: EyeData, balls: number[][], shade: Shade) {
             float free = ss(-0.15, 1.35, du - 1.6 * sat(Rh.y)) * ss(-0.1, 0.5, dl) * mix(0.10, 1.0, ss(-0.05, 0.62, Rh.z));
             vec3 sh0 = mirror(Rr, 0.35) * F * mix(0.12, 1.0, free) * mix(uWet, 1.0, ss(R * 1.0, R * 1.35, out_) * 0.5);
             /* the window, broken by its bars and by the lashes */
-            vec3 wx = normalize(cross(vec3(0, 1, 0), uPane)), wy = cross(uPane, wx);
+            vec3 wx = unit(cross(vec3(0, 1, 0), uPane)), wy = cross(uPane, wx);
             vec2 w = vec2(dot(Rr, wx), dot(Rr, wy)) / max(dot(Rr, uPane), 0.05); vec2 ws = w / uPaneSize; float rough = noise(ws * 6.0 + 7.0) - 0.5;
             float whole = ss(1.12, 0.45, abs(ws.x) + 0.25 * noise(ws * 5.0)) * ss(1.12, 0.40, abs(ws.y) + 0.25 * noise(ws * 4.0 + 7.0));
             vec2 wr = vec2(ws.x, ws.y + 0.40 * ws.x + 0.52) + 0.07 * rough;
@@ -157,11 +158,11 @@ export function createEyes(d: EyeData, balls: number[][], shade: Shade) {
               vec2(0.10, 0.02), vec2(0.13, 0.34), 0.80) + pane1(wr, vec2(0.52, 0.06), vec2(0.21, 0.40), 1.0) + 0.030 * whole;
             float pane = mix(whole, parts, uPaneRow) * step(0.0, dot(Rr, uPane)); float lash = 0.62 + 0.38 * noise(vec2(vHead.x * 5200.0, 3.0));
             pane *= mix(lash, 1.0, ss(1.2, 3.4, du)) * ss(0.3, 1.5, du); c += (sh0 + uPanePower * pane * F) * veilAt(vWorld); {
-              vec3 H = normalize(V + uSunDir); float nh = sat(dot(N, H)); float g = pow(nh, 2600.0) * 330.0 + pow(nh, 260.0) * 2.0;
+              vec3 H = unit(V + uSunDir); float nh = sat(dot(N, H)); float g = pow(nh, 2600.0) * 330.0 + pow(nh, 260.0) * 2.0;
               c += sunE * F * min(g, 60.0) * ss(0.2, 1.0, du);
             }
             /* tears along the lower lid */
-            float tear = 0.26 * exp(-pow(max(dl - 0.05, 0.0), 2.0) / 0.014); vec3 Nt = normalize(N + mat3(modelMatrix) * vec3(0.0, 0.85, 0.0));
+            float tear = 0.26 * exp(-sq(max(dl - 0.05, 0.0)) / 0.014); vec3 Nt = unit(N + mat3(modelMatrix) * vec3(0.0, 0.85, 0.0));
             vec3 Rt = reflect(-V, Nt);
             c += tear * (mirror(Rt, 1.0) * 0.022 + uPanePower * 0.0016 * ss(0.2, 0.9, dot(Rt, uPane))) * mix(0.3, 1.0, shadowed) * veilAt(vWorld);
             o = vec4(finish(c, vWorld), 1.0);

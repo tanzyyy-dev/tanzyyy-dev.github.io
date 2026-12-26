@@ -80,8 +80,8 @@ export class Flora {
           vec3 bend = lean * (0.35 + 0.5 * h.z) * (flower ? 0.25 : 1.0) + vec3(breeze, 0.0, breeze * 0.6) + vec3(off.x, 0.0, off.z) * push * 2.0;
           vec3 p = root + vec3(0.0, tall * up, 0.0) + bend * tall * up * up;
           p.y -= tall * up * up * 0.12;
-          vec3 side = normalize(vec3(-lean.z, 0.0, lean.x));
-          vN = normalize(vec3(lean.x, 1.1, lean.z));
+          vec3 side = unit(vec3(-lean.z, 0.0, lean.x));
+          vN = unit(vec3(lean.x, 1.1, lean.z));
           vInfo = vec3(position.y, aKind.y, 0.0);
           if (flower) {
             float a = mod(n, 10.0) * 1.2566 + turn;
@@ -89,7 +89,7 @@ export class Flora {
             vec3 across = vec3(-sin(a), 0.0, cos(a));
             float s = step(0.36 + 0.3 * bloom, aKind.z) * 0.036 * (0.7 + 0.6 * h.y) * t;
             p += (out1 * position.y + across * position.x) * s;
-            vN = normalize(vec3(-out1.x * 0.4, 1.0, -out1.z * 0.4));
+            vN = unit(vec3(-out1.x * 0.4, 1.0, -out1.z * 0.4));
             vInfo.z = 1.0;
           } else p += side * position.x * 0.0105 * (1.0 - 0.75 * position.y) * step(0.001, t);
           vWorld = p;
@@ -100,7 +100,7 @@ export class Flora {
         ${OPEN_AIR}
         in vec3 vWorld, vN, vInfo; out vec4 outColor;
         void main() {
-          vec3 n = normalize(vN);
+          vec3 n = unit(vN);
           vec3 albedo = mix(vec3(0.055, 0.080, 0.040), vec3(0.20, 0.27, 0.115), vInfo.x);
           if (vInfo.z > 0.5) albedo = mix(vec3(0.80, 0.70, 0.36), vec3(0.88, 0.88, 0.86), smoothstep(0.1, 0.4, vInfo.x));
           vec3 E = (openSky(n) + openSun(n) * 0.8 + openSun(-n) * 0.25) * vInfo.y;

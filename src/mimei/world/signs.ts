@@ -1,4 +1,5 @@
 import { CustomBlending, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, type CanvasTexture, type Vector3Like } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { FONT, sheet } from './script';
 
@@ -46,7 +47,7 @@ export class Signs {
       glslVersion: GLSL3, transparent: true, depthWrite: false,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
       uniforms: uniforms({ uMap: { value: t } }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         in vec3 aAt; in float aShown; out vec2 vUv; out float vNear;
         void main() {
           float away = distance(aAt, cameraPosition);

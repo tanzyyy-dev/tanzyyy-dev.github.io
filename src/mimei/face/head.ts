@@ -75,10 +75,11 @@ export function buildHead(
   const g = new BufferGeometry();
   g.setIndex(new BufferAttribute(tri, 1));
   const f32 = (name: string, a: Float32Array) => g.setAttribute(name, new BufferAttribute(a, 3));
+  // Four to a corner, though only three are read: graphics chips fetch whole words of four bytes.
   const n16 = (a: Float32Array) => {
-    const o = new Int16Array(a.length);
-    for (let i = 0; i < a.length; i++) o[i] = Math.round(a[i] * 32767);
-    return new BufferAttribute(o, 3, true);
+    const o = new Int16Array((a.length / 3) * 4);
+    for (let i = 0; i < a.length; i++) o[Math.floor(i / 3) * 4 + (i % 3)] = Math.round(a[i] * 32767);
+    return new BufferAttribute(o, 4, true);
   };
   f32('position', open);
   f32('aClosed', shapes.closed);
@@ -117,8 +118,8 @@ export const FACE = /* glsl */ `
   float eyeRadius(float c) { float a = acos(clamp(c, -1.0, 1.0)); return 0.01449 + 0.00163 * smoothstep(0.0, 0.52, 0.52 - a); }
   vec3 lids(vec3 a, vec3 b, float t, out float near) {
     bool left = a.x > 0.0; vec3 C = left ? uBallL : uBallR, g = left ? uGaze[0] : uGaze[1]; vec3 p = a - C, q = b - C;
-    float ra = length(p), rb = length(q); p /= ra; q /= rb; float w = acos(clamp(dot(p, q), -1.0, 1.0));
-    vec3 d = w < 1e-3 ? normalize(mix(p, q, t)) : (sin((1.0 - t) * w) * p + sin(t * w) * q) / sin(w); float r = mix(ra, rb, t);
+    float ra = length(p), rb = length(q); p /= max(ra, 1e-6); q /= max(rb, 1e-6); float w = acos(clamp(dot(p, q), -1.0, 1.0));
+    vec3 d = w < 1e-3 ? unit(mix(p, q, t)) : (sin((1.0 - t) * w) * p + sin(t * w) * q) / max(sin(w), 1e-4); float r = mix(ra, rb, t);
     near = 1.0 - smoothstep(0.0165, 0.0185, r); float least = eyeRadius(dot(d, g)) + 0.00028;
     /* the lining of the socket stays behind the eyeball */
     r = mix(r, max(r, least), smoothstep(0.0, 0.05, w) * step(0.0, d.z) * smoothstep(0.01425, 0.01455, min(ra, rb))); return C + d * r;
@@ -127,6 +128,6 @@ export const FACE = /* glsl */ `
     float near; vec3 d = aClosed - position; p = position; n = normal;
     if (dot(d, d) > 1e-11) { p = lids(position, aClosed, uBlink, near); n = mix(normal, aClosedN, uBlink); }
     float k = uSmile * (1.0 - 0.65 * uBlink * (1.0 - smoothstep(0.004, 0.024, abs(position.y - 0.302)))); p += (aSmile - position) * k;
-    n = normalize(n + (aSmileN - normal) * k);
+    n = unit(n + (aSmileN - normal) * k);
   }
 `;

@@ -4,6 +4,7 @@ import {
 import type { View } from '../core/rig';
 import { clamp, ease, easeInOut, mix } from '../core/director';
 import { gpu, off, rule } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { Gentle } from '../face/gentle';
 import type { Finale } from '../face/scene';
@@ -83,18 +84,18 @@ export class Ato extends Work {
     // Black water inside the rim of the table.
     const water = new Mesh(new CircleGeometry(TABLE.r - 0.05, 72).rotateX(-Math.PI / 2), new ShaderMaterial({
       glslVersion: GLSL3, uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld;
         void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         in vec3 vWorld; out vec4 outColor;
         void main() {
-          vec3 V = normalize(cameraPosition - vWorld);
+          vec3 V = unit(cameraPosition - vWorld);
           float f = 0.03 + 0.97 * pow(1.0 - sat(V.y), 5.0);
           vec3 c = atmosphere(reflect(-V, vec3(0.0, 1.0, 0.0))) * f + vec3(0.010, 0.012, 0.015);
           vec3 l = uLamp - vWorld;
-          float s = pow(sat(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(l))), 420.0);
+          float s = pow(sat(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), unit(l))), 420.0);
           c += uLampColor * uLampPower * s * 0.9;
           outColor = vec4(develop(c, vWorld), 1.0);
         }`,
@@ -114,14 +115,14 @@ export class Ato extends Work {
     const outline = [[0, 0], [0.34, 0], [0.31, 0.3], [0.24, 0.9], [0.22, 1.15], [0.13, 1.32], [0.145, 1.5], [0.1, 1.68], [0, 1.76]].map(([x, y]) => new Vector2(x, y));
     this.small = new Mesh(new LatheGeometry(outline, 20), new ShaderMaterial({
       glslVersion: GLSL3, uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld, vN;
         void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         in vec3 vWorld, vN; out vec4 outColor;
         void main() {
-          float f = sat(dot(normalize(vN), normalize(cameraPosition - vWorld)));
+          float f = sat(dot(unit(vN), unit(cameraPosition - vWorld)));
           outColor = vec4(develop(vec3(1.0, 0.42, 0.22) * (0.5 + 1.1 * f) + 0.10, vWorld), 1.0);
         }`,
     }));
@@ -148,7 +149,7 @@ export class Ato extends Work {
     // The seventh stone is made of the visitor's light.
     this.seventh = new Mesh(arc(0), new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: this.grown,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld, vN, vAt;
         void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = normal; vAt = position; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
@@ -156,11 +157,11 @@ export class Ato extends Work {
         uniform float uGrown, uLight;
         in vec3 vWorld, vN, vAt; out vec4 outColor;
         void main() {
-          float along = abs(atan(vAt.x, vAt.z)) / 0.4488;
-          float n = texture(uNoise, vec2(atan(vAt.x, vAt.z) * 1.4, vAt.y * 0.08)).b;
+          float along = abs(angle(vAt.x, vAt.z)) / 0.4488;
+          float n = texture(uNoise, vec2(angle(vAt.x, vAt.z) * 1.4, vAt.y * 0.08)).b;
           float k = smoothstep(along, along + 0.16, uGrown * 1.35 - 0.12 + (n - 0.5) * 0.25);
-          float f = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vWorld)));
-          float strands = pow(texture(uNoise, vec2(atan(vAt.x, vAt.z) * 0.35 + uTime * 0.004, vAt.y * 0.42 + length(vAt.xz) * 0.2)).b, 3.0);
+          float f = 1.0 - abs(dot(unit(vN), unit(cameraPosition - vWorld)));
+          float strands = pow(sat(texture(uNoise, vec2(angle(vAt.x, vAt.z) * 0.35 + uTime * 0.004, vAt.y * 0.42 + length(vAt.xz) * 0.2)).b), 3.0);
           vec3 c = vec3(1.0, 0.40, 0.20) * (0.16 + 0.75 * f * f + 1.5 * strands) * k;
           c += vec3(1.0, 0.86, 0.7) * exp(-abs(uGrown * 1.35 - 0.05 - along) * 14.0) * step(uGrown, 0.99) * step(0.01, uGrown) * 1.6;
           outColor = vec4(develop(c, vWorld) * uLight * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);

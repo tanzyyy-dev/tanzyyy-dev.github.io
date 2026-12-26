@@ -134,18 +134,18 @@ export class Moe extends Work {
         void main() {
           float t = position.y + 0.5;
           float grown = clamp((uTime - aTo.w) / 0.16, 0.0, 1.0);
-          vec3 axis = normalize(mix(aD0, aD1, t));
+          vec3 axis = unit(mix(aD0, aD1, t));
           vec3 u, v; frame(axis, u, v);
           float r = mix(aR.x, mix(aR.x * 0.6, aR.y, grown), t);
           vec3 n = u * position.x + v * position.z;
           vec3 p = mix(aFrom.xyz, mix(aFrom.xyz, aTo.xyz, grown), t);
           /* The finest twigs lean towards the light in the visitor's hand. */
           vec3 l = (inverse(modelMatrix) * vec4(uLamp, 1.0)).xyz - p;
-          float near = smoothstep(2.6, 0.2, length(l)) * smoothstep(0.03, 0.004, r) * uAim;
-          p = sway(p + normalize(l + 1e-4) * near * 0.07) + n * r;
+          float near = (1.0 - smoothstep(0.2, 2.6, length(l))) * (1.0 - smoothstep(0.004, 0.03, r)) * uAim;
+          p = sway(p + unit(l + 1e-4) * near * 0.07) + n * r;
           vec4 w = modelMatrix * vec4(p, 1.0);
           vWorld = w.xyz; vN = n; vR = r;
-          vUv = vec2(atan(position.x, position.z) * max(r, 0.02) * 6.0, aFrom.w + t * 0.125);
+          vUv = vec2(angle(position.x, position.z) * max(r, 0.02) * 6.0, aFrom.w + t * 0.125);
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
@@ -154,14 +154,14 @@ export class Moe extends Work {
         uniform vec3 uLocal[16];
         in vec3 vWorld, vN; in vec2 vUv; in float vR; out vec4 outColor;
         void main() {
-          vec3 N = normalize(vN);
-          vec3 V = normalize(cameraPosition - vWorld);
+          vec3 N = unit(vN);
+          vec3 V = unit(cameraPosition - vWorld);
           /* Bark: rings across, cracks along, only where the wood is old. */
           float old = smoothstep(0.02, 0.09, vR);
           vec4 a = texture(uNoise, vec2(vUv.x * 0.9, vUv.y * 0.32));
           vec4 b = texture(uNoise, vec2(vUv.x * 0.35, vUv.y * 2.1));
-          vec3 T = normalize(cross(vec3(0.03, 1.0, 0.02), N));
-          vec3 n = normalize(N - (T * (a.r - 0.5) * 1.5 + vec3(0.0, 1.0, 0.0) * (b.g - 0.5) * 0.7) * old);
+          vec3 T = unit(cross(vec3(0.03, 1.0, 0.02), N));
+          vec3 n = unit(N - (T * (a.r - 0.5) * 1.5 + vec3(0.0, 1.0, 0.0) * (b.g - 0.5) * 0.7) * old);
           vec3 albedo = mix(vec3(0.150, 0.118, 0.105), vec3(0.120, 0.106, 0.098), old);
           albedo *= 0.65 + 0.8 * mix(0.5, a.b, old) ;
           albedo = mix(albedo, vec3(0.080, 0.112, 0.056), uLife * old * 0.8 * smoothstep(0.5, 0.8, texture(uNoise, vUv * vec2(0.5, 0.35)).b + 0.3 * n.y));
@@ -201,7 +201,7 @@ export class Moe extends Work {
         in vec2 vQ; in float vA; in vec3 vWorld; out vec4 outColor;
         void main() {
           float d = length(vQ);
-          float g = smoothstep(0.28, 0.0, d) * 2.4 + pow(max(0.0, 1.0 - d), 3.0) * 0.5;
+          float g = (1.0 - smoothstep(0.0, 0.28, d)) * 2.4 + pow(max(0.0, 1.0 - d), 3.0) * 0.5;
           outColor = vec4(develop(vec3(1.0, 0.90, 0.70) * g * vA, vWorld), 1.0);
         }`,
     }));
@@ -222,12 +222,12 @@ export class Moe extends Work {
       ${OPEN_AIR}
       uniform vec3 uLocal[16]; uniform vec3 uHeart; uniform float uReach;
       vec3 petal(vec3 world, vec3 local, vec3 n, float along, float tone) {
-        vec3 V = normalize(cameraPosition - world);
+        vec3 V = unit(cameraPosition - world);
         if (dot(n, V) < 0.0) n = -n;
         vec3 away = local - uHeart;
-        vec3 crown = normalize(away + 1e-4);
+        vec3 crown = unit(away + 1e-4);
         float deep = smoothstep(0.15, 1.0, length(away) / uReach);
-        vec3 m = normalize(n * 0.55 + crown * 0.8);
+        vec3 m = unit(n * 0.55 + crown * 0.8);
         vec3 E = openSky(m) * mix(0.36, 1.0, deep) * 0.9;
         /* Petals are thin: sun and lamp also shine through them. */
         E += (openSun(m) * 0.7 + openSun(-m) * 0.35) * mix(0.35, 1.0, deep) * smoothstep(1.5, 5.0, world.y);
@@ -249,7 +249,7 @@ export class Moe extends Work {
           float flower = floor(position.z / 5.0);
           float number = mod(position.z, 5.0);
           vec3 h = hash31(aSite.x * 91.7 + aSite.z * 47.3 + flower * 7.7) - 0.5;
-          vec3 axis = normalize(aFace.xyz + h * 1.5);
+          vec3 axis = unit(aFace.xyz + h * 1.5);
           vec3 u, v; frame(axis, u, v);
           float turn = (number + h.x) * 1.25663706;
           vec3 out1 = u * cos(turn) + v * sin(turn);
@@ -262,7 +262,7 @@ export class Moe extends Work {
           vec3 p = aSite.xyz + h * vec3(0.17, 0.13, 0.17) * step(0.5, flower + 0.5) * (flower > 0.0 ? 1.0 : 0.35);
           p += (bent * position.x + side * position.y * mix(0.45, 1.0, open)) * size;
           vLocal = p;
-          vN = normalize(axis * cos(lift) - out1 * sin(lift) + side * position.y * 0.6);
+          vN = unit(axis * cos(lift) - out1 * sin(lift) + side * position.y * 0.6);
           vec4 w = modelMatrix * vec4(sway(p), 1.0);
           vWorld = w.xyz;
           vInfo = vec2(position.x, 0.88 + 0.24 * (h.z + 0.5));
@@ -273,7 +273,7 @@ export class Moe extends Work {
         ${petalLight}
         in vec3 vWorld, vLocal, vN; in vec2 vInfo; out vec4 outColor;
         void main() {
-          vec3 c = petal(vWorld, vLocal, normalize(vN), vInfo.x, vInfo.y);
+          vec3 c = petal(vWorld, vLocal, unit(vN), vInfo.x, vInfo.y);
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));
@@ -306,14 +306,14 @@ export class Moe extends Work {
           p.x += sin(air * 1.1 + h.z * 6.3) * 0.34 + air * (0.05 + 0.20 * uFlow);
           p.z += cos(air * 0.9 + h.x * 6.3) * 0.34 - air * 0.07 * uFlow;
           float s = air * (1.6 + h.y * 1.7) + h.x * 20.0;
-          vec3 a = normalize(vec3(cos(s), 0.55 * sin(s * 0.7), sin(s)));
-          vec3 b = normalize(cross(a, vec3(sin(s * 0.6 + h.z * 9.0), 1.0, 0.3)));
+          vec3 a = unit(vec3(cos(s), 0.55 * sin(s * 0.7), sin(s)));
+          vec3 b = unit(cross(a, vec3(sin(s * 0.6 + h.z * 9.0), 1.0, 0.3)));
           a = mix(a, vec3(cos(h.x * 6.3), 0.0, sin(h.x * 6.3)), landed);
           b = mix(b, vec3(-sin(h.x * 6.3), 0.03, cos(h.x * 6.3)), landed);
-          float fade = smoothstep(0.0, 0.6, t) * smoothstep(cycle, cycle - 1.2, t) * smoothstep(1.0, 5.0, uBloom);
+          float fade = smoothstep(0.0, 0.6, t) * (1.0 - smoothstep(cycle - 1.2, cycle, t)) * smoothstep(1.0, 5.0, uBloom);
           float size = 0.036 * (0.8 + 0.5 * h.z) * fade;
           p += a * position.x * size * 0.72 + b * position.y * size;
-          vLocal = p; vN = normalize(cross(a, b)); vQ = position.xy; vTone = 0.9 + 0.2 * h.y;
+          vLocal = p; vN = unit(cross(a, b)); vQ = position.xy; vTone = 0.9 + 0.2 * h.y;
           vec4 w = modelMatrix * vec4(p, 1.0);
           vWorld = w.xyz;
           gl_Position = fade > 0.0 ? projectionMatrix * viewMatrix * w : vec4(0.0, 0.0, 2.0, 1.0);
@@ -325,9 +325,9 @@ export class Moe extends Work {
         void main() {
           /* A petal: narrow below, a notch above. */
           float y = vQ.y * 0.5 + 0.5;
-          float wide = sqrt(max(0.0, y * (1.06 - y))) * 1.9 - 0.32 * smoothstep(0.86, 1.0, y) * smoothstep(0.35, 0.0, abs(vQ.x));
+          float wide = sqrt(max(0.0, y * (1.06 - y))) * 1.9 - 0.32 * smoothstep(0.86, 1.0, y) * (1.0 - smoothstep(0.0, 0.35, abs(vQ.x)));
           if (abs(vQ.x) > wide) discard;
-          vec3 c = petal(vWorld, vLocal, normalize(vN), y, vTone);
+          vec3 c = petal(vWorld, vLocal, unit(vN), y, vTone);
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));

@@ -3,6 +3,7 @@ import {
   Mesh, NearestFilter, Quaternion, RedFormat, ShaderMaterial, Vector3, type IUniform,
 } from 'three';
 import { juice, tubes } from '../climb/wood';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import { block, geometry, hew, limb, open, surface, type Field, type P } from '../world/carve';
 import { mulberry } from '../world/kit';
@@ -20,12 +21,12 @@ const WIDE = new Vector3(2.9, 1.75, 2.8);
 const SHADE = /* glsl */ `
 const vec4 ROUND[${PILLARS.length}] = vec4[](${PILLARS.map((p) => `vec4(${p.x.toFixed(3)}, ${p.z.toFixed(3)}, ${p.r.toFixed(3)}, ${(land(p.x, p.z) + 2.6).toFixed(3)})`).join(', ')});
 float pole(vec3 p, vec2 at, float r, float low, float top) {
-  vec2 s = normalize(uSunDir.xz), d = at - p.xz;
+  vec2 s = unit(uSunDir.xz), d = at - p.xz;
   float along = dot(d, s);
   float side = abs(d.x * s.y - d.y * s.x);
   float h = p.y + along * uSunDir.y / max(length(uSunDir.xz), 0.01);
   float blur = 0.04 + 0.030 * max(along, 0.0);
-  return smoothstep(r + blur, r - blur, side) * smoothstep(-r, r, along) * smoothstep(low - blur, low + blur, h) * smoothstep(top + blur, top - blur, h);
+  return (1.0 - smoothstep(r - blur, r + blur, side)) * smoothstep(-r, r, along) * smoothstep(low - blur, low + blur, h) * (1.0 - smoothstep(top - blur, top + blur, h));
 }
 float sunny(vec3 p) {
   float s = 1.0;
@@ -35,8 +36,13 @@ float sunny(vec3 p) {
   vec3 c = vec3(${CROWN.toArray().map((v) => v.toFixed(3)).join(', ')}) - p;
   float along = max(dot(c, uSunDir), 0.0);
   float d = length((c - uSunDir * along) / vec3(${WIDE.toArray().map((v) => v.toFixed(2)).join(', ')}));
-  float leaves = texture(uNoise, (p.xz + uSunDir.xz * p.y) * vec2(0.21, 0.11) + uTime * 0.002).b;
-  s *= 1.0 - 0.86 * smoothstep(1.12, 0.72, d + (leaves - 0.5) * 0.9) * step(0.01, along);
+  vec2 at = (p.xz + uSunDir.xz * p.y) * vec2(0.21, 0.11) + uTime * 0.002;
+#ifdef CORNERS /* they have no neighbours to choose a level by */
+  float leaves = textureLod(uNoise, at, 0.0).b;
+#else
+  float leaves = texture(uNoise, at).b;
+#endif
+  s *= 1.0 - 0.86 * (1.0 - smoothstep(0.72, 1.12, d + (leaves - 0.5) * 0.9)) * step(0.01, along);
   s *= 1.0 - 0.9 * pole(p, uFigure.xz, 0.26, uFigure.y - 0.2, uFigure.y + 1.62);
   s *= 1.0 - 0.9 * pole(p, uPup.xz, 0.17, uPup.y - 0.1, uPup.y + 0.44);
   return s;
@@ -44,7 +50,7 @@ float sunny(vec3 p) {
 /** Close to the ground even the sky is dark under a body. */
 float under(vec3 p) {
   vec3 a = p - uPup.xyz, b = p - uFigure;
-  return (1.0 - 0.6 * smoothstep(0.42, 0.08, length(a.xz)) * smoothstep(-1.4, -0.1, a.y)) * (1.0 - 0.5 * smoothstep(0.6, 0.15, length(b.xz)) * smoothstep(-1.4, -0.1, b.y));
+  return (1.0 - 0.6 * (1.0 - smoothstep(0.08, 0.42, length(a.xz))) * smoothstep(-1.4, -0.1, a.y)) * (1.0 - 0.5 * (1.0 - smoothstep(0.15, 0.6, length(b.xz))) * smoothstep(-1.4, -0.1, b.y));
 }`;
 
 /* ------------------------------------------------------------ the ground */
@@ -75,7 +81,7 @@ function soil(mobile: boolean) {
   g.setIndex(idx);
   const mesh = new Mesh(g, new ShaderMaterial({
     glslVersion: GLSL3, uniforms: uniforms({}),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       out vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
@@ -84,16 +90,16 @@ function soil(mobile: boolean) {
       ${SHADE}
       in vec3 vWorld, vN; out vec4 outColor;
       void main() {
-        vec3 V = normalize(cameraPosition - vWorld);
-        float close = smoothstep(22.0, 2.0, distance(cameraPosition, vWorld));
+        vec3 V = unit(cameraPosition - vWorld);
+        float close = 1.0 - smoothstep(2.0, 22.0, distance(cameraPosition, vWorld));
         vec4 wide = texture(uNoise, vWorld.xz * 0.06), near = texture(uNoise, vWorld.xz * 0.37), fine = texture(uNoise, vWorld.xz * 2.3);
         float h = vWorld.y + (near.b - 0.5) * 0.20;
         float grass = smoothstep(0.34, 0.50, h);
         vec2 slope = ((near.rg - 0.5) * 0.35 + (fine.rg - 0.5) * 0.55 * close) * mix(0.55, 1.0, grass);
-        vec3 n = normalize(vN + vec3(-slope.x, 0.0, -slope.y));
+        vec3 n = unit(vN + vec3(-slope.x, 0.0, -slope.y));
         vec3 sand = vec3(0.47, 0.40, 0.30) * (0.86 + 0.28 * fine.b * close + 0.2 * (wide.b - 0.5));
         vec3 green = mix(vec3(0.060, 0.082, 0.034), vec3(0.120, 0.142, 0.052), near.b) * (0.8 + 0.5 * wide.b);
-        float damp = smoothstep(0.16, 0.02, vWorld.y + (near.b - 0.5) * 0.06);
+        float damp = 1.0 - smoothstep(0.02, 0.16, vWorld.y + (near.b - 0.5) * 0.06);
         sand *= mix(1.0, 0.42, damp);
         vec3 albedo = mix(sand, green, grass);
         float sun = sunny(vWorld);
@@ -161,6 +167,7 @@ class Grass {
     this.mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, uniforms: uniforms({ uPressed: { value: this.pressed } as IUniform, uWidth: { value: mobile ? 0.0135 : 0.0095 } }),
       vertexShader: /* glsl */ `
+#define CORNERS
         ${GLSL}
         ${SHADE}
         uniform sampler2D uPressed; uniform float uWidth;
@@ -169,6 +176,7 @@ class Grass {
         void main() {
           float id = position.z;
           bool petal = id > 99.0;
+          vWorld = vec3(0.0); vN = vec3(0.0, 1.0, 0.0); vInfo = vec4(0.0); vHue = 0.0;
           if (petal && aKind.y < 0.5) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
           bool stalk = id < 0.5 && aKind.y > 0.5;
           vec3 h = hash31(aAt.x * 13.1 + aAt.z * 71.7 + (petal ? 0.0 : id) * 3.7);
@@ -176,13 +184,13 @@ class Grass {
           vec3 lean = vec3(cos(turn), 0.0, sin(turn));
           vec3 root = aAt.xyz + vec3(cos(turn * 3.0), 0.0, sin(turn * 3.0)) * 0.12 * h.z;
           /* Where somebody has run the grass lies down, and gets up again little by little. */
-          float since = uTime - texelFetch(uPressed, ivec2((aAt.xz / ${SPAN.toFixed(1)} + 0.5) * ${CELLS.toFixed(1)}), 0).r;
+          float since = uTime - texelFetch(uPressed, clamp(ivec2((aAt.xz / ${SPAN.toFixed(1)} + 0.5) * ${CELLS.toFixed(1)}), 0, ${CELLS - 1}), 0).r;
           float down = 0.72 * (1.0 - smoothstep(2.0, 26.0, since)) * smoothstep(0.0, 0.12, since);
           float tall = aAt.w * (0.6 + 0.65 * h.y);
           if (petal || stalk) tall = aAt.w * 1.12 + 0.05;
           float up = petal ? 1.0 : position.y;
           vec2 w = aAt.xz * 0.16 - vec2(0.35, 0.8) * uTime * 0.30;
-          float gust = texture(uNoise, w * 0.35).b;
+          float gust = textureLod(uNoise, w * 0.35, 0.0).b;
           vec3 breeze = vec3(0.35, 0.0, 0.9) * (0.10 + 0.95 * gust * gust + 0.12 * sin(uTime * 3.1 + aAt.x * 1.7 + h.x * 5.0));
           vec3 a = root - uPup.xyz, b = root - uFigure;
           vec3 push = vec3(a.x, 0.0, a.z) * exp(-dot(a.xz, a.xz) * 13.0) * 6.0 * step(abs(a.y), 0.5) + vec3(b.x, 0.0, b.z) * exp(-dot(b.xz, b.xz) * 5.0) * 2.4;
@@ -191,15 +199,15 @@ class Grass {
           vec3 p = root + vec3(0.0, tall * up * flat1, 0.0) + bend * tall * up * up;
           p.y -= tall * up * up * min(0.55, dot(bend, bend) * 0.16) * flat1;
           float away = distance(cameraPosition, aAt.xyz);
-          vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), cameraPosition - root) + lean * 0.35);
-          vN = normalize(lean * 0.8 + vec3(0.0, 0.9, 0.0));
+          vec3 side = unit(cross(vec3(0.0, 1.0, 0.0), cameraPosition - root) + lean * 0.35);
+          vN = unit(lean * 0.8 + vec3(0.0, 0.9, 0.0));
           vInfo = vec4(position.y, sunny(root + vec3(0.0, tall * up, 0.0)), under(root), petal ? 1.0 : 0.0);
           vHue = petal ? aKind.y : aKind.x;
           if (petal) {
             float t = (id - 100.0) * 1.25664 + turn;
             vec3 out1 = vec3(cos(t), 0.30, sin(t)), across = vec3(-sin(t), 0.0, cos(t));
             p += (out1 * position.y + across * position.x) * 0.0135 * (0.8 + 0.6 * h.y) * (1.0 + min(away, 14.0) * 0.09);
-            vN = normalize(vec3(-out1.x * 0.4, 1.0, -out1.z * 0.4));
+            vN = unit(vec3(-out1.x * 0.4, 1.0, -out1.z * 0.4));
           } else p += side * position.x * uWidth * (stalk ? 0.4 : 1.0) * (1.0 - 0.7 * position.y) * (1.0 + away * 0.05);
           vWorld = p;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -209,7 +217,7 @@ class Grass {
         ${OPEN_AIR}
         in vec3 vWorld, vN; in vec4 vInfo; in float vHue; out vec4 outColor;
         void main() {
-          vec3 n = normalize(vN), V = normalize(cameraPosition - vWorld);
+          vec3 n = unit(vN), V = unit(cameraPosition - vWorld);
           vec3 albedo = mix(vec3(0.060, 0.088, 0.032), mix(vec3(0.165, 0.225, 0.070), vec3(0.230, 0.235, 0.085), vHue), vInfo.x);
           if (vInfo.w > 0.5) albedo = mix(vec3(0.82, 0.62, 0.20), vHue < 1.5 ? vec3(0.86, 0.86, 0.84) : vHue < 2.5 ? vec3(0.88, 0.76, 0.30) : vec3(0.60, 0.56, 0.86), smoothstep(0.15, 0.42, vInfo.x));
           /* Every blade is a small window when the sun stands behind it. */
@@ -304,14 +312,14 @@ function tree(mobile: boolean) {
       void main() {
         vec3 h = hash31(aAt.w * 913.0 + position.z * 17.3), k = hash31(aAt.w * 411.0 + position.z * 5.1);
         float t = h.x * 6.2832;
-        vec3 way = normalize(vec3(cos(t), -0.25 + 0.8 * (h.y - 0.5), sin(t)));
-        float gust = texture(uNoise, aAt.xz * 0.05 - vec2(0.35, 0.8) * uTime * 0.10).b;
-        way = normalize(way + vec3(0.35, 0.1, 0.9) * (0.5 * gust + 0.14 * sin(uTime * (2.4 + h.z * 2.0) + aAt.w * 40.0)));
-        vec3 side = normalize(cross(way, vec3(0.2 * k.x, 1.0, 0.2 * k.y)));
+        vec3 way = unit(vec3(cos(t), -0.25 + 0.8 * (h.y - 0.5), sin(t)));
+        float gust = textureLod(uNoise, aAt.xz * 0.05 - vec2(0.35, 0.8) * uTime * 0.10, 0.0).b;
+        way = unit(way + vec3(0.35, 0.1, 0.9) * (0.5 * gust + 0.14 * sin(uTime * (2.4 + h.z * 2.0) + aAt.w * 40.0)));
+        vec3 side = unit(cross(way, vec3(0.2 * k.x, 1.0, 0.2 * k.y)));
         vec3 face = cross(side, way);
         float s = uLong * (0.7 + 0.6 * k.z);
         vec3 p = aAt.xyz + (k - 0.5) * 0.42 + way * position.y * s + side * position.x * s + face * (abs(position.x) * 0.35 - position.y * position.y * 0.22) * s;
-        vN = normalize(face + side * position.x * 0.8); vWorld = p;
+        vN = unit(face + side * position.x * 0.8); vWorld = p;
         vec3 c = (p - vec3(${CROWN.toArray().map((v) => v.toFixed(3)).join(', ')})) / vec3(${WIDE.toArray().map((v) => v.toFixed(2)).join(', ')});
         vInfo = vec3(smoothstep(0.25, 1.1, length(c)), h.z, sat(0.55 + 0.5 * dot(c, uSunDir)));
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -321,7 +329,7 @@ function tree(mobile: boolean) {
       ${OPEN_AIR}
       in vec3 vWorld, vN; in vec3 vInfo; out vec4 outColor;
       void main() {
-        vec3 n = normalize(vN), V = normalize(cameraPosition - vWorld);
+        vec3 n = unit(vN), V = unit(cameraPosition - vWorld);
         if (dot(n, V) < 0.0) n = -n;
         vec3 albedo = mix(vec3(0.085, 0.130, 0.040), vec3(0.190, 0.215, 0.060), vInfo.y);
         vec3 sun = vec3(2.6, 1.42, 0.68) * smoothstep(0.35, 1.0, uDawn) * vInfo.z * (0.35 + 0.65 * vInfo.x);
@@ -420,7 +428,7 @@ class Flies {
         ${OPEN_AIR}
         in vec3 vWorld, vHue, vN; in vec2 vQ; out vec4 outColor;
         void main() {
-          vec3 n = normalize(vN);
+          vec3 n = unit(vN);
           float rim = smoothstep(0.72, 1.0, length(vQ * vec2(0.95, 1.0)));
           vec3 albedo = vHue * mix(1.0, 0.32, rim) * (vQ.x < 0.07 ? 0.15 : 1.0);
           vec3 E = openSky(n) * 0.7 + openSky(-n) * 0.4 + openSun(n) * 0.7 + openSun(-n) * 0.7 + lampLight(vWorld, n);

@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, GLSL3, Points, ShaderMaterial, type Vector3Like } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 
 export interface Burst {
@@ -39,7 +40,7 @@ export class Spray {
     g.setAttribute('aInfo', this.info);
     this.points = new Points(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         precision highp float;
         uniform float uTime; uniform vec2 uResolution;
         in vec4 aWay; /* velocity, birth */
@@ -52,23 +53,23 @@ export class Spray {
           /* Air slows small things down. */
           float s = (1.0 - exp(-t * 1.1)) / 1.1;
           vWorld = position + aWay.xyz * s - vec3(0.0, 4.6 * weight * t * t, 0.0);
-          vA = step(0.0, t) * step(t, aInfo.y) * (1.0 - smoothstep(0.55, 1.0, t / aInfo.y));
+          vA = step(0.0, t) * step(t, aInfo.y) * (1.0 - smoothstep(0.55, 1.0, t / max(aInfo.y, 1e-4)));
           if (vWorld.y < -0.02) vA = 0.0;
           vec4 q = viewMatrix * vec4(vWorld, 1.0);
           gl_Position = vA > 0.0 && q.z < -0.1 ? projectionMatrix * q : vec4(0.0, 0.0, 2.0, 1.0);
-          gl_PointSize = clamp(aInfo.x * uResolution.y * projectionMatrix[1][1] / -q.z, 1.0, 40.0);
+          gl_PointSize = clamp(aInfo.x * uResolution.y * projectionMatrix[1][1] / max(-q.z, 1e-4), 1.0, 40.0);
         }`,
       fragmentShader: /* glsl */ `
         ${GLSL}
         in float vA; in vec3 vWorld; in float vGlow; out vec4 outColor;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          vec3 water = (atmosphere(vec3(0.0, 0.08, -1.0)) * 0.42 + lampLight(vWorld, normalize(uLamp - vWorld + 1e-4)) * 0.25) * smoothstep(1.0, 0.25, d);
+          vec3 water = (atmosphere(vec3(0.0, 0.08, -1.0)) * 0.42 + lampLight(vWorld, unit(uLamp - vWorld + 1e-4)) * 0.25) * (1.0 - smoothstep(0.25, 1.0, d));
           /* Against the sun every drop is a lamp. */
           float day = smoothstep(0.3, 1.0, uDawn) * (1.0 - uEclipse.x);
-          if (day > 0.0) water += vec3(2.5, 1.7, 1.1) * day * (0.16 + 1.7 * pow(sat(0.5 + 0.5 * dot(normalize(vWorld - cameraPosition), uSunDir)), 9.0)) * smoothstep(1.0, 0.25, d);
-          vec3 light = vec3(1.0, 0.62, 0.30) * (smoothstep(0.42, 0.1, d) * 4.0 + pow(max(0.0, 1.0 - d), 2.5) * 0.8);
-          vec3 sand = vec3(0.30, 0.215, 0.13) * (0.45 + 0.55 * day) * smoothstep(1.0, 0.55, d);
+          if (day > 0.0) water += vec3(2.5, 1.7, 1.1) * day * (0.16 + 1.7 * pow(sat(0.5 + 0.5 * dot(unit(vWorld - cameraPosition), uSunDir)), 9.0)) * (1.0 - smoothstep(0.25, 1.0, d));
+          vec3 light = vec3(1.0, 0.62, 0.30) * ((1.0 - smoothstep(0.1, 0.42, d)) * 4.0 + pow(max(0.0, 1.0 - d), 2.5) * 0.8);
+          vec3 sand = vec3(0.30, 0.215, 0.13) * (0.45 + 0.55 * day) * (1.0 - smoothstep(0.55, 1.0, d));
           outColor = vec4(develop((vGlow > 1.5 ? sand : mix(water, light, vGlow)) * vA, vWorld) * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
         }`,
     }));

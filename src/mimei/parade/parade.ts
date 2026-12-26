@@ -2,6 +2,7 @@ import { AdditiveBlending, CircleGeometry, DynamicDrawUsage, Euler, GLSL3, Insta
 import { clamp, ease, mix } from '../core/director';
 import type { Under } from '../core/ground';
 import type { View } from '../core/rig';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Playing } from '../core/sound';
 import type { Driven } from '../beast/pup';
@@ -525,7 +526,7 @@ function glimmer(hue: [number, number, number]) {
   return new ShaderMaterial({
     glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     uniforms: uniforms({ uHue: { value: hue }, uPower: { value: 0 } }),
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       out vec2 vQ; out vec3 vWorld;
       void main() { vQ = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
@@ -537,7 +538,7 @@ function glimmer(hue: [number, number, number]) {
         float near = texture(uNoise, vWorld.xz * 0.42).b, wide = texture(uNoise, vWorld.xz * 0.09).b;
         /* It ends where the paving ends. */
         float r = length(vWorld.xz);
-        float floorHere = smoothstep(12.9, 13.1, r) * smoothstep(28.0, 27.8, r);
+        float floorHere = smoothstep(12.9, 13.1, r) * (1.0 - smoothstep(27.8, 28.0, r));
         float k = pow(sat(1.0 - d), 2.2) * (0.6 + 0.8 * near) * (0.75 + 0.5 * wide) * floorHere;
         outColor = vec4(develop(uHue * uHue, vWorld) * k * uPower * 0.34 * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
       }`,

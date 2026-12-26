@@ -3,6 +3,7 @@
  * works always agree about light, fog and colour.
  */
 import { Color, Vector2, Vector3, Vector4, type IUniform, type Texture } from 'three';
+import { SAFE } from './safe';
 
 const u = <T>(value: T): IUniform<T> => ({ value });
 
@@ -53,7 +54,7 @@ export function uniforms<T extends Record<string, IUniform>>(own: T): Shared & T
 export const GLSL = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
-
+${SAFE}
 uniform float uTime;
 uniform float uFlowTime;
 uniform float uDawn;
@@ -109,8 +110,8 @@ vec3 abyss(vec3 d) {
 vec3 atmosphere(vec3 d) {
   if (uDeep > 0.5) return abyss(d);
   float y = max(d.y, 0.0);
-  vec2 flatDir = normalize(d.xz + 1e-5);
-  float toSun = dot(flatDir, normalize(uSunDir.xz));
+  vec2 flatDir = unit(d.xz + 1e-5);
+  float toSun = dot(flatDir, unit(uSunDir.xz));
   float north = pow(sat(0.5 - 0.5 * toSun), 3.0);
   float a = 1.0 - exp(-y * 7.5);
   float b = 1.0 - exp(-y * 2.1);
@@ -152,15 +153,16 @@ float fogAmount(vec3 p, vec3 eye) {
   float falloff = 0.055;
   float dy = v.y;
   float a = exp(-max(eye.y, 0.0) * falloff);
-  float t = abs(dy) > 0.01 ? (1.0 - exp(-dy * falloff)) / (dy * falloff) : 1.0;
+  float m = clamp(abs(dy), 0.01, 1500.0) * falloff;
+  float t = dy > 0.0 ? (1.0 - exp(-m)) / m : (exp(m) - 1.0) / m;
   float od = dist * a * max(t, 0.0) * mix(0.0074, 0.0046, uDawn);
   return 1.0 - exp(-od * od * 0.35 - od * 0.5);
 }
 vec3 fogColor(vec3 v) {
-  vec3 d = normalize(v);
+  vec3 d = unit(v);
   if (uDeep > 0.5) return abyss(d);
   d.y = abs(d.y) * 0.5 + 0.015;
-  return atmosphere(normalize(d));
+  return atmosphere(unit(d));
 }
 vec3 applyFog(vec3 c, vec3 p, vec3 eye) {
   return mix(c, fogColor(p - eye), fogAmount(p, eye));

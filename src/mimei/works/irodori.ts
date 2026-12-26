@@ -6,6 +6,7 @@ import { clamp } from '../core/director';
 import type { View } from '../core/rig';
 import { Pass } from '../core/engine';
 import { gpu, plain, softly } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Playing } from '../core/sound';
 import type { Save } from '../core/state';
@@ -97,7 +98,7 @@ const vec2 room = vec2(${HX.toFixed(2)}, ${HZ.toFixed(2)});
 const float tall = ${(IRODORI.h).toFixed(2)};
 
 vec3 floorLight(vec2 p, float lod) { return softly(p / ${SPAN.toFixed(1)} + 0.5, lod) * uSpectrumPower; }
-vec3 wallLight(float u, float y) { return texture(uWall, vec2(u / ${AROUND.toFixed(1)}, 0.5)).rgb * uSpectrumPower * smoothstep(8.1, 6.6, y); }
+vec3 wallLight(float u, float y) { return textureLod(uWall, vec2(u / ${AROUND.toFixed(1)}, 0.5), 0.0).rgb * uSpectrumPower * (1.0 - smoothstep(6.6, 8.1, y)); }
 
 /* The hall as seen by a ray inside it; it is only a box, so this is exact. */
 vec3 hall(vec3 o, vec3 d) {
@@ -111,7 +112,7 @@ vec3 hall(vec3 o, vec3 d) {
     if (d.y > 0.0) return dim * 0.5;
     /* The lower the ray, the longer the strip of floor that one point of the picture has to answer for. */
     float strip = ty * 0.005 / max(-d.y, 0.012);
-    return (floorLight(p.xz, max(0.7, log2(strip * float(textureSize(uSpectrum, 0).x) / ${SPAN.toFixed(1)}))) + dim) * 0.46;
+    return (floorLight(p.xz, max(0.7, log2(max(strip, 1e-6) * float(textureSize(uSpectrum, 0).x) / ${SPAN.toFixed(1)}))) + dim) * 0.46;
   }
   vec3 p = o + d * min(tx, tz);
   if (tz < tx) {
@@ -119,7 +120,7 @@ vec3 hall(vec3 o, vec3 d) {
       if (abs(p.x) < 0.21 && p.y < 7.2) return vec3(5.5, 5.8, 6.2);
       return (wallLight(p.x + room.x, p.y) + dim) * 0.36;
     }
-    if (abs(p.x) < 1.35 && p.y < 4.4) return atmosphere(normalize((transpose(mat3(uRoom)) * d) * vec3(1.0, 0.4, 1.0)));
+    if (abs(p.x) < 1.35 && p.y < 4.4) return atmosphere(unit((transpose(mat3(uRoom)) * d) * vec3(1.0, 0.4, 1.0)));
     return (wallLight(2.0 * (room.x + room.y) + room.x - p.x, p.y) + dim) * 0.36;
   }
   float u = d.x > 0.0 ? 2.0 * room.x + room.y - p.z : 4.0 * room.x + 2.0 * room.y + p.z + room.y;
@@ -129,7 +130,7 @@ vec3 hall(vec3 o, vec3 d) {
 /* Way out of the glass from the inside. */
 float leave(vec3 p, vec3 d, out vec3 n) {
   float t = 1e4; n = vec3(0.0, 1.0, 0.0);
-  int planes = int(uShape.x + 0.5), discs = int(uShape.y + 0.5);
+  int planes = clamp(int(uShape.x + 0.5), 0, 6), discs = clamp(int(uShape.y + 0.5), 0, 2);
   for (int i = 0; i < planes; i++) {
     vec3 e = uPlanes[i];
     float k = dot(e.xy, d.xz);
@@ -140,7 +141,7 @@ float leave(vec3 p, vec3 d, out vec3 n) {
     vec2 m = p.xz - e.xy;
     float a = dot(d.xz, d.xz) + 1e-6, b = dot(m, d.xz), c = dot(m, m) - e.z * e.z;
     float s = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
-    if (s < t) { t = s; vec2 h = m + d.xz * s; n = vec3(h.x, 0.0, h.y) / e.z; }
+    if (s < t) { t = s; vec2 h = m + d.xz * s; n = vec3(h.x, 0.0, h.y) / max(e.z, 1e-4); }
   }
   float k = dot(uTop.xyz, d);
   if (k > 1e-4) { float s = (uTop.w - dot(uTop.xyz, p)) / k; if (s < t) { t = s; n = uTop.xyz; } }
@@ -160,7 +161,7 @@ vec3 through(vec3 p, vec3 d, vec3 n, float ior, out vec3 veil) {
     /* Light that crosses the glass makes its inside visible. */
     for (int i = 0; i < 5; i++) {
       vec3 q = p + r * t * (float(i) + 0.5) / 5.0;
-      veil += floorLight(q.xz, 1.0) * smoothstep(7.8, 0.0, q.y) * t * 0.2 * fade;
+      veil += floorLight(q.xz, 1.0) * (1.0 - smoothstep(0.0, 7.8, q.y)) * t * 0.2 * fade;
     }
     p += r * t;
     if (m.y < -0.5) return floorLight(p.xz, 0.0) * 0.5 * fade;
@@ -174,16 +175,16 @@ vec3 through(vec3 p, vec3 d, vec3 n, float ior, out vec3 veil) {
 }
 
 void main() {
-  if (uSolid < 0.999 && hash12(floor(gl_FragCoord.xy)) > uSolid) discard;
   vec3 p = (uRoom * vec4(vWorld, 1.0)).xyz;
   vec3 eye = (uRoom * vec4(cameraPosition, 1.0)).xyz;
-  vec3 n = normalize(mat3(uRoom) * vN);
+  vec3 n = unit(mat3(uRoom) * vN);
   vec4 worn = texture(uNoise, vec2(p.x + p.z, p.y) * 0.55 + n.xz * 3.0, 3.0);
   vec4 fine = texture(uNoise, vec2(p.x + p.z, p.y) * 2.7 + n.xz * 5.0);
   /* Hand-ground faces, not optical ones: they wave a little, but never from one point of the picture to the next. */
   vec4 wave = texture(uNoise, vec2(p.x + p.z, p.y) * 2.7 + n.xz * 5.0, 3.0);
-  n = normalize(n + (vec3(worn.r, worn.g, worn.r) - 0.5) * 0.030 + (vec3(wave.g, wave.r, wave.g) - 0.5) * 0.014);
-  vec3 d = normalize(p - eye);
+  if (uSolid < 0.999 && hash12(floor(gl_FragCoord.xy)) > uSolid) discard;
+  n = unit(n + (vec3(worn.r, worn.g, worn.r) - 0.5) * 0.030 + (vec3(wave.g, wave.r, wave.g) - 0.5) * 0.014);
+  vec3 d = unit(p - eye);
   float cosv = sat(-dot(d, n));
   float F = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);
   vec3 vr, vg, vb;
@@ -192,13 +193,13 @@ void main() {
   c = c * (1.0 - F) * vec3(0.93, 0.97, 0.955) + veil * 0.085;
   c += hall(p, reflect(d, n)) * F;
   /* Chipped edges scatter whatever light is near. */
-  float edge = smoothstep(0.030, 0.004, vEdge.x + (fine.b - 0.5) * 0.02) + 0.6 * smoothstep(0.022, 0.003, vEdge.y);
-  vec3 around = floorLight(p.xz, 4.0) * 1.2 + floorLight(p.xz, 6.5) * 2.6 + vec3(0.075, 0.084, 0.098) + lampLight(vWorld, normalize(vN)) * 0.7;
+  float edge = (1.0 - smoothstep(0.004, 0.030, vEdge.x + (fine.b - 0.5) * 0.02)) + 0.6 * (1.0 - smoothstep(0.003, 0.022, vEdge.y));
+  vec3 around = floorLight(p.xz, 4.0) * 1.2 + floorLight(p.xz, 6.5) * 2.6 + vec3(0.075, 0.084, 0.098) + lampLight(vWorld, unit(vN)) * 0.7;
   c += edge * around * (0.6 + uShape.w * 2.4);
   /* Thick glass: what enters at an edge fades slowly towards the middle of the face. */
   c += (exp(-vEdge.x * 7.0) + 0.7 * exp(-vEdge.y * 5.0)) * around * vec3(0.80, 1.0, 1.02) * 0.22;
   c += uShape.w * uLampColor * 0.010;
-  c += lampLight(vWorld, normalize(vN)) * 0.02;
+  c += lampLight(vWorld, unit(vN)) * 0.02;
   outColor = vec4(develop(c, vWorld), 1.0);
 }`;
 
@@ -260,7 +261,7 @@ export class Irodori extends Work {
     this.exposure = new WebGLRenderTarget(size, size, { ...target, minFilter: gpu.mips ? LinearMipmapLinearFilter : LinearFilter, generateMipmaps: gpu.mips });
     if (!gpu.mips) {
       this.soft = new WebGLRenderTarget(40, 40, { ...target, minFilter: LinearFilter, generateMipmaps: false });
-      this.softPass = new Pass(`precision highp float; uniform sampler2D uMap; in vec2 vUv; out vec4 o;
+      this.softPass = new Pass(`${SAFE}precision highp float; uniform sampler2D uMap; in vec2 vUv; out vec4 o;
 void main() { vec3 c = vec3(0.0); for (int i = 0; i < 64; i++) c += texture(uMap, vUv + (vec2(float(i % 8), float(i / 8)) - 3.5) / 320.0).rgb; o = vec4(c / 64.0, 1.0); }`, { uMap: { value: this.exposure.texture } });
     }
     this.wallTex = new DataTexture(new Uint16Array(BINS * 4), BINS, 1, RGBAFormat, HalfFloatType);
@@ -270,8 +271,8 @@ void main() { vec3 c = vec3(0.0); for (int i = 0; i < 64; i++) c += texture(uMap
     const g = new BufferGeometry();
     this.lines = new LineSegments(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending, uniforms: {},
-      vertexShader: `in vec2 aPlace; in vec3 aColor; out vec3 vColor; void main() { vColor = aColor; gl_Position = vec4(aPlace, 0.0, 1.0); }`,
-      fragmentShader: `precision highp float; in vec3 vColor; out vec4 o; void main() { o = vec4(vColor, 1.0); }`,
+      vertexShader: `${SAFE}in vec2 aPlace; in vec3 aColor; out vec3 vColor; void main() { vColor = aColor; gl_Position = vec4(aPlace, 0.0, 1.0); }`,
+      fragmentShader: `${SAFE}precision highp float; in vec3 vColor; out vec4 o; void main() { o = vec4(vColor, 1.0); }`,
     }));
     this.place = new BufferAttribute(new Float32Array(max * 4), 2).setUsage(DynamicDrawUsage);
     this.color = new BufferAttribute(new Float32Array(max * 6), 3).setUsage(DynamicDrawUsage);
@@ -280,7 +281,7 @@ void main() { vec3 c = vec3(0.0); for (int i = 0; i < 64; i++) c += texture(uMap
     plain(this.lines.material as ShaderMaterial);
     this.lines.frustumCulled = false;
     this.scene.add(this.lines);
-    this.blend = new Pass(`precision highp float; uniform sampler2D uMap; in vec2 vUv; out vec4 o; void main() { o = vec4(texture(uMap, vUv).rgb, 1.0); }`, { uMap: { value: this.frame.texture } });
+    this.blend = new Pass(`${SAFE}precision highp float; uniform sampler2D uMap; in vec2 vUv; out vec4 o; void main() { o = vec4(texture(uMap, vUv).rgb, 1.0); }`, { uMap: { value: this.frame.texture } });
     const m = this.blend.material;
     m.transparent = true;
     m.blending = CustomBlending;
@@ -398,7 +399,7 @@ void main() { vec3 c = vec3(0.0); for (int i = 0; i < 64; i++) c += texture(uMap
         uRoom: { value: this.room }, uShape: { value: new Vector4(planes.length, discs.length, p.h, 0) }, uTop: { value: new Vector4() }, uSolid: { value: 1 },
         uPlanes: { value: Array.from({ length: 6 }, () => new Vector3()) }, uDiscs: { value: Array.from({ length: 2 }, () => new Vector3()) },
       }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         in vec2 aEdge; centroid out vec3 vWorld; centroid out vec3 vN; centroid out vec2 vEdge;
         void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = mat3(modelMatrix) * normal; vEdge = aEdge; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: glassFragment(),

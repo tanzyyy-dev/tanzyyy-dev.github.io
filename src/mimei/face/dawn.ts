@@ -11,6 +11,7 @@ import {
   type Group,
   type WebGLRenderer,
 } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, shared } from '../core/shared';
 import { depthMaterial, SHADE, SmallShade } from './shade';
 import { around, lend, Mirror, Pass, type Shade } from './light';
@@ -40,12 +41,12 @@ export const DAWN: Shade = {
     vec3 sunFast(vec3 w, vec3 n) {
       vec3 q = (uShadeM * vec4(w + n * 0.0012, 1.0)).xyz; if (any(greaterThan(abs(q - 0.5), vec3(0.5)))) return uSunE; q.z -= 0.0011;
       float a = hash12(gl_FragCoord.xy) * 6.2832, s = 0.0; mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
-      for (int i = 0; i < 4; i++) s += shadeTap(q, r * DISC[i * 4 + 3] * 0.0022 / uShadeSpan); return uSunE * s * 0.25;
+      for (int i = 0; i < 4; i++) s += shadeTap(q, r * DISC[i * 4 + 3] * 0.0022 / max(uShadeSpan, 1e-3)); return uSunE * s * 0.25;
     }
     /* for the wet white of the eye: sixteen looks at the same places everywhere, no grain */
     vec3 sunFine(vec3 w, vec3 n) {
       vec3 q = (uShadeM * vec4(w + n * 0.0012, 1.0)).xyz; if (any(greaterThan(abs(q - 0.5), vec3(0.5)))) return uSunE; q.z -= 0.0011; float s = 0.0;
-      for (int i = 0; i < 16; i++) s += shadeTap(q, DISC[i] * 0.0022 / uShadeSpan); return uSunE * s * 0.0625;
+      for (int i = 0; i < 16; i++) s += shadeTap(q, DISC[i] * 0.0022 / max(uShadeSpan, 1e-3)); return uSunE * s * 0.0625;
     }
     vec3 finish(vec3 c, vec3 w) { return develop(applyFog(c, w, cameraPosition), w); }
   `,
@@ -54,7 +55,7 @@ const AROUND = /* glsl */ `
   ${GLSL} uniform mat3 uToHead; uniform vec3 uGround; uniform float uAir; uniform float uHooded;
   vec3 radiance(vec3 h) {
     vec3 d = h * uToHead;
-    vec3 c = mix(uGround * (0.35 + 0.65 * smoothstep(0.0, -0.5, d.y)), atmosphere(normalize(vec3(d.x, max(d.y, 0.0) + 0.02, d.z))), smoothstep(-0.10, 0.06, d.y));
+    vec3 c = mix(uGround * (0.35 + 0.65 * (1.0 - smoothstep(-0.5, 0.0, d.y))), atmosphere(unit(vec3(d.x, max(d.y, 0.0) + 0.02, d.z))), smoothstep(-0.10, 0.06, d.y));
     /* seen out of the hood: only what lies before it; around it the red lining glows a little */
     float open = mix(1.0, smoothstep(-0.10, 0.40, h.z - 0.42 * max(h.y, 0.0)), uHooded);
     return mix(vec3(0.090, 0.0125, 0.0100) * dot(uGround, vec3(1.4)), c, open) * uAir;
@@ -79,11 +80,11 @@ export class Morning {
     const u = { ...shared, ...morning, uToHead: around.uToHead } as never;
     this.mirror = new Mirror(AROUND, u);
     this.pass = new Pass(
-      /* glsl */ `
+      /* glsl */ `${SAFE}
         ${AROUND} out vec4 o;
         vec3 un(vec2 p) {
           p = p * 2.0 - 1.0; vec3 d = vec3(p, 1.0 - abs(p.x) - abs(p.y));
-          if (d.z < 0.0) d.xy = (1.0 - abs(d.yx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0); return normalize(d);
+          if (d.z < 0.0) d.xy = (1.0 - abs(d.yx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0); return unit(d);
         }
         void main() {
           vec3 s = vec3(0.0); for (int i = 0; i < 9; i++) s += radiance(un(vQ + (vec2(i % 3, i / 3) - 1.0) / 96.0)); o = vec4(s / 9.0, 1.0);
@@ -159,7 +160,7 @@ export function casts(inner: Group, skin: Mesh, hair: { uniforms: Record<string,
   shadow.add(
     skin,
     depthMaterial(
-      `${FACE} void main() { vec3 p, n; face(p, n); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0); }`,
+      `${SAFE}${FACE} void main() { vec3 p, n; face(p, n); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0); }`,
       mood as never,
       2,
     ),
@@ -181,11 +182,11 @@ export function casts(inner: Group, skin: Mesh, hair: { uniforms: Record<string,
   g.setAttribute('aLock', new InstancedBufferAttribute(new Uint8Array(many * 4), 4, true));
   g.instanceCount = many;
   const m = depthMaterial(
-    /* glsl */ `
+    /* glsl */ `${SAFE}
       ${HAIR_VERTEX} uniform vec3 uSunDir;
       void main() {
-        vec3 p, d; strand(gl_InstanceID, position.y, p, d); vec4 w = modelMatrix * vec4(p, 1.0); vec3 T = normalize(mat3(modelMatrix) * d);
-        w.xyz += normalize(cross(T, uSunDir) + 1e-6) * position.x * ${(0.00022 / Math.sqrt(share)).toFixed(6)};
+        vec3 p, d; strand(gl_InstanceID, position.y, p, d); vec4 w = modelMatrix * vec4(p, 1.0); vec3 T = unit(mat3(modelMatrix) * d);
+        w.xyz += unit(cross(T, uSunDir) + 1e-6) * position.x * ${(0.00022 / Math.sqrt(share)).toFixed(6)};
         gl_Position = projectionMatrix * viewMatrix * w;
       }
     `,

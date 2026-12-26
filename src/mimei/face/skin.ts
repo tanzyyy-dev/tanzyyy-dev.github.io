@@ -16,6 +16,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { SAFE } from '../core/safe';
 import { FACE, mood, type HeadData } from './head';
 import { around, MIRROR, Pass, type Shade } from './light';
 import { lend } from './light';
@@ -128,7 +129,7 @@ export function createSkin(d: HeadData, o: SkinOptions) {
       depthTest: false,
       depthWrite: false,
       uniforms: own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${FACE} ${SKY_IN} ${SKY_OF} out vec3 vP; out vec3 vN; out vec4 vA; out vec4 vB; out float vC; out vec4 vPart;
         void main() {
           vec3 p, n; face(p, n); vP = p; vN = n; skyOf(vA, vB, vC); vPart = aPart; gl_Position = vec4(aUv * 2.0 - 1.0, 0.0, 1.0);
@@ -136,16 +137,16 @@ export function createSkin(d: HeadData, o: SkinOptions) {
       `,
       fragmentShader: `precision highp float; precision highp sampler2D; in vec3 vP; in vec3 vN; in vec4 vA; in vec4 vB; in float vC; in vec4 vPart; out vec4 o; ${fragment}`,
     });
-  const light = unroll(/* glsl */ `
+  const light = unroll(/* glsl */ `${SAFE}
     ${MIRROR} ${shade.glsl}
     void main() {
-      vec3 n = normalize(vN);
+      vec3 n = unit(vN);
       vec3 e = uSky[0] * vA.x + uSky[1] * vA.y + uSky[2] * vA.z + uSky[3] * vA.w + uSky[4] * vB.x + uSky[5] * vB.y + uSky[6] * vB.z + uSky[7] * vB.w + uSky[8] * vC;
       float open = vA.x / 0.282095;
       /* where hardly any light arrives its colour is unknown: it stays within what the pictures show */
       e = max(e, 0.0); {
         float l = dot(e, vec3(0.34, 0.56, 0.10));
-        if (l > 0.0) { e = clamp(e, l * vec3(0.90, 0.94, 0.82), l * vec3(1.13, 1.03, 1.12)); e *= l / dot(e, vec3(0.34, 0.56, 0.10)); }
+        if (l > 1e-9) { e = l * clamp(e / l, vec3(0.90, 0.94, 0.82), vec3(1.13, 1.03, 1.12)); e *= l / max(dot(e, vec3(0.34, 0.56, 0.10)), 1e-9); }
       }
       /* light that has bounced off skin is warmer */
       vec3 warm = vec3(1.06, 0.985, 0.955); e *= mix(warm, vec3(1.0), smoothstep(0.35, 1.0, open)); {
@@ -160,7 +161,7 @@ export function createSkin(d: HeadData, o: SkinOptions) {
   sheet.frustumCulled = false;
   flat.add(sheet);
   const K = kernel();
-  const blur = (dir: string, stretchOf: string) => /* glsl */ `
+  const blur = (dir: string, stretchOf: string) => /* glsl */ `${SAFE}
     uniform sampler2D uIn; uniform sampler2D uStretch; uniform vec4 uK[${TAPS}]; out vec4 o;
     void main() {
       vec4 c = texture(uIn, vQ); float mm = texture(uStretch, vQ).${stretchOf} * 256.0;
@@ -168,7 +169,7 @@ export function createSkin(d: HeadData, o: SkinOptions) {
       mm = max(mm, 60.0); vec3 s = vec3(0.0), w = vec3(1e-5); for (int i = 0; i < ${TAPS}; i++) {
         vec4 t = texture(uIn, vQ + ${dir} * uK[i].x / mm); float a = step(0.01, t.a); s += t.rgb * uK[i].yzw * a; w += uK[i].yzw * a;
       }
-      o = vec4(s / w, c.a);
+      o = vec4(s / max(w, 1e-5), c.a);
     }
   `;
   const kUni = { uK: { value: K.flat() } };
@@ -182,15 +183,15 @@ export function createSkin(d: HeadData, o: SkinOptions) {
       glslVersion: GLSL3,
       side: 0,
       uniforms: own,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${FACE} ${SKY_IN} ${SKY_OF} out vec3 vWorld; out vec3 vN; out vec2 vUv; out vec4 vPart; out vec3 vP; out vec3 vClear;
         void main() {
           vec3 p, n; face(p, n); { vec4 a, b; float c; skyOf(a, b, c); vClear = mat3(modelMatrix) * a.wyz; }
-          vec4 w = modelMatrix * vec4(p, 1.0); vWorld = w.xyz; vP = position; vN = normalize(mat3(modelMatrix) * n); vUv = aUv; vPart = aPart;
+          vec4 w = modelMatrix * vec4(p, 1.0); vWorld = w.xyz; vP = position; vN = unit(mat3(modelMatrix) * n); vUv = aUv; vPart = aPart;
           gl_Position = projectionMatrix * viewMatrix * w;
         }
       `,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         precision highp float; precision highp sampler2D; ${MIRROR}
         uniform sampler2D uSkin; uniform sampler2D uLidSkin; uniform sampler2D uLidMask; uniform vec4 uLidWin; uniform sampler2D uFold;
         uniform vec4 uFoldWin; uniform float uSmile; uniform float uBlink; uniform sampler2D uRelief; uniform sampler2D uLit; uniform float uBump;
@@ -202,33 +203,36 @@ export function createSkin(d: HeadData, o: SkinOptions) {
         vec2 lashShade(vec3 p) {
           bool left = p.x > 0.0; float x = abs(p.x), s = (x - 0.030) * 100.0;
           vec4 a = left ? uLidLine[0] : uLidLine[2], b = left ? uLidLine[1] : uLidLine[3]; if (b.w < 0.001 || p.z < 0.06) return vec2(0.0);
-          float y = a.x + s * (a.y + s * (a.z + s * (a.w + s * (b.x + s * b.y)))), d = (y - p.y) * 1000.0, t = (x - b.z) / (b.w - b.z), along =
+          float y = a.x + s * (a.y + s * (a.z + s * (a.w + s * (b.x + s * b.y)))), d = (y - p.y) * 1000.0, t = (x - b.z) / max(b.w - b.z, 1e-4), along =
             smoothstep(-0.02, 0.10, t) * (1.0 - smoothstep(0.96, 1.05, t)), reach = mix(0.72, 1.0, smoothstep(0.05, 0.45, t));
-          return along * smoothstep(-0.55, 0.05, d) * vec2(exp(-pow(max(d, 0.0) / (1.45 * reach), 2.0)), exp(-pow(max(d, 0.0) / (3.1 * reach), 2.0)));
+          return along * smoothstep(-0.55, 0.05, d) * vec2(exp(-sq(max(d, 0.0) / (1.45 * reach))), exp(-sq(max(d, 0.0) / (3.1 * reach))));
         }
         ${shade.glsl}
         in vec3 vWorld; in vec3 vN; in vec2 vUv; in vec4 vPart; in vec3 vP; in vec3 vClear; out vec4 outColor;
-        float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159265 * d * d); }
-        float vis(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); }
+        float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / max(3.14159265 * d * d, 1e-9); }
+        float vis(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / max((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k), 1e-6); }
         float height(vec2 q) { return texture(uRelief, q).r; }
         void main() {
-          if (vP.y < uCut.x && vP.z < uCut.y) discard; vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN); vec4 E = texture(uLit, vUv);
+          bool gone = vP.y < uCut.x && vP.z < uCut.y; vec3 V = unit(cameraPosition - vWorld), N = unit(vN); vec4 E = texture(uLit, vUv);
           vec3 skin = texture(uSkin, vUv).rgb; {
-            vec2 q = (vUv - uLidWin.xy) / uLidWin.zw;
-            if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) skin = mix(skin, texture(uLidSkin, q).rgb, texture(uLidMask, q).r *
+            vec2 q = (vUv - uLidWin.xy) / max(uLidWin.zw, 1e-4);
+            vec3 lid = texture(uLidSkin, q).rgb; float mask = texture(uLidMask, q).r;
+            if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) skin = mix(skin, lid, mask *
               smoothstep(0.10, 0.90, uBlink));
           }
           {
-            vec2 q = (vUv - uFoldWin.xy) / uFoldWin.zw;
-            if (uSmile > 0.001 && all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) skin *= exp((texture(uFold, q).rgb * 2.0 - 1.0) * 0.7 * uSmile);
+            vec2 q = (vUv - uFoldWin.xy) / max(uFoldWin.zw, 1e-4);
+            vec3 fold = texture(uFold, q).rgb;
+            if (uSmile > 0.001 && all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) skin *= exp((fold * 2.0 - 1.0) * 0.7 * uSmile);
           }
           skin = mix(vec3(0.5, 0.36, 0.30), skin, uTint); float line = (1.0 - vPart.w) * 4.0; {
             /* no drawn line: the roots of the lashes stand in uneven tufts, sparser towards the nose */
             bool left = vP.x > 0.0; vec3 C = left ? uBallL : uBallR;
-            float az = (vP.x - C.x) * (left ? 1.0 : -1.0), at = atan(az, vP.z - C.z), s = at * 14.6 - line * (0.35 + 0.9 * at), tuft = 0.40 * wave(s *
+            float az = (vP.x - C.x) * (left ? 1.0 : -1.0), at = angle(az, vP.z - C.z), s = at * 14.6 - line * (0.35 + 0.9 * at), tuft = 0.40 * wave(s *
               7.1 + 20.0) + 0.34 * wave(s * 3.7 + 60.0) + 0.26 * wave(s * 1.3 + 90.0), w = mix(mix(0.55, 1.22, tuft) * mix(0.62, 1.0,
               smoothstep(-0.62, 0.05, at)), 1.0, uBlink);
-            line = (1.0 - smoothstep(mix(0.30, 0.05, uBlink) * w, mix(1.95, 0.75, uBlink) * w, line)) * mix(1.0, 0.72, uBlink);
+            float near = mix(0.30, 0.05, uBlink);
+            w = max(w, 0.1); line = (1.0 - smoothstep(near, near + (1.65 - 0.95 * uBlink), line / w)) * mix(1.0, 0.72, uBlink);
             line *= mix(mix(0.80, 1.0, wave(s * 7.1 + 20.0)), 1.0, uBlink);
           }
           float inside = smoothstep(0.3, 0.9, vPart.z), outer = smoothstep(0.030, 0.040, abs(vP.x)) * step(0.245, vP.y);
@@ -266,18 +270,18 @@ export function createSkin(d: HeadData, o: SkinOptions) {
           vec3 px = dFdx(vWorld), py = dFdy(vWorld); vec2 ux = dFdx(vUv), uy = dFdy(vUv);
           float h0 = height(vUv), hx = height(vUv + ux) - h0, hy = height(vUv + uy) - h0; vec3 r1 = cross(py, N), r2 = cross(N, px);
           float det = dot(px, r1); float amp = 0.00030 * uBump * mix(1.0, 1.6, lip); vec3 g = sign(det) * (hx * r1 + hy * r2) * amp;
-          vec3 Ns = normalize(abs(det) * N - g); float nv = clamp(dot(Ns, V), 0.0, 1.0) + 1e-4; vec3 c = skin * E.rgb;
+          vec3 Ns = unit(abs(det) * N - g); float nv = max(clamp(dot(Ns, V), 0.0, 1.0), 1e-4); vec3 c = skin * E.rgb;
           float ro = mix(uGloss.x, 0.33, lip), ri = mix(uGloss.y, 0.20, lip); if (wet > 0.0) { ro = mix(ro, 0.25, wet); ri = mix(ri, 0.12, wet); }
           float so = clamp(open * 1.3 - 0.15, 0.0, 1.0); vec3 R = reflect(-V, Ns);
           /* the rim of the jaw mirrors the neck behind it and not the wall: the sky is seen in a cone around its clear side */
-          float cone = sqrt(clamp(1.0 - open, 0.0, 1.0)), clear = smoothstep(cone - 0.30, cone + 0.02, dot(R, normalize(vClear + N * 1e-4)));
+          float cone = sqrt(clamp(1.0 - open, 0.0, 1.0)), clear = smoothstep(cone - 0.30, cone + 0.02, dot(R, unit(vClear + N * 1e-4)));
           /* a rough skin does not turn into a mirror at its rim */
           float F = 0.036 * mix(0.35, 1.0, clear) + 0.33 * pow(1.0 - nv, 5.0) * smoothstep(0.0, 0.22, nv) * clear;
           vec3 spec = (mirror(R, blurOf(ro, nv)) * 0.80 + mirror(R, blurOf(ri, nv)) * 0.20) * F * so * mix(1.0, 1.25, lip);
-          float bare = mix(0.07, 1.0, smoothstep(0.02, 0.14 + 0.30 * vPart.y, dot(skin, vec3(0.3, 0.6, 0.1))));
+          float bare = mix(0.07, 1.0, smoothstep(0.02, 0.14 + 0.30 * clamp(vPart.y, 0.0, 1.0), dot(skin, vec3(0.3, 0.6, 0.1))));
           /* hair roots do not shine like skin */ {
             /* one hard light: a broad sheen, not a wet sparkle on every pore */
-            vec3 H = normalize(V + uSunDir), Nm = normalize(mix(N, Ns, 0.62));
+            vec3 H = unit(V + uSunDir), Nm = unit(mix(N, Ns, 0.62));
             float nl = clamp(dot(Nm, uSunDir), 0.0, 1.0), nh = clamp(dot(Nm, H), 0.0, 1.0), vh = clamp(dot(V, H), 0.0, 1.0), Fs = 0.028 + 0.972 *
               pow(1.0 - vh, 5.0);
             float a1 = (ro + 0.10) * (ro + 0.10), a2 = (ri + 0.13) * (ri + 0.13);
@@ -286,6 +290,7 @@ export function createSkin(d: HeadData, o: SkinOptions) {
           }
           spec *= veilAt(vWorld); c += spec * max(bare, wet) * (1.0 - 0.9 * dull); c *= mix(vec3(1.0), vec3(0.20, 0.10, 0.095), dull);
           outColor = vec4(finish(c, vWorld), 1.0);
+          if (gone) discard;
         }
       `,
     }),

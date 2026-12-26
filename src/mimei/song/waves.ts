@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, AdditiveBlending, DataTexture, GLSL3, LinearFilter, Points, RedFormat, RepeatWrapping, ShaderMaterial, UnsignedByteType, Vector3 } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { SONGS } from './songs';
 
@@ -46,7 +47,7 @@ export class Waves {
     this.uniforms = uniforms({ uMap: { value: this.map }, uHead: { value: 0 }, uHue: { value: this.hue } });
     this.points = new Points(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: this.uniforms,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform sampler2D uMap; uniform float uHead; uniform vec2 uResolution; uniform float uTime;
         out float vPower; out vec3 vWorld;
         void main() {
@@ -54,8 +55,8 @@ export class Waves {
           /* Between two stones the pitches rise and fall again. */
           float x = abs(fract(position.x * ${(SONGS.length / (Math.PI * 2)).toFixed(5)}) * 2.0 - 1.0);
           float row = uHead - 1.5 - (r - ${NEAR.toFixed(1)}) * ${(RATE / SPEED).toFixed(4)};
-          float v = texture(uMap, vec2(mix(0.5, ${BANDS - 0.5}, x) / ${BANDS}.0, row / ${ROWS}.0)).r;
-          float far = smoothstep(${FAR.toFixed(1)}, ${(FAR * 0.45).toFixed(1)}, r);
+          float v = textureLod(uMap, vec2(mix(0.5, ${BANDS - 0.5}, x) / ${BANDS}.0, row / ${ROWS}.0), 0.0).r;
+          float far = 1.0 - smoothstep(${(FAR * 0.45).toFixed(1)}, ${FAR.toFixed(1)}, r);
           v *= mix(0.45, 1.0, far);
           float drift = sin(uTime * 0.7 + position.z * 40.0);
           vWorld = vec3(sin(position.x) * r, 0.10 + v * v * 2.6 + 0.04 * drift, cos(position.x) * r);
@@ -63,7 +64,7 @@ export class Waves {
           vec4 p = viewMatrix * vec4(vWorld, 1.0);
           gl_Position = projectionMatrix * p;
           float size = 0.17 + 0.42 * v;
-          float px = size * uResolution.y * projectionMatrix[1][1] / gl_Position.w * 0.5;
+          float px = size * uResolution.y * projectionMatrix[1][1] / max(gl_Position.w, 1e-4) * 0.5;
           gl_PointSize = clamp(px, 2.0, 48.0);
           /* What is smaller than a pixel is fainter instead. */
           vPower *= min(1.0, px * 0.5);
@@ -75,7 +76,7 @@ export class Waves {
         void main() {
           float d = length(gl_PointCoord * 2.0 - 1.0);
           if (d > 1.0) discard;
-          vec3 c = uHue * (smoothstep(0.5, 0.0, d) * 1.4 + pow(1.0 - d, 2.4) * 0.5);
+          vec3 c = uHue * ((1.0 - smoothstep(0.0, 0.5, d)) * 1.4 + pow(1.0 - d, 2.4) * 0.5);
           outColor = vec4(develop(c, vWorld) * vPower * (1.0 - fogAmount(vWorld, cameraPosition)), 1.0);
         }`,
     }));

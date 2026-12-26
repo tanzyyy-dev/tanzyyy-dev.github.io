@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, GLSL3, Mesh, ShaderMaterial, Sphere, Vector3, Vector4, type Texture } from 'three';
 import { softly } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { RADIAL_SLAB, type Kit } from './kit';
 import { LIGHT_RANGE } from './light';
@@ -17,7 +18,7 @@ export function stoneGeometry(kit: Kit) {
   return g;
 }
 
-const vertex = /* glsl */ `
+const vertex = /* glsl */ `${SAFE}
 in vec2 aLight;
 in vec4 aInfo;
 out vec3 vWorld;
@@ -81,17 +82,18 @@ float seam(float d, float width, float pixel) {
 }
 
 void main() {
-  vec3 N = normalize(vN);
+  vec3 N = unit(vN);
   vec3 eye = cameraPosition;
   vec3 V = eye - vWorld;
-  float dist = length(V);
+  float dist = max(length(V), 1e-4);
   V /= dist;
-  int region = int(vInfo.y + 0.5);
+  int region = clamp(int(vInfo.y + 0.5), 0, 15);
   int mat = int(vInfo.x + 0.5);
   float seed = vInfo.z / 255.0;
 
   vec3 la = texture(uLightA, vLight).rgb;
   la *= la * vec3(${LIGHT_RANGE.slice(0, 3).map((v) => v.toFixed(2)).join(', ')});
+  vec3 lb = texture(uLightB, vLight).rgb;
 
 #ifdef MIRROR
   if (vWorld.y < uPlane - 0.02) discard;
@@ -101,20 +103,21 @@ void main() {
 #else
   bool level = N.y > 0.7 && (mat == 6 || mat == 2);
   vec2 q = level ? vWorld.xz : vUv + seed * 17.0;
-  float pixel = max(length(dFdx(vUv)), length(dFdy(vUv)));
+  vec2 dvx = dFdx(vUv), dvy = dFdy(vUv);
+  float pixel = max(length(dvx), length(dvy));
   vec4 wide = texture(uNoise, q * 0.071);
   vec4 near = texture(uNoise, q * 0.42 + 0.37);
-  float closeUp = smoothstep(26.0, 3.0, dist);
-  vec4 fine = closeUp > 0.0 ? texture(uNoise, q * 1.9) : vec4(0.5, 0.5, 0.5, 0.0);
-  float touch = smoothstep(7.0, 1.0, dist);
-  vec4 grit = touch > 0.0 ? texture(uNoise, q * 7.3) : vec4(0.5, 0.5, 0.5, 0.0);
+  float closeUp = 1.0 - smoothstep(3.0, 26.0, dist);
+  vec4 fine = texture(uNoise, q * 1.9);
+  float touch = 1.0 - smoothstep(1.0, 7.0, dist);
+  vec4 grit = texture(uNoise, q * 7.3);
 
   /* Surface slope from the height textures, expressed in world space. */
   vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
-  vec2 dux = level ? dFdx(vWorld.xz) : dFdx(vUv), duy = level ? dFdy(vWorld.xz) : dFdy(vUv);
+  vec2 dux = level ? dpx.xz : dvx, duy = level ? dpy.xz : dvy;
   float turn = dux.x * duy.y - dux.y * duy.x < 0.0 ? -1.0 : 1.0;
-  vec3 T = normalize((dpx * duy.y - dpy * dux.y) * turn + 1e-7);
-  vec3 B = normalize((dpy * dux.x - dpx * duy.x) * turn + 1e-7);
+  vec3 T = unit((dpx * duy.y - dpy * dux.y) * turn + 1e-7);
+  vec3 B = unit((dpy * dux.x - dpx * duy.x) * turn + 1e-7);
   vec2 slope = (wide.rg - 0.5) * 0.42 + (near.rg - 0.5) * 0.8 + (fine.rg - 0.5) * 0.85 * closeUp + (grit.rg - 0.5) * 0.55 * touch;
 
   float tone = 1.0 + 0.62 * (wide.b - 0.5) + 0.42 * (near.b - 0.5) + 0.34 * (fine.b - 0.5) * closeUp + 0.26 * (grit.b - 0.5) * touch;
@@ -151,8 +154,8 @@ void main() {
   } else if (mat == 5) {
     albedo = vec3(0.445, 0.437, 0.42);
     /* growth lines along the ribs */
-    float lines = texture(uNoise, vec2(vUv.x * 0.035, vUv.y * 0.9) + seed).b;
-    tone *= mix(1.0, 0.82 + 0.36 * lines, smoothstep(170.0, 60.0, dist));
+    float lines = textureGrad(uNoise, vec2(vUv.x * 0.035, vUv.y * 0.9) + seed, dvx * vec2(0.035, 0.9), dvy * vec2(0.035, 0.9)).b;
+    tone *= mix(1.0, 0.82 + 0.36 * lines, 1.0 - smoothstep(60.0, 170.0, dist));
   }
   albedo *= tone * (0.84 + 0.3 * slab) * (1.0 - 0.55 * pits);
   albedo *= mix(0.34, 1.0, joint);
@@ -177,7 +180,7 @@ void main() {
   albedo = mix(albedo, vec3(0.098, 0.138, 0.062) * (0.6 + 0.9 * near.b), moss * 0.8);
   slope = mix(slope, slope * 1.6, moss);
 
-  vec3 bump = normalize(N - T * slope.x - B * slope.y);
+  vec3 bump = unit(N - T * slope.x - B * slope.y);
 #endif
 
   /* The bake knows only the flat wall; lean each part of it towards the bump. */
@@ -199,19 +202,18 @@ void main() {
     vec2 s = l.xz / 22.0 + 0.5;
     if (max(abs(l.x) - 9.7, abs(l.z) - 10.8) < 0.0) {
       local += softly(clamp(s, 0.06, 0.94), mix(5.5, 7.5, sat(l.y / 8.0))) * uSpectrumPower * 4.0;
-      if (nl.y > 0.7) E += textureLod(uSpectrum, s, 0.0).rgb * uSpectrumPower * smoothstep(0.3, 0.0, l.y);
+      if (nl.y > 0.7) E += textureLod(uSpectrum, s, 0.0).rgb * uSpectrumPower * (1.0 - smoothstep(0.0, 0.3, l.y));
       else if (abs(nl.y) < 0.5) {
         float around = abs(nl.x) < abs(nl.z)
           ? (nl.z < 0.0 ? l.x + 9.5 : 49.5 - l.x)
           : (nl.x < 0.0 ? 29.5 - l.z : 69.5 + l.z);
-        E += texture(uWall, vec2(around / 80.0, 0.5)).rgb * uSpectrumPower * smoothstep(8.1, 6.6, l.y);
+        E += textureLod(uWall, vec2(around / 80.0, 0.5), 0.0).rgb * uSpectrumPower * (1.0 - smoothstep(6.6, 8.1, l.y));
       }
     }
   }
   E += la.b * local;
 
   if (uSunReady > 0.5) {
-    vec3 lb = texture(uLightB, vLight).rgb;
     lb *= lb * ${LIGHT_RANGE[3].toFixed(2)};
     vec3 sunColor = mix(vec3(1.9, 0.86, 0.40), vec3(2.05, 1.58, 1.14), uSunMix.z);
     E += dot(lb, uSunMix) * max(sunLean, 0.0) * sunColor * 1.5;
@@ -219,20 +221,20 @@ void main() {
 
   /* Whoever stands here keeps some sky off the floor. */
   vec3 under = vWorld - uFigure;
-  E *= 1.0 - 0.72 * exp(-dot(under.xz, under.xz) * 7.0) * smoothstep(0.5, 0.0, abs(under.y)) * step(0.5, N.y);
+  E *= 1.0 - 0.72 * exp(-dot(under.xz, under.xz) * 7.0) * (1.0 - smoothstep(0.0, 0.5, abs(under.y))) * step(0.5, N.y);
   under = vWorld - uPup.xyz;
   vec2 lies = vec2(under.x * cos(uPup.w) - under.z * sin(uPup.w), under.x * sin(uPup.w) + under.z * cos(uPup.w));
-  E *= 1.0 - 0.66 * exp(-dot(lies * lies, vec2(48.0, 13.0))) * smoothstep(0.35, 0.0, abs(under.y)) * step(0.5, N.y);
+  E *= 1.0 - 0.66 * exp(-dot(lies * lies, vec2(48.0, 13.0))) * (1.0 - smoothstep(0.0, 0.35, abs(under.y))) * step(0.5, N.y);
 
   E += lampLight(vWorld, bump) * 1.0;
 
   if (uShow.x > 0.0 && abs(N.y) < 0.75) {
     /* Whatever stands is lit from below, from where the procession has been. */
-    float a = atan(vWorld.x, vWorld.z);
+    float a = angle(vWorld.x, vWorld.z);
     a = a < -0.35 ? a + 2.0 * PI : a;
     float far = length(vWorld.xz);
     float q = mod(a / (2.0 * PI) * 7.0 + 7.0, 7.0);
-    int i = int(q);
+    int i = clamp(int(q), 0, 6);
     vec3 hue = mix(uShowHue[i], uShowHue[(i + 1) % 7], smoothstep(0.3, 0.7, fract(q)));
     float up = max(0.0, vWorld.y - 0.8);
     float wash = exp(-up * 0.115) * (0.8 + 0.2 * sin(up * 1.3 - uTime * 0.9 + a * 9.0) * uShow.z);
@@ -242,14 +244,14 @@ void main() {
   if (region == 4 && uBobPower > 0.0) {
     /* The bobs hang in a regular row, so only the nearest few can matter. */
     vec3 p = (uBobFrame * vec4(vWorld, 1.0)).xyz;
-    float c = (p.z - uBobRow.x) / uBobRow.y;
+    float c = (p.z - uBobRow.x) / max(uBobRow.y, 1e-3);
     vec3 n = mat3(uBobFrame) * bump;
     int i0 = int(floor(c)) - 1;
     for (int i = 0; i < 4; i++) {
       int k = clamp(i0 + i, 0, 36);
       if (k != i0 + i) continue;
       vec3 l = uBobs[k].xyz - p;
-      float d2 = dot(l, l);
+      float d2 = max(dot(l, l), 1e-6);
       E += vec3(1.0, 0.86, 0.66) * uBobs[k].w * uBobPower * sat(dot(n, l) / sqrt(d2) * 0.8 + 0.2) / (0.25 + d2);
     }
   }
@@ -258,11 +260,11 @@ void main() {
 
 #ifndef MIRROR
   /* Sheen: the sky mirrored in worn or wet stone, where the sky is visible. */
-  vec3 R = reflect(-V, normalize(mix(N, bump, 0.35)));
+  vec3 R = reflect(-V, unit(mix(N, bump, 0.35)));
   float F = pow(1.0 - sat(dot(V, N)), 5.0);
   float open = sat(la.r * 1.1);
   c += atmosphere(vec3(R.x, abs(R.y), R.z)) * open * open * gloss * (0.05 + 0.95 * F) * step(0.0, R.y + 0.2);
-  float spec = pow(sat(dot(R, normalize(uLamp - vWorld))), 24.0);
+  float spec = pow(sat(dot(R, unit(uLamp - vWorld))), 24.0);
   c += uLampColor * uLampPower * spec * gloss * 0.35 / (0.6 + dot(uLamp - vWorld, uLamp - vWorld));
 #endif
 
@@ -310,7 +312,7 @@ export function createModel(stone: Stone) {
   });
   const mesh = new Mesh(stone.mesh.geometry, new ShaderMaterial({
     glslVersion: GLSL3, uniforms: own,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       in vec2 aLight; in vec4 aInfo;
       uniform vec4 uSeat; uniform float uTall;
       out vec3 vWorld, vHere, vN; out vec2 vLight; out vec3 vKind;
@@ -325,14 +327,13 @@ export function createModel(stone: Stone) {
       in vec3 vWorld, vHere, vN; in vec2 vLight; in vec3 vKind; out vec4 outColor;
       #define vInfo floor(vKind + 0.5)
       void main() {
+        vec3 N = unit(vN);
+        vec3 la = texture(uLightA, vLight).rgb, lb = texture(uLightB, vLight).rgb;
         if (vWorld.y < -0.03 || length(vWorld.xz) > 118.0) discard;
-        vec3 N = normalize(vN);
-        vec3 la = texture(uLightA, vLight).rgb;
         la *= la * vec3(${LIGHT_RANGE.slice(0, 3).map((v) => v.toFixed(2)).join(', ')});
         vec3 E = la.r * skyTint() * 1.25;
-        E += la.g * uShaft * vec3(0.92, 0.96, 1.0) + la.b * uLocal[int(vInfo.y + 0.5)];
+        E += la.g * uShaft * vec3(0.92, 0.96, 1.0) + la.b * uLocal[clamp(int(vInfo.y + 0.5), 0, 15)];
         if (uSunReady > 0.5) {
-          vec3 lb = texture(uLightB, vLight).rgb;
           E += dot(lb * lb * ${LIGHT_RANGE[3].toFixed(2)}, uSunMix) * mix(vec3(1.9, 0.86, 0.40), vec3(2.05, 1.58, 1.14), uSunMix.z) * 1.5;
         }
         E += lampLight(vHere, N) * 0.55;

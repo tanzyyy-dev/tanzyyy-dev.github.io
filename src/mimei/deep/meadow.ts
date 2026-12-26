@@ -1,5 +1,6 @@
 import { BufferAttribute, DoubleSide, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
 import { clamp } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { mulberry } from '../world/kit';
@@ -58,7 +59,7 @@ export class Meadow extends Gathering {
     g.instanceCount = count;
     const mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, uniforms: uniforms({ ...glows }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uTime; uniform vec3 uFigure; uniform vec4 uPup;
         in vec4 aAt; in vec2 aInfo; in vec2 aState;
         out vec3 vWorld; out vec3 vQ; out vec3 vN; out vec2 vState;
@@ -66,16 +67,16 @@ export class Meadow extends Gathering {
           float h = position.y, tall = aInfo.x * (1.0 - 0.86 * aState.y);
           float a = aAt.w + position.z * 1.5708, t = uTime * 0.8 + aInfo.y * 6.0;
           vec2 side = vec2(cos(a), sin(a));
-          float w = 0.115 * aInfo.x * smoothstep(0.10, 0.34, h) * sqrt(max(0.0, 1.0 - pow(h, 3.0))) + 0.011;
+          float w = 0.115 * aInfo.x * smoothstep(0.10, 0.34, h) * sqrt(max(0.0, 1.0 - pow(max(h, 0.0), 3.0))) + 0.011;
           vec3 p = vec3(aAt.x, aAt.y + h * tall, aAt.z);
           p.xz += side * position.x * w + vec2(sin(t + aAt.x * 0.5), cos(t * 0.8 + aAt.z * 0.5)) * 0.09 * h * h;
           vec2 d = aAt.xz - uFigure.xz; float l = length(d);
           float by = step(abs(uFigure.y - aAt.y), 1.2);
-          p.xz += d / (l + 0.01) * smoothstep(0.75, 0.25, l) * 0.34 * h * by;
-          p.y -= smoothstep(0.55, 0.2, l) * 0.35 * h * tall * by;
+          p.xz += d / (l + 0.01) * (1.0 - smoothstep(0.25, 0.75, l)) * 0.34 * h * by;
+          p.y -= (1.0 - smoothstep(0.2, 0.55, l)) * 0.35 * h * tall * by;
           d = aAt.xz - uPup.xz; l = length(d);
-          p.xz += d / (l + 0.01) * smoothstep(0.45, 0.1, l) * 0.2 * h;
-          vWorld = p; vQ = vec3(position.x * w / (0.115 * aInfo.x), h, aInfo.y); vN = vec3(-side.y, 0.3, side.x); vState = aState;
+          p.xz += d / (l + 0.01) * (1.0 - smoothstep(0.1, 0.45, l)) * 0.2 * h;
+          vWorld = p; vQ = vec3(position.x * w / max(0.115 * aInfo.x, 1e-4), h, aInfo.y); vN = vec3(-side.y, 0.3, side.x); vState = aState;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -87,12 +88,12 @@ export class Meadow extends Gathering {
           /* Feathers grow upwards from the stem. */
           float barb = 0.5 + 0.5 * sin((h - x * 0.13) * 78.0);
           if (x > 0.12 && barb < 0.20 + 0.5 * x) discard;
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
           if (dot(N, V) < 0.0) N = -N;
           vec3 albedo = mix(vec3(0.17, 0.14, 0.15), vec3(0.34, 0.26, 0.27), h);
           vec3 c = albedo * waterLight(vWorld, N) * (0.35 + 0.65 * h);
           vec3 hue = mix(vec3(0.10, 0.62, 0.66), vec3(0.42, 0.90, 0.62), vQ.z);
-          float tip = smoothstep(0.35, 1.0, h) * (0.45 + 0.55 * smoothstep(0.35, 0.95, x)) + 0.22 * smoothstep(0.14, 0.0, x);
+          float tip = smoothstep(0.35, 1.0, h) * (0.45 + 0.55 * smoothstep(0.35, 0.95, x)) + 0.22 * (1.0 - smoothstep(0.0, 0.14, x));
           c += mix(hue, vec3(0.94, 1.0, 0.90), sat(vState.x - 0.85)) * tip * vState.x * (0.85 + 0.15 * sin(uTime * 1.7 + vQ.z * 40.0)) * 1.15;
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,

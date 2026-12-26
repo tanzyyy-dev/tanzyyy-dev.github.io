@@ -1,4 +1,5 @@
 import { BackSide, BufferAttribute, BufferGeometry, FrontSide, GLSL3, Matrix4, Mesh, ShaderMaterial, Vector3, type IUniform } from 'three';
+import { SAFE } from '../core/safe';
 import { GLSL } from '../core/shared';
 import { bytes, decode } from '../face/packed';
 import { OPEN_AIR } from '../world/loose';
@@ -81,12 +82,13 @@ function along(from: Vector3, to: Vector3, back: Vector3, turn: number) {
 function skin(uniforms: Record<string, IUniform>, count: number) {
   return new ShaderMaterial({
     glslVersion: GLSL3, uniforms,
-    vertexShader: /* glsl */ `
+    vertexShader: /* glsl */ `${SAFE}
       uniform mat4 uBone[${count}];
       in vec4 aBone; in vec4 aShare; in vec2 aTone;
       out vec3 vWorld; out vec3 vN; out vec2 vTone; out float vUp;
       void main() {
-        mat4 b = uBone[int(aBone.x)] * aShare.x + uBone[int(aBone.y)] * aShare.y + uBone[int(aBone.z)] * aShare.z + uBone[int(aBone.w)] * aShare.w;
+        ivec4 i = clamp(ivec4(aBone + 0.5), 0, ${count - 1});
+        mat4 b = uBone[i.x] * aShare.x + uBone[i.y] * aShare.y + uBone[i.z] * aShare.z + uBone[i.w] * aShare.w;
         vWorld = (modelMatrix * b * vec4(position, 1.0)).xyz;
         vN = mat3(modelMatrix) * mat3(b) * normal;
         vTone = aTone; vUp = position.z;
@@ -101,7 +103,7 @@ function skin(uniforms: Record<string, IUniform>, count: number) {
         if (uShow < 0.999 && hash12(floor(gl_FragCoord.xy)) > uShow) discard;
         /* The rest of the forearm is inside the sleeve. */
         if (vUp < -0.085) discard;
-        vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+        vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
         float nail = smoothstep(0.35, 0.65, vTone.y), free = mix(0.45, 1.0, vTone.x);
         vec3 albedo = uTone * mix(vec3(0.40, 0.250, 0.190), vec3(0.34, 0.165, 0.130), 1.0 - vTone.x);
         albedo = mix(albedo, uTone * vec3(0.50, 0.300, 0.250), nail);

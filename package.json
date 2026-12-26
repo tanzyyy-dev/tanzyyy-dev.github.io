@@ -11,7 +11,9 @@
     "test": "tsx --test tests/*.test.ts",
     "check:work": "node scripts/check-work.mjs",
     "postbuild": "tsx scripts/verify-output.ts",
-    "mimei:bake": "tsx scripts/mimei/bake.ts"
+    "mimei:bake": "tsx scripts/mimei/bake.ts",
+    "mimei:audit": "tsx scripts/mimei/audit.ts",
+    "mimei:compare": "tsx scripts/mimei/compare.ts"
   },
   "dependencies": {
     "astro": "^5.0.0",
@@ -22,7 +24,9 @@
     "@types/three": "^0.188.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "esbuild": "^0.27.7",
     "js-yaml": "^4.3.2",
+    "playwright-core": "^1.65.1",
     "prettier": "^3.10.3",
     "semver": "^7.8.6",
     "sharp": "^0.34.5",

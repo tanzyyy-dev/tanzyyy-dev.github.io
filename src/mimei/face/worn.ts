@@ -32,14 +32,15 @@ export const light = /* glsl */ `
   /* The sun comes in through the opening of the hood only. The rim is soft wool a hand's breadth away: its shade has no edge. */
   float sunlit() {
     vec2 h = (vIn.xy + uSunIn.xy * ((0.128 - vIn.z) / max(uSunIn.z, 0.05)) - vec2(0.0, 1.512)) / vec2(0.104, 0.152);
-    return mix(smoothstep(1.22, 0.58, length(h)) * smoothstep(0.02, 0.30, uSunIn.z), 1.0, uOpen) * uAmbient * risen();
+    return mix((1.0 - smoothstep(0.58, 1.22, length(h))) * smoothstep(0.02, 0.30, uSunIn.z), 1.0, uOpen) * uAmbient * risen();
   }
   vec3 sky(vec3 n) {
-    vec3 c = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * n.y) * 0.40 + atmosphere(normalize(vec3(n.x, 0.04, n.z) + 1e-4)) * 0.45 * (1.0 - 0.4 * abs(n.y));
+    vec3 c = atmosphere(vec3(0.0, 1.0, 0.0)) * (0.5 + 0.5 * n.y) * 0.40 + atmosphere(unit(vec3(n.x, 0.04, n.z) + 1e-4)) * 0.45 * (1.0 - 0.4 * abs(n.y));
     return c * mix(0.42, 1.0, max(uOpen, smoothstep(-0.03, 0.14, vIn.z))) * mix(0.22, 1.0, risen()) * uAmbient;
   }
   const vec3 SUN = vec3(0.53, 0.395, 0.275);
-  void show(vec3 c) { outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0); }
+  /* The last thing a shader does: a pixel that goes earlier takes the differences to its neighbours along. */
+  void show(vec3 c) { dissolve(); outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0); }
 `;
 
 /** A shader gets every attribute it names, also those of looks that were not fetched: what is missing is handled differently by every graphics driver. */

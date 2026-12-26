@@ -259,7 +259,7 @@ export const DRAPE = /* glsl */ `
 uniform float uKneel;                 /* 0: she stands or walks, and nothing of this is looked at */
 uniform mat4 uHips, uChest;
 uniform highp sampler2D uSheet;
-uniform vec4 uSheetSize;              /* columns, rows, height of the first and of the last */
+uniform vec4 uSheetSize;              /* columns, rows, height of the first and of the last, which is lower */
 vec3 onSheet(int band, vec2 q) {
   ivec2 i = ivec2(floor(q)); vec2 f = q - vec2(i); int rows = int(uSheetSize.y) + 1;
   ivec2 o = ivec2(0, band * rows), m = ivec2(uSheetSize.xy);
@@ -267,16 +267,16 @@ vec3 onSheet(int band, vec2 q) {
   return mix(mix(texelFetch(uSheet, o + i, 0).xyz, texelFetch(uSheet, o + ivec2(j.x, i.y), 0).xyz, f.x),
     mix(texelFetch(uSheet, o + ivec2(i.x, j.y), 0).xyz, texelFetch(uSheet, o + j, 0).xyz, f.x), f.y);
 }
-mat3 lie(vec3 n, vec3 d) { n = normalize(n + 1e-5); vec3 s = normalize(cross(d, n) + 1e-5); return mat3(s, n, cross(n, s)); }
+mat3 lie(vec3 n, vec3 d) { n = unit(n + 1e-5); vec3 s = unit(cross(d, n) + 1e-5); return mat3(s, n, cross(n, s)); }
 /* p: a place on whoever stands; a: round the body, 0 in front, less than a turn; n: any direction there. */
 void kneel(inout vec3 p, float a, inout vec3 n, inout vec3 m) {
   if (uKneel <= 0.0) return;
   float w = smoothstep(0.95, 1.22, p.y);
   vec3 up = mix((uHips * vec4(p, 1.0)).xyz, (uChest * vec4(p, 1.0)).xyz, w);
   mat3 turn = mat3(uHips) * (1.0 - w) + mat3(uChest) * w;
-  float low = smoothstep(uSheetSize.z + 0.01, uSheetSize.z - 0.05, p.y);
+  float low = 1.0 - smoothstep(uSheetSize.z - 0.05, uSheetSize.z + 0.01, p.y);
   if (low <= 0.0) { p = up; n = turn * n; m = turn * m; return; }
-  vec2 q = vec2(a / (2.0 * PI) * uSheetSize.x, clamp((p.y - uSheetSize.z) / (uSheetSize.w - uSheetSize.z), 0.0, 1.0) * uSheetSize.y);
+  vec2 q = vec2(a / (2.0 * PI) * uSheetSize.x, clamp((uSheetSize.z - p.y) / max(uSheetSize.z - uSheetSize.w, 1e-3), 0.0, 1.0) * uSheetSize.y);
   mat3 was = lie(onSheet(4, q), onSheet(5, q)), is = lie(onSheet(1, q), onSheet(2, q));
   mat3 by = is * transpose(was);
   vec3 off = transpose(was) * (p - onSheet(3, q));

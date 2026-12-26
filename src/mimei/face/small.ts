@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { clamp, mix } from '../core/director';
 import { gpu } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { shared } from '../core/shared';
 import type { Player } from '../core/player';
 import type { Act } from '../world/figure';
@@ -112,7 +113,7 @@ export class Small {
     still(g);
     return new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, uniforms: { ...u, uSkin: { value: this.skin } },
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${carry}
         in vec3 aShut; in vec3 aSmile; in vec2 aUv; in vec2 aTone;
         in vec3 aRaise, aWorry, aJoy, aDown, aPout, aGape;
@@ -128,46 +129,45 @@ export class Small {
           vN = mat3(modelMatrix) * turned(normal);
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         ${light}
         uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; in vec3 vTurn; uniform vec2 uBlink;
         ${PAINT}
         void main() {
-          dissolve();
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld), H = normalize(V + uSunDir);
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld), H = unit(V + uSunDir);
           /* lashes: a dark line along the upper lid */
           vec3 albedo = texture(uSkin, vUv).rgb;
           /* The picture was a photograph's equal, and nothing else in this world is: its small contrasts are halved, its orange
              gives way to the rose and grey of the morning. Brows, lids and lips are what she is known by, and stay. */
           vec3 broad = textureLod(uSkin, vUv, 4.0).rgb;
-          albedo = mix(albedo, broad, 0.42 * smoothstep(0.10, 0.02, abs(luma(albedo) - luma(broad))));
+          albedo = mix(albedo, broad, 0.42 * (1.0 - smoothstep(0.02, 0.10, abs(luma(albedo) - luma(broad)))));
           albedo = mix(vec3(luma(albedo)), albedo, 0.80) * vec3(1.0, 1.0, 1.04);
-          float sheen = 0.0, metal = 0.0;
+          float sheen = 0.0, metal = 0.0, wide = max(length(dFdx(vUv)), length(dFdy(vUv))) * 1024.0, grain = texture(uNoise, vUv * 9.0).b;
           lids(vUv, vRest.x > 0.0 ? uBlink.x : uBlink.y, albedo);
           if (vTone.y > -0.5 && vTone.y < 1.01) powder(vUv, albedo, mix(vec3(luma(broad)), broad, 0.80) * vec3(1.0, 1.0, 1.04));
-          if (abs(vTone.y) < 1.01 && vTone.y > -0.5) brows(vUv, albedo);
-          if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, albedo, sheen, metal, N, V);
+          if (abs(vTone.y) < 1.01 && vTone.y > -0.5) brows(vUv, wide, albedo);
+          if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, wide, grain, albedo, sheen, metal, N, V);
           albedo *= mix(1.0, 0.30, smoothstep(0.35, 0.95, vTone.y));
           /* The back of the neck was never seen, and the picture is dark there. */
-          float nape = vTone.y < -0.5 ? 1.0 : uOpen * smoothstep(-0.062, -0.082, vRest.y) * smoothstep(-0.022, -0.056, vRest.z);
+          float nape = vTone.y < -0.5 ? 1.0 : uOpen * (1.0 - smoothstep(-0.082, -0.062, vRest.y)) * (1.0 - smoothstep(-0.056, -0.022, vRest.z));
           vec3 neck = vec3(0.37, 0.222, 0.170) * uTone;
           albedo = mix(albedo, vTone.y < -0.5 ? neck : max(albedo, neck), nape);
           float dew = uVeil.y * (1.0 - nape) * smoothstep(0.03, 0.09, luma(albedo));
           sheen += dew * 0.40;
           float free = mix(vTone.x, 0.85, nape);
           /* The skin under the hair has the colour of the hair. */
-          float hairy = uOpen * smoothstep(0.16, 0.03, max(albedo.r, albedo.g)) * max(smoothstep(0.050, 0.066, vRest.y), smoothstep(-0.050, -0.070, vRest.z) * smoothstep(-0.086, -0.066, vRest.y));
+          float hairy = uOpen * (1.0 - smoothstep(0.03, 0.16, max(albedo.r, albedo.g))) * max(smoothstep(0.050, 0.066, vRest.y), (1.0 - smoothstep(-0.070, -0.050, vRest.z)) * smoothstep(-0.086, -0.066, vRest.y));
           albedo = mix(albedo, uHair * 0.8, max(hairy, step(1.5, vTone.y)));
           float nl = dot(N, uSunDir), sun = sunlit();
           /* Red light travels furthest inside the skin and comes out beyond the edge of the shade. */
           vec3 far = vec3(0.42, 0.27, 0.22), lit = clamp((nl + far) / (1.0 + far), 0.0, 1.0); lit *= lit * (3.0 - 2.0 * lit) * 0.35 + 0.65;
           /* Under the hood the sky is a window in front of the face, and all around it is lining. */
-          vec3 F = normalize(vTurn);
+          vec3 F = unit(vTurn);
           float window = mix(smoothstep(-0.55, 0.85, F.z + 0.18 * F.y) * mix(0.55, 1.0, smoothstep(0.0, 0.115, vIn.z)), 1.0, uOpen);
           float day = smoothstep(0.35, 1.0, uDawn);
           vec3 E = sky(N) * mix(0.5, 1.0, free) * window * mix(1.30, 1.0, uOpen) + SUN * sun * lit * 0.92 + lampLight(vWorld, N) * 0.16 * uAmbient;
           /* What wool and red silk throw back, from below and from the sides. */
-          E += (vec3(0.120, 0.066, 0.058) * (0.45 + 0.55 * day) + vec3(0.060, 0.022, 0.020) * sun) * (1.0 - uOpen) * (1.0 - 0.75 * window * smoothstep(0.3, -0.5, F.y)) * mix(0.5, 1.0, free) * uAmbient;
+          E += (vec3(0.120, 0.066, 0.058) * (0.45 + 0.55 * day) + vec3(0.060, 0.022, 0.020) * sun) * (1.0 - uOpen) * (1.0 - 0.75 * window * (1.0 - smoothstep(-0.5, 0.3, F.y))) * mix(0.5, 1.0, free) * uAmbient;
           float rim = pow(1.0 - sat(dot(N, V)), 4.0) * free;
           vec3 c = albedo * E + SUN * sun * sat(nl) * (pow(sat(dot(N, H)), 14.0) * 0.045 + pow(sat(dot(N, H)), 48.0) * 0.022) + sky(reflect(-V, N)) * (0.012 + 0.10 * rim) * free;
           /* What has been painted on shines by itself; gold leaf gives back the sky. */
@@ -336,7 +336,7 @@ export class Small {
     return {
       // The edges of single hairs are finer than a pixel: they cover a part of it.
       glslVersion: GLSL3, side: DoubleSide, uniforms: u, alphaToCoverage: gpu.samples,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${carry}
         uniform float uWide, uOpen;
         in vec3 aWay; in vec4 aInfo; in float aSpread;
@@ -345,24 +345,23 @@ export class Small {
           /* A turn of the head runs out in long hair; it does not break off at the neck. */
           vec3 p = mix(place(position), carried(EYES + 1.06 * mix(position, NECK + turned(position - NECK), smoothstep(-0.27, -0.03, position.y))), uOpen);
           /* What hangs free is left a little behind. */
-          float hang = uOpen * smoothstep(-0.06, -0.34, position.y);
+          float hang = uOpen * (1.0 - smoothstep(-0.34, -0.06, position.y));
           p += vec3(uLag.x, 0.0, min(uLag.y, 0.02)) * hang * 0.55;
-          p.xz += uOpen * vec2(sin(uGait.z * 1.7 + aInfo.w * 9.0), cos(uGait.z * 1.3 + aInfo.w * 7.0)) * (0.0012 + 0.010 * uWind) * smoothstep(0.05, -0.30, position.y) * aInfo.y;
+          p.xz += uOpen * vec2(sin(uGait.z * 1.7 + aInfo.w * 9.0), cos(uGait.z * 1.3 + aInfo.w * 7.0)) * (0.0012 + 0.010 * uWind) * (1.0 - smoothstep(-0.30, 0.05, position.y)) * aInfo.y;
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
-          vT = normalize(mat3(modelMatrix) * aWay);
-          vec3 V = normalize(cameraPosition - vWorld), side = normalize(cross(vT, V) + 1e-4);
+          vT = unit(mat3(modelMatrix) * aWay);
+          vec3 V = unit(cameraPosition - vWorld), side = unit(cross(vT, V) + 1e-4);
           vWorld += side * aInfo.x * uWide * aSpread * 1.25;
           /* round like a head, not flat like a ribbon */
-          vN = normalize(mat3(modelMatrix) * (position - vec3(0.0, uOpen * min(0.0, position.y + 0.02), -0.080)) + side * aInfo.x * 0.05);
+          vN = unit(mat3(modelMatrix) * (position - vec3(0.0, uOpen * min(0.0, position.y + 0.02), -0.080)) + side * aInfo.x * 0.05);
           vIn = p; vInfo = aInfo;
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         ${light}
         in vec3 vT; in vec4 vInfo;
-        float gloss(vec3 T, vec3 V, vec3 L, float k) { float s = dot(T, normalize(V + L)); return pow(sqrt(max(0.0, 1.0 - s * s)), k); }
+        float gloss(vec3 T, vec3 V, vec3 L, float k) { float s = dot(T, unit(V + L)); return pow(sqrt(max(0.0, 1.0 - s * s)), k); }
         void main() {
-          dissolve();
           /* A lock is seven strands. Each has its own length and comes to a point. */
           float across = (vInfo.x * 0.5 + 0.5) * 7.0, lane = clamp(floor(across), 0.0, 6.0), px = fwidth(across);
           float own = fract(sin(lane * 12.99 + vInfo.w * 781.3) * 437.58), other = fract(own * 57.31 + vInfo.w * 13.7);
@@ -373,16 +372,17 @@ export class Small {
           /* From afar only the sum of them is seen. */
           cover = mix(cover, thick, smoothstep(0.6, 1.4, px));
           /* What lies deep is a dense mass: nothing shines through it but at its ends. */
-          cover = max(cover, smoothstep(0.80, 0.55, vInfo.z) * smoothstep(0.88, 0.70, vInfo.y));
+          cover = max(cover, (1.0 - smoothstep(0.55, 0.80, vInfo.z)) * (1.0 - smoothstep(0.70, 0.88, vInfo.y)));
+          float worn = texture(uNoise, vec2(vInfo.w * 7.3 + vInfo.x * 0.035, vInfo.y * 0.12 + vInfo.w)).r;
           if (cover < ${gpu.samples ? '0.04' : '0.42'}) discard;
-          vec3 T = normalize(vT), V = normalize(cameraPosition - vWorld), N = normalize(vN);
-          float streak = 0.5 * texture(uNoise, vec2(vInfo.w * 7.3 + vInfo.x * 0.035, vInfo.y * 0.12 + vInfo.w)).r + 0.5 * mix(own, 0.5, smoothstep(0.5, 1.3, px));
+          vec3 T = unit(vT), V = unit(cameraPosition - vWorld), N = unit(vN);
+          float streak = 0.5 * worn + 0.5 * mix(own, 0.5, smoothstep(0.5, 1.3, px));
           vec3 base = uHair * (0.35 + 1.3 * streak);
           float sun = sunlit() * smoothstep(-0.25, 0.45, dot(N, uSunDir)), open = vInfo.z;
           vec3 c = base * (sky(N) + SUN * sun * 1.6) * open;
           /* Hair shines across its own direction: in bands round the head. */
           float shift = (streak - 0.5) * 0.22;
-          vec3 Ts = normalize(T + N * shift);
+          vec3 Ts = unit(T + N * shift);
           c += sky(vec3(0.0, 0.5, 0.0) + V * 0.4) * (gloss(Ts, V, vec3(0.0, 1.0, 0.0), 26.0) * (0.030 + 0.130 * uOpen) + 0.075 * uOpen * gloss(Ts, V, N, 9.0) * smoothstep(0.15, 0.9, dot(N, V))) * (0.35 + 0.9 * streak) * open;
           c += SUN * sun * gloss(Ts, V, uSunDir, 42.0) * 0.13 * (0.3 + streak) * open;
           show(c);
@@ -395,7 +395,7 @@ export class Small {
   private mouth(u: Record<string, IUniform>) {
     return new Mesh(new CircleGeometry(1, 20), new ShaderMaterial({
       glslVersion: GLSL3, side: DoubleSide, uniforms: u,
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         ${carry}
         uniform vec3 uMouth; uniform float uCorner; uniform vec4 uGap;   /* where the lips meet, and half the width behind them */
         out vec3 vWorld; out vec3 vN; out vec3 vIn; out vec2 vAt;
@@ -405,13 +405,12 @@ export class Small {
           vIn = p; vWorld = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * turned(vec3(0.0, 0.0, 1.0));
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SAFE}
         ${light}
         uniform vec3 uMouth; in vec2 vAt;
         void main() {
-          dissolve();
-          vec3 c = vec3(0.050, 0.010, 0.010) * (0.4 + 0.6 * smoothstep(0.6, -0.8, vAt.y));
-          show(c * (sky(normalize(vN)) + SUN * sunlit() * 0.25));
+          vec3 c = vec3(0.050, 0.010, 0.010) * (0.4 + 0.6 * (1.0 - smoothstep(-0.8, 0.6, vAt.y)));
+          show(c * (sky(unit(vN)) + SUN * sunlit() * 0.25));
         }`,
     }));
   }

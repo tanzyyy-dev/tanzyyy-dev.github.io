@@ -48,14 +48,14 @@ export function createDust(count: number) {
         vec3 f = p - (uFigure + vec3(0.0, 0.85, 0.0));
         f.y *= 0.42;
         float d = length(f);
-        p += normalize(f * vec3(1.0, 0.3, 1.0) + 1e-4) * 0.42 * smoothstep(1.0, 0.15, d);
+        p += unit(f * vec3(1.0, 0.3, 1.0) + 1e-4) * 0.42 * (1.0 - smoothstep(0.15, 1.0, d));
         vWorld = p;
         vec3 l = uLamp - p;
         float near = uLampPower / (0.10 + dot(l, l) * 3.2);
-        float shaft = uBeam.w * smoothstep(uBeam.z, uBeam.z * 0.75, length(p.xz - uBeam.xy)) * step(p.y, 16.0);
+        float shaft = uBeam.w * (1.0 - smoothstep(0.75, 1.0, length(p.xz - uBeam.xy) / max(uBeam.z, 0.01))) * step(p.y, 16.0);
         vec4 q = viewMatrix * vec4(p, 1.0);
         float dist = -q.z;
-        float away = smoothstep(11.0, 7.0, distance(p.xz, cameraPosition.xz)) * smoothstep(0.35, 1.3, dist) * smoothstep(0.05, 0.4, p.y);
+        float away = (1.0 - smoothstep(7.0, 11.0, distance(p.xz, cameraPosition.xz))) * smoothstep(0.35, 1.3, dist) * smoothstep(0.05, 0.4, p.y);
         vA = (0.10 * uAmbient * (0.6 + 1.4 * uDawn) + near * 0.42 + shaft * 0.5) * away * (0.35 + aInfo.x) * uAmount;
         vTint = mix(vec3(0.85, 0.92, 1.0), uLampColor, 0.35);
         if (uSpectrumPower > 0.0) {
@@ -63,7 +63,7 @@ export function createDust(count: number) {
           if (max(abs(r.x) - 9.4, abs(r.z) - 10.4) < 0.0) {
             vec3 c = textureLod(uSpectrum, r.xz / 22.0 + 0.5, 0.0).rgb * uSpectrumPower;
             float l = dot(c, vec3(0.3, 0.5, 0.2));
-            vTint = mix(vTint, c / (l + 1e-3), sat(l * 4.0));
+            vTint = mix(vTint, c / (max(l, 0.0) + 1e-3), sat(l * 4.0));
             vA += min(l, 3.0) * 0.32 * away * (0.4 + aInfo.x);
           }
         }
@@ -77,7 +77,7 @@ export function createDust(count: number) {
       in vec3 vWorld; in float vA; in vec3 vTint; out vec4 outColor;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = vA * smoothstep(1.0, 0.25, d);
+        float a = vA * (1.0 - smoothstep(0.25, 1.0, d));
         outColor = vec4(develop(vTint * a, vWorld), 1.0);
       }`,
   }));

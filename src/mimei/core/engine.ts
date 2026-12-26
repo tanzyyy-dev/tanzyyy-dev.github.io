@@ -4,6 +4,7 @@ import {
   UnsignedByteType, WebGLRenderTarget, type Texture, type Object3D,
 } from 'three';
 import { gpu, ground, plain, store, type Level } from './gpu';
+import { SAFE } from './safe';
 import { shared } from './shared';
 
 export interface Quality {
@@ -34,7 +35,7 @@ const fullscreen = (() => {
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   return g;
 })();
-const passVertex = /* glsl */ `
+const passVertex = /* glsl */ `${SAFE}
 out vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -58,7 +59,7 @@ export class Pass {
   }
 }
 
-const down = /* glsl */ `
+const down = /* glsl */ `${SAFE}
 precision highp float;
 uniform sampler2D uMap; uniform vec2 uTexel; uniform float uFirst;
 in vec2 vUv; out vec4 o;
@@ -72,7 +73,7 @@ void main() {
   }
   o = vec4(STORE(c), 1.0);
 }`;
-const up = /* glsl */ `
+const up = /* glsl */ `${SAFE}
 precision highp float;
 uniform sampler2D uMap; uniform sampler2D uAdd; uniform vec2 uTexel; uniform float uMixing;
 in vec2 vUv; out vec4 o;
@@ -85,7 +86,7 @@ void main() {
   c += 2.0 * (s(vec2(-1.0, -1.0)) + s(vec2(1.0, -1.0)));
   o = vec4(STORE(LOAD(texture(uAdd, vUv).rgb) + c / 12.0 * uMixing), 1.0);
 }`;
-const rays = /* glsl */ `
+const rays = /* glsl */ `${SAFE}
 precision highp float;
 uniform sampler2D uMap; uniform vec2 uSun; uniform float uSeed; uniform float uReach; uniform float uAspect;
 in vec2 vUv; out vec4 o;
@@ -98,12 +99,12 @@ void main() {
   for (int i = 0; i < 26; i++) {
     vec3 s = LOAD(texture(uMap, p).rgb);
     float l = max(s.r, max(s.g, s.b));
-    c += min(s, vec3(6.0)) * smoothstep(1.9, 4.6, l) * smoothstep(uReach, uReach * 0.6, length((p - uSun) * vec2(uAspect, 1.0))) * w; t += w;
+    c += min(s, vec3(6.0)) * smoothstep(1.9, 4.6, l) * (1.0 - smoothstep(uReach * 0.6, uReach, length((p - uSun) * vec2(uAspect, 1.0)))) * w; t += w;
     w *= 0.955; p += d;
   }
-  o = vec4(STORE(c / t), 1.0);
+  o = vec4(STORE(c / max(t, 1e-3)), 1.0);
 }`;
-const composite = /* glsl */ `
+const composite = /* glsl */ `${SAFE}
 precision highp float;
 uniform sampler2D uMap; uniform sampler2D uBloom; uniform sampler2D uRays;
 uniform float uBloomPower; uniform float uRayPower; uniform float uExposure; uniform float uFade; uniform vec3 uFadeColor;
@@ -126,7 +127,7 @@ void main() {
     for (int i = 0; i < 8; i++) s += LOAD(texture(uRays, vUv + e * (i < 4 ? 1.1 : 2.3) * vec2(cos(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)), sin(float(i) * 1.5708 + (i < 4 ? 0.4 : 1.1)))).rgb);
     c += s * 0.1 * uRayPower;
   }
-  float aspect = uResolution.x / uResolution.y;
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
   float v = dot(q * vec2(min(aspect, 1.5), 1.0), q * vec2(min(aspect, 1.5), 1.0));
   c *= uExposure * (1.0 - 0.62 * smoothstep(0.10, 0.92, v));
   c = curve(c);

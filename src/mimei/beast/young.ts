@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { clamp } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import { block, egg, facing, limb, open, smin, surface, type Field, type P } from '../world/carve';
 import { OPEN_AIR } from '../world/loose';
@@ -483,9 +484,10 @@ export const bones = (count: number) => /* glsl */ `
   uniform mat4 uBones[${count}];
   in vec4 aBone; in vec4 aHold;
   mat4 held() {
-    return uBones[int(aBone.x + 0.5)] * aHold.x + uBones[int(aBone.y + 0.5)] * aHold.y + uBones[int(aBone.z + 0.5)] * aHold.z + uBones[int(aBone.w + 0.5)] * aHold.w;
+    ivec4 i = clamp(ivec4(aBone + 0.5), 0, ${count - 1});
+    return uBones[i.x] * aHold.x + uBones[i.y] * aHold.y + uBones[i.z] * aHold.z + uBones[i.w] * aHold.w;
   }`;
-const vertex = (count: number) => /* glsl */ `
+const vertex = (count: number) => /* glsl */ `${SAFE}
   ${bones(count)}
   uniform float uFluff, uShells;
   in vec3 aCoat;
@@ -496,13 +498,13 @@ const vertex = (count: number) => /* glsl */ `
   void main() {
     mat4 m = held();
     vec4 w = m * vec4(position, 1.0);
-    vec3 n = normalize(mat3(m) * normal);
+    vec3 n = unit(mat3(m) * normal);
     float size = length(m[1].xyz);
     vRest = position; vWay = normal; vCoat = aCoat; vHigh = 0.0;
     #ifdef FUR
     /* Every layer stands a little farther out, and hangs a little more. */
-    vHigh = aShell / uShells;
-    vec3 comb = mat3(m) * normalize(vec3(0.0, -0.75, position.z > 3.0 ? 0.45 : -0.65)) / size;
+    vHigh = aShell / max(uShells, 1.0);
+    vec3 comb = mat3(m) * unit(vec3(0.0, -0.75, position.z > 3.0 ? 0.45 : -0.65)) / max(size, 1e-4);
     comb -= n * dot(comb, n);
     float long1 = aCoat.y * mix(0.45, 1.0, uFluff) * size;
     w.xyz += n * vHigh * long1 * 0.62 + (comb * 0.95 + vec3(0.0, -0.35, 0.0)) * vHigh * vHigh * long1;
@@ -517,8 +519,7 @@ const fragment = /* glsl */ `
   uniform float uFluff; uniform vec3 uDark, uBand, uBlack, uPale; uniform float uMixed;
   in vec3 vWorld; in vec3 vN; in vec3 vRest; in vec3 vWay; in vec3 vCoat; in float vHigh; out vec4 outColor;
   void main() {
-    if (cameraPosition.y < uPlane && vWorld.y < uPlane) discard;
-    vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+    vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
     bool nose = vCoat.x < -0.2;
     float wet = 1.0 - uFluff;
     /* Hairs: one in every cell of a fine net laid over the skin, each with a length and a shade
@@ -536,13 +537,14 @@ const fragment = /* glsl */ `
     vec2 own = hash22(id);
     float one = mix(own.x, 0.5, far), two = mix(own.y, 0.5, far);
     float patchy = texture(uNoise, vRest.xz * 0.11 + vRest.y * 0.07).b - 0.5;
+    if (cameraPosition.y < uPlane && vWorld.y < uPlane) discard;
     float turn = mix(0.5, two, uMixed);
     float pale = smoothstep(turn - mix(0.10, 0.5, far), turn + mix(0.10, 0.5, far), vCoat.x * 1.25 - 0.12 + 0.30 * patchy);
     float shade = 1.0;
     #ifdef FUR
     vec2 c = fract(q) - 0.5 - 0.34 * (hash22(id + 31.0) - 0.5) * (1.0 - far);
-    float thick = 0.62 * (1.0 - pow(vHigh, 1.6) * 0.85);
-    float a = smoothstep(thick, thick - 0.16, length(c)) * smoothstep(vHigh - 0.06, vHigh + 0.06, 0.35 + 0.65 * two);
+    float thick = 0.62 * (1.0 - pow(max(vHigh, 0.0), 1.6) * 0.85);
+    float a = (1.0 - smoothstep(thick - 0.16, thick, length(c))) * smoothstep(vHigh - 0.06, vHigh + 0.06, 0.35 + 0.65 * two);
     a = mix(a, step(vHigh, 0.62), far);
     if (a < 0.35) discard;
     shade = mix(0.42, 1.10, vHigh);
@@ -550,13 +552,13 @@ const fragment = /* glsl */ `
     shade = 0.55;
     #endif
     /* Pepper and salt: every hair is dark at its root, pale in the middle and dark at the tip. */
-    float band = smoothstep(0.25, 0.55, vHigh) * smoothstep(1.05, 0.70, vHigh) * smoothstep(0.02, -0.12, -0.14 - vCoat.x);
+    float band = smoothstep(0.25, 0.55, vHigh) * (1.0 - smoothstep(0.70, 1.05, vHigh)) * (1.0 - smoothstep(-0.12, 0.02, -0.14 - vCoat.x));
     vec3 dark = mix(uDark, uBand, band * (0.25 + 0.75 * one));
-    dark = mix(dark, uBlack, smoothstep(-0.02, -0.12, vCoat.x));
+    dark = mix(dark, uBlack, 1.0 - smoothstep(-0.12, -0.02, vCoat.x));
     vec3 light = uPale * (0.78 + 0.34 * two);
     vec3 albedo = nose ? vec3(0.020, 0.019, 0.020) : mix(dark, light, pale) * shade;
     albedo *= mix(1.0, 0.5, wet);
-    N = normalize(N + 0.45 * (vec3(one, two, fract(one * 7.0 + two)) - 0.5) * (nose ? 0.15 : 1.0 - far));
+    N = unit(N + 0.45 * (vec3(one, two, fract(one * 7.0 + two)) - 0.5) * (nose ? 0.15 : 1.0 - far));
     float free = vCoat.z;
     vec3 E = openSky(N) * free;
     /* The sun goes a little way into the coat. */
@@ -570,7 +572,7 @@ const fragment = /* glsl */ `
     vec3 R = reflect(-V, N);
     float gloss = nose ? 0.5 : 0.05 + 0.25 * wet;
     col += atmosphere(vec3(R.x, abs(R.y), R.z)) * gloss * (0.05 + 0.95 * pow(1.0 - sat(dot(V, N)), 5.0)) * free;
-    if (nose) col += vec3(0.9) * pow(sat(dot(N, normalize(V + vec3(0.1, 1.0, 0.2)))), 60.0) * 0.5;
+    if (nose) col += vec3(0.9) * pow(sat(dot(N, unit(V + vec3(0.1, 1.0, 0.2)))), 60.0) * 0.5;
     col = applyFog(col, vWorld, cameraPosition);
     outColor = vec4(develop(col, vWorld), 1.0);
   }`;
@@ -616,12 +618,12 @@ export class Coat {
     this.grow(made);
     this.tongue = new Mesh(new SphereGeometry(1, 14, 10), new ShaderMaterial({
       glslVersion: GLSL3, uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         out vec3 vWorld; out vec3 vN; out float vX;
         void main() {
           /* It hangs over the teeth at its tip. */
           vX = position.x;
-          vec3 p = position; p.y -= 0.9 * pow(max(0.0, p.z), 2.0) + 0.25 * (1.0 - p.x * p.x) * step(0.0, p.y);
+          vec3 p = position; p.y -= 0.9 * sq(max(0.0, p.z)) + 0.25 * (1.0 - p.x * p.x) * step(0.0, p.y);
           vec4 w = modelMatrix * vec4(p, 1.0); vWorld = w.xyz; vN = mat3(modelMatrix) * normal;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
@@ -630,10 +632,10 @@ export class Coat {
         ${OPEN_AIR}
         in vec3 vWorld; in vec3 vN; in float vX; out vec4 outColor;
         void main() {
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
+          vec3 N = unit(vN), V = unit(cameraPosition - vWorld);
           vec3 c = vec3(0.42, 0.115, 0.115) * (openSky(N) * 0.8 + openSun(N) * 0.7 + lampLight(vWorld, N));
-          c *= 1.0 - 0.45 * smoothstep(0.22, 0.0, abs(vX)) * sat(vN.y * 4.0);
-          c += vec3(0.5) * pow(sat(dot(N, normalize(V + vec3(0.1, 1.0, 0.1)))), 40.0) * 0.4;
+          c *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.22, abs(vX))) * sat(vN.y * 4.0);
+          c += vec3(0.5) * pow(sat(dot(N, unit(V + vec3(0.1, 1.0, 0.1)))), 40.0) * 0.4;
           outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
         }`,
     }));

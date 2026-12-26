@@ -10,14 +10,14 @@ const { sin, cos, PI, max, min } = Math;
 const BARK = /* glsl */ `
 uniform float uSap, uCarry;
 vec3 bark(vec3 world, vec3 N, vec2 uv, float old) {
-  vec3 V = normalize(cameraPosition - world);
-  float close = smoothstep(30.0, 4.0, distance(cameraPosition, world));
+  vec3 V = unit(cameraPosition - world);
+  float close = 1.0 - smoothstep(4.0, 30.0, distance(cameraPosition, world));
   vec4 a = texture(uNoise, uv * vec2(0.62, 0.085));
   vec4 b = texture(uNoise, uv * vec2(1.9, 0.30));
   vec4 f = texture(uNoise, uv * vec2(4.2, 1.7));
-  vec3 T = normalize(cross(vec3(0.03, 1.0, 0.02), N));
-  vec3 n = normalize(N - (T * ((a.r - 0.5) * 1.3 + (b.r - 0.5) * 1.1) + vec3(0.0, 1.0, 0.0) * (f.g - 0.5) * 0.7 * close) * old);
-  float crack = smoothstep(0.40, 0.24, a.b * 0.55 + b.b * 0.5);
+  vec3 T = unit(cross(vec3(0.03, 1.0, 0.02), N));
+  vec3 n = unit(N - (T * ((a.r - 0.5) * 1.3 + (b.r - 0.5) * 1.1) + vec3(0.0, 1.0, 0.0) * (f.g - 0.5) * 0.7 * close) * old);
+  float crack = 1.0 - smoothstep(0.24, 0.40, a.b * 0.55 + b.b * 0.5);
   vec3 albedo = mix(vec3(0.150, 0.126, 0.112), vec3(0.205, 0.182, 0.160), b.b) * (0.7 + 0.6 * f.b) * (1.0 - 0.72 * crack * old);
   vec4 g = texture(uNoise, world.xz * 0.9 + world.y * 0.31);
   float moss = smoothstep(0.50, 0.86, texture(uNoise, uv * vec2(0.30, 0.17)).b + 0.40 * n.y + 0.28 * (f.b - 0.5) + 0.2 * (g.b - 0.5)) * old;
@@ -29,7 +29,7 @@ vec3 bark(vec3 world, vec3 N, vec2 uv, float old) {
   float d = world.y - uSap;
   float wave = exp(-d * d * (d > 0.0 ? 0.5 : 0.022)) * uCarry;
   float line = a.b * 0.6 + b.b * 0.46;
-  float thin = smoothstep(0.022, 0.0, abs(line - 0.40)) + 0.22 * smoothstep(0.09, 0.0, abs(line - 0.40));
+  float thin = (1.0 - smoothstep(0.0, 0.022, abs(line - 0.40))) + 0.22 * (1.0 - smoothstep(0.0, 0.09, abs(line - 0.40)));
   thin *= smoothstep(0.35, 0.65, texture(uNoise, uv * vec2(0.5, 0.05) - vec2(0.0, uTime * 0.05)).b);
   c += vec3(1.0, 0.80, 0.48) * thin * (wave * 1.5 + 0.03) * old;
   return c;
@@ -75,7 +75,7 @@ function stem(top: number, own: ReturnType<typeof juice>, mobile: boolean) {
       void main() {
         float a = position.x, y = position.y;
         vec3 p = at(a, y), q = at(a + 0.03, y), u = at(a, y + 0.12);
-        vN = normalize(cross(q - p, u - p) + vec3(sin(a), 0.0, cos(a)) * 1e-5);
+        vN = unit(cross(q - p, u - p) + vec3(sin(a), 0.0, cos(a)) * 1e-5);
         vR = length(p.xz); vWorld = p; vUv = vec2(a * 2.2, y);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -86,8 +86,8 @@ function stem(top: number, own: ReturnType<typeof juice>, mobile: boolean) {
       uniform float uGrow;
       in vec3 vWorld, vN; in vec2 vUv; in float vR; out vec4 outColor;
       void main() {
-        float tip = smoothstep(7.0, 0.0, uGrow - vWorld.y) * uCarry;
-        vec3 c = bark(vWorld, normalize(vN), vUv, smoothstep(0.03, 0.5, vR));
+        float tip = (1.0 - smoothstep(0.0, 7.0, uGrow - vWorld.y)) * uCarry;
+        vec3 c = bark(vWorld, unit(vN), vUv, smoothstep(0.03, 0.5, vR));
         c += vec3(0.80, 0.92, 0.52) * tip * tip * 0.5;
         /* Wet where the sea reaches it. */
         c *= mix(0.45, 1.0, smoothstep(0.05, 0.55, vWorld.y));
@@ -129,8 +129,8 @@ export function tubes(own: ReturnType<typeof juice>, count: number, along: numbe
         float grown = aBend.w >= 2.0 ? aBend.w - 2.0 : sat((uCrown - aBend.w) * 7.0);
         float t = position.x * grown, a = position.y * 6.2831853;
         vec3 p = mix(mix(aFrom.xyz, aBend.xyz, t), mix(aBend.xyz, aTo.xyz, t), t);
-        vec3 d = normalize(mix(aBend.xyz - aFrom.xyz, aTo.xyz - aBend.xyz, t) + vec3(1e-4, 2e-4, 0.0));
-        vec3 u = normalize(cross(d, abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), v = cross(u, d);
+        vec3 d = unit(mix(aBend.xyz - aFrom.xyz, aTo.xyz - aBend.xyz, t) + vec3(1e-4, 2e-4, 0.0));
+        vec3 u = unit(cross(d, abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), v = cross(u, d);
         float r = mix(aFrom.w, aTo.w, t) * sat(grown * 3.0) * (1.0 + 0.10 * sin(a * 3.0 + aFrom.x * 7.0 + t * 2.0));
         r *= mix(1.0, 0.25, smoothstep(0.8, 1.0, position.x) * (1.0 - step(0.999, grown)));
         vN = u * cos(a) + v * sin(a);
@@ -144,7 +144,7 @@ export function tubes(own: ReturnType<typeof juice>, count: number, along: numbe
       ${BARK}
       in vec3 vWorld, vN; in vec2 vUv; in float vR; out vec4 outColor;
       void main() {
-        vec3 c = bark(vWorld, normalize(vN), vUv, smoothstep(0.02, 0.22, vR));
+        vec3 c = bark(vWorld, unit(vN), vUv, smoothstep(0.02, 0.22, vR));
         outColor = vec4(develop(applyFog(c, vWorld, cameraPosition), vWorld), 1.0);
       }`,
   }));

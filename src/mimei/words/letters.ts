@@ -3,6 +3,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { gpu } from '../core/gpu';
+import { SAFE } from '../core/safe';
 import { GLSL, uniforms } from '../core/shared';
 import { paint } from '../world/script';
 
@@ -81,7 +82,7 @@ export class Letters {
     g.instanceCount = 0;
     this.mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, side: 2, alphaToCoverage: gpu.samples, uniforms: uniforms({ uMap: { value: this.map } }),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         in vec4 aAt; /* where it stands, and its height */
         in vec4 aPose; /* turned away from the eye, leaning forward, rolled, squashed */
         in vec4 aLook; /* which letter, heat, light, how thick */
@@ -95,7 +96,7 @@ export class Letters {
           float cl = cos(aPose.y), sl = sin(aPose.y);
           p.yz = vec2(p.y * cl - p.z * sl, p.y * sl + p.z * cl);
           vec2 to = cameraPosition.xz - aAt.xz;
-          float a = atan(to.x, to.y) + aPose.x, c = cos(a), s = sin(a);
+          float a = angle(to.x, to.y) + aPose.x, c = cos(a), s = sin(a);
           mat3 m = mat3(vec3(c, 0.0, -s), vec3(0.0, 1.0, 0.0), vec3(s, 0.0, c));
           vRight = m * vec3(cr, sr, 0.0); vUp = m * vec3(-sr, cr * cl, sl); vFront = m * vec3(0.0, -sl, cl);
           vWorld = aAt.xyz + m * p * tall;
@@ -116,36 +117,36 @@ export class Letters {
           return mix(d.g + 0.085, d.r + 0.05, smoothstep(0.0, 0.6, vLook.z));
         }
         void main() {
-          if (vWorld.y < 0.0) discard;
           /* The brush ran dry here and there. */
           float dry = (texture(uNoise, vQ * vec2(0.55, 0.16) + vLook.x * 0.31).b - 0.5) * 0.16 * (1.0 - vLook.z);
           float d = field(vQ) + dry - 0.5 - 0.13 * vLayer * vLayer;
           float soft = max(fwidth(d), 0.004);
           float a = smoothstep(-soft, soft, d);
-          if (a < ${gpu.samples ? '0.04' : '0.42'}) discard;
+          bool gone = vWorld.y < 0.0 || a < ${gpu.samples ? '0.04' : '0.42'};
           float e = 0.035;
           vec2 slope = vec2(field(vQ + vec2(e, 0.0)) - field(vQ - vec2(e, 0.0)), field(vQ + vec2(0.0, e)) - field(vQ - vec2(0.0, e)));
-          vec3 V = normalize(cameraPosition - vWorld);
+          vec3 V = unit(cameraPosition - vWorld);
           vec3 F = dot(vFront, V) < 0.0 ? -vFront : vFront;
           float rim = 1.0 - smoothstep(0.0, 0.20, d);
           /* The side of a stroke bends away like a drop does. */
           float steep = length(slope);
           vec3 O = -(vRight * slope.x + vUp * slope.y) / max(steep, 1e-4);
           float side = vLayer * (dot(vFront, V) < 0.0 ? -1.0 : 1.0);
-          vec3 N = normalize(mix(F, normalize(O + F * (0.25 + 0.75 * side)), rim * sat(steep * 9.0)));
-          N = normalize(N + (texture(uNoise, vQ * 0.23 + vLook.x * 0.17 + vWorld.y * 0.05).rgb - 0.5) * 0.18);
+          vec3 N = unit(mix(F, unit(O + F * (0.25 + 0.75 * side)), rim * sat(steep * 9.0)));
+          N = unit(N + (texture(uNoise, vQ * 0.23 + vLook.x * 0.17 + vWorld.y * 0.05).rgb - 0.5) * 0.18);
           vec3 R = reflect(-V, N); R.y = abs(R.y);
           float fresnel = 0.05 + 0.95 * pow(1.0 - sat(dot(N, V)), 4.0);
           vec3 c = vec3(0.012, 0.014, 0.020) * skyTint() + atmosphere(R) * (fresnel * 0.9 + 0.035) + lampLight(vWorld, N) * vec3(0.03);
-          vec3 h = normalize(normalize(uLamp - vWorld) + V);
+          vec3 h = unit(unit(uLamp - vWorld) + V);
           c += uLampColor * pow(sat(dot(N, h)), 60.0) * 1.2 * uLampPower / (1.0 + dot(uLamp - vWorld, uLamp - vWorld) * 0.25);
           c = develop(c, vWorld);
           /* An ember lies in every one that has not been undone; it flares up before a leap. */
           float beat = 0.85 + 0.15 * sin(uTime * 23.0 + vLook.x);
-          c += FIRE * (0.020 * smoothstep(0.75, 0.0, vWorld.y) + rim * 2.6 * vLook.y * beat + vLook.y * vLook.y * 0.7 * beat) * (1.0 - vLook.z);
+          c += FIRE * (0.020 * (1.0 - smoothstep(0.0, 0.75, vWorld.y)) + rim * 2.6 * vLook.y * beat + vLook.y * vLook.y * 0.7 * beat) * (1.0 - vLook.z);
           vec3 light = develop(uLampColor * vec3(1.0, 0.97, 0.90), vWorld) * (1.15 + 1.1 * smoothstep(0.0, 0.25, d));
           c = mix(c, light, smoothstep(0.0, 0.5, vLook.z));
           outColor = vec4(applyFog(c, vWorld, cameraPosition), a);
+          if (gone) discard;
         }`,
     }));
     this.mesh.frustumCulled = false;

@@ -88,7 +88,7 @@ export const store = () => (gpu.half
 /** What the water shows: the mirrored picture, or without one the sky it would show. `look` reads that picture, `r` is the way the light comes. */
 export const mirrored = (look: string, r: string) => (gpu.mirror
   ? gpu.half ? look : `(1.0 / (max(pow(max(${look}, vec3(1e-3)), vec3(-2.2)), vec3(1.04)) - 1.0))`
-  : `atmosphere(normalize(vec3(${r}.x, abs(${r}.y) + 0.01, ${r}.z)))`);
+  : `atmosphere(unit(vec3(${r}.x, abs(${r}.y) + 0.01, ${r}.z)))`);
 
 /** The light on the floor of the hall of glass, the softer the higher `lod`: from mipmaps, or from a small copy of it. Needs `uSpectrum`. */
 export const softly = () => (gpu.mips

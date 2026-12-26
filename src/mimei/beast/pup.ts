@@ -1,5 +1,6 @@
 import { BufferAttribute, DynamicDrawUsage, GLSL3, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three';
 import { clamp, mix } from '../core/director';
+import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Stage } from '../stage';
 import { chase, face, howl, lie, paw, rest, shudder, sit, speak } from './acts';
@@ -36,7 +37,7 @@ class Prints {
     g.instanceCount = PRINTS;
     this.mesh = new Mesh(g, new ShaderMaterial({
       glslVersion: GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: uniforms({}),
-      vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `${SAFE}
         uniform float uTime;
         in vec4 aPrint; in vec2 aInfo; /* moment, wetness */
         out vec2 vQ; out vec3 vWorld; out float vWet;
@@ -56,7 +57,7 @@ class Prints {
           vec2 q = vec2(abs(vQ.x), vQ.y);
           d = min(d, length((q - vec2(0.22, 0.60)) / vec2(0.17, 0.25)) - 1.0);
           d = min(d, length((q - vec2(0.60, 0.26)) / vec2(0.16, 0.24)) - 1.0);
-          float wet = smoothstep(0.12, -0.12, d) * vWet * (0.45 + 0.4 * texture(uNoise, vWorld.xz * 0.8).b);
+          float wet = (1.0 - smoothstep(-0.12, 0.12, d)) * vWet * (0.45 + 0.4 * texture(uNoise, vWorld.xz * 0.8).b);
           outColor = vec4(develop(atmosphere(vec3(0.0, 0.6, -0.8)) * 0.05, vWorld), wet * (1.0 - fogAmount(vWorld, cameraPosition)));
         }`,
     }));
