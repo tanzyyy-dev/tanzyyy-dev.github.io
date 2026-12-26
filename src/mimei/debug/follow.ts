@@ -34,6 +34,7 @@ export async function follow(watch: Watch, wish: Asked, how: { level: Level; qua
   let stage: Stage | null = null;
   let step = '';
   let over = false;
+  let quick = false;
   const sizes = () => {
     if (!stage) return;
     const { engine } = stage;
@@ -42,7 +43,7 @@ export async function follow(watch: Watch, wish: Asked, how: { level: Level; qua
   watch.tell = (name) => {
     if (step) book.end(step);
     if (name === 'walking' && step.startsWith('finale')) over = true;
-    book.begin((step = name));
+    book.begin((step = name), probe?.last());
     if (over) book.note('the finale was played to its end');
     if (/face:first|back|walking|begin/.test(name)) sizes();
   };
@@ -67,9 +68,16 @@ export async function follow(watch: Watch, wish: Asked, how: { level: Level; qua
         s.stand(0, 3, Math.PI, 1.2);
       }, 200);
     },
-    frame: () => probe?.frame(),
+    frame() {
+      probe?.frame();
+      const now = (stage?.director.rate ?? 1) > 1;
+      if (now === quick) return;
+      quick = now;
+      book.note(now ? 'skipping ahead' : 'at its own pace', probe?.last());
+    },
     lost(why) {
       book.note('context lost', why || 'no reason given');
+      if (probe) book.note('pictures', { ...probe.last(), skipping: quick });
       book.close('lost', why);
     },
   };

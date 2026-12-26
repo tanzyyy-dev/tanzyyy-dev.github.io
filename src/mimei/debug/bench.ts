@@ -9,6 +9,7 @@ import { shared } from '../core/shared';
 import { Sound } from '../core/sound';
 import { blank } from '../core/state';
 import type { Stage } from '../stage';
+import { gpu } from '../core/gpu';
 import { daybreak } from '../world/daybreak';
 import { Figure } from '../world/figure';
 import { Lamp } from '../world/lamp';
@@ -62,7 +63,7 @@ export class Bench {
 
   /** `direct`: straight to the screen, without any of the museum's own targets and passes. */
   constructor(canvas: HTMLCanvasElement, public quality: Quality, private direct: boolean) {
-    this.engine = new Engine(canvas, quality, direct ? new WebGLRenderer({ canvas, antialias: true, depth: true, alpha: false, stencil: false }) : undefined);
+    this.engine = new Engine(canvas, quality, direct ? new WebGLRenderer({ canvas, antialias: gpu.samples, depth: true, alpha: false, stencil: false }) : undefined);
     this.engine.main.texture.name = 'main';
     this.engine.mirror.texture.name = 'mirror';
     shared.uNoise.value = noiseTexture();
@@ -94,6 +95,18 @@ export class Bench {
   add(t: Thing) {
     this.things.push(t);
     for (const o of t.objects) this.engine.scene.add(o);
+  }
+
+  /** What the picture is really taken with. Between devices it differs even if everything else is the same. */
+  conditions() {
+    const { gl, camera: c } = this.engine;
+    const g = gl.getContext();
+    const target = gl.getRenderTarget();
+    gl.setRenderTarget(this.direct ? null : this.engine.main);
+    const samples = g.getParameter(g.SAMPLES) as number;
+    gl.setRenderTarget(target);
+    const round = (v: number) => Math.round(v * 1e5) / 1e5;
+    return { samples, buffer: `${g.drawingBufferWidth}x${g.drawingBufferHeight}`, aspect: round(c.aspect), fov: round(c.fov), near: c.near, far: c.far, eye: c.position.toArray().map(round), projection: c.projectionMatrix.elements.map(round) };
   }
 
   /** The eyes of this view, `t` seconds after it began. */
