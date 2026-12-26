@@ -258,6 +258,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
     lost = true;
     const why = (e as WebGLContextEvent).statusMessage || 'no reason given';
     book.note('context lost', why);
+    if (probe) book.note('pictures', probe.last());
     book.note('last pictures', tail.tell());
     book.facts({ pace: tail.pace() });
     if (bench) {
@@ -291,6 +292,7 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
     const { engine } = b;
     const { gl } = engine;
     probe = b.probe = new Probe(gl, book, q.get('fence') !== '0');
+    Object.assign(window, { probe });
     book.facts(Probe.facts(gl.getContext() as WebGL2RenderingContext));
     const size = () => engine.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
     size();

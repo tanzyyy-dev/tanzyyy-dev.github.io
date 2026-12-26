@@ -9,18 +9,21 @@ const BEAT = 30;
  * Stands beside the renderer and writes down what is asked of it: every shader
  * before it is compiled, and everything that is drawn before it is drawn for
  * the first time. It never waits for the card. Only whether a picture is
- * finished is asked, once in a while; `?fence=0` leaves that out as well, for
+ * finished is asked, and one at a time; `?fence=0` leaves that out as well, for
  * finding out whether being watched changes anything.
  */
 export class Probe {
   frames = 0;
   /** Of these only some are drawn, or none. The passes that make the picture are always drawn. */
   alone: { of: Set<Object3D>; now: Set<Object3D> } | null = null;
+  /** What is being drawn right now, for whoever listens to WebGL from outside. */
+  drawing = '';
   private known = new Set<string>();
   private subject = '';
   private texts = new WeakMap<WebGLShader, string>();
   private parts = new WeakMap<WebGLProgram, string[]>();
   private fence: { sync: WebGLSync; frame: number } | null = null;
+  private done = 0;
   private c: WebGL2RenderingContext;
 
   constructor(private gl: WebGLRenderer, private book: Journal, private fenced = true) {
@@ -53,6 +56,7 @@ export class Probe {
     const draw = gl.renderBufferDirect;
     gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
       if (this.alone?.of.has(object) && !this.alone.now.has(object)) return;
+      this.drawing = nameOf(object);
       const target = gl.getRenderTarget() as WebGLRenderTarget | null;
       const key = `${geometry.id}:${material.id}:${target?.texture.id ?? 0}`;
       if (this.known.has(key)) {
@@ -79,19 +83,26 @@ export class Probe {
   frame() {
     this.frames++;
     const { c } = this;
-    if (this.frames % BEAT !== 1 || c.isContextLost()) return;
-    const { render, memory, programs } = this.gl.info;
-    const now: Record<string, number> = { frames: this.frames, calls: render.calls, triangles: render.triangles, points: render.points, geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 };
+    if (c.isContextLost()) return;
     if (this.fenced) {
       if (this.fence && c.getSyncParameter(this.fence.sync, c.SYNC_STATUS) === c.SIGNALED) {
-        now.finishedByCard = this.fence.frame;
+        this.done = this.fence.frame;
         c.deleteSync(this.fence.sync);
         this.fence = null;
       }
       const sync = this.fence ? null : c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (sync) this.fence = { sync, frame: this.frames };
     }
+    if (this.frames % BEAT !== 1) return;
+    const { render, memory, programs } = this.gl.info;
+    const now: Record<string, number> = { frames: this.frames, calls: render.calls, triangles: render.triangles, points: render.points, geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 };
+    if (this.done) now.finishedByCard = this.done;
     this.book.count(now);
+  }
+
+  /** The last picture that was handed over, and the last one known to be finished: what stopped the card lies between them. */
+  last() {
+    return { handedOver: this.frames, finished: this.done };
   }
 
   /** Settles when the card has finished everything it was given. Asks now and then and never blocks. */

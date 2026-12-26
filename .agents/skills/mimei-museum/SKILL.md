@@ -115,6 +115,7 @@ description: Maintain 未明 / Mimei, the walkable WebGL museum at /mimei/ and /
 
 - Compiling is not being correct. Before writing or changing GLSL read `manual/mimei-shaders.md`: what GLSL ES 3.00 leaves undefined, how it is written here (`unit`, `sq`, `angle` from `core/safe.ts`, edges in order, derivatives before `discard`), and what to ask in a review.
 - After such a change run `npm run mimei:audit`. Every new material or scene has to come up in `scripts/mimei/shaders/tour.ts`, and what the audit cannot prove is guarded in the shader rather than promised in `bounds.ts`.
+- Objects that are made, handed over or given back while the museum runs are followed by `npm run mimei:lives` (finale at its own pace, with `--skip` also as when a visitor taps through it). A condition of `?debug` counts only if `npm run mimei:lab` shows that it changes what it says and nothing else; a new one is entered in `scripts/mimei/shaders/compared.ts`. The minimal reproduction has `scripts/mimei/repro/check.ts`.
 - No device of a visitor is a test bench: ask for a trial on a real one only when the audit, the tests and the comparison of pictures are done and the question cannot be answered here, and then once for everything.
 
 ## Sparing the graphics card
