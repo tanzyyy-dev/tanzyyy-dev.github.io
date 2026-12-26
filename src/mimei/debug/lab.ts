@@ -224,6 +224,9 @@ function ask(name: string, parts: NonNullable<ReturnType<typeof partsOf>>, cut: 
 
 /** `step=long`: long enough for what comes by chance, and then one more at a time until all are there. */
 const LONG = q.get('step') === 'long';
+const HOLD = q.has('hold');
+/** Second of each view at which it is held. */
+const STILL: Record<Which, number> = { far: 0, near: 0, finale: 5 };
 const steps = (list: Drawn[]): Drawn[][] => (!q.has('step') ? [] : [[], ...list.map((o) => [o]), ...(LONG ? list.slice(1).map((_, i) => list.slice(0, i + 2)) : [])]);
 
 async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>) {
@@ -371,7 +374,8 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
         since += dt;
         if (gl.getContext().isContextLost()) return;
         try {
-          b.frame(q.has('hold') ? 0 : dt, which, since);
+          // Held still, the eyes stay where they are as well: every picture is the same.
+          b.frame(HOLD ? 0 : dt, which, HOLD ? STILL[which] : since);
           tail.add(now - began, took);
         } catch (e) {
           gl.setAnimationLoop(null);
@@ -412,8 +416,10 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
           gl.setAnimationLoop(draw);
           return until(1, 0);
         });
+        book.note(`conditions ${v}`, b.conditions());
         await phase(`go on ${v}`, Math.max(60e3, seconds() * 4e3), () => until(Math.min(120, seconds() * 24), seconds()));
         book.facts({ pace: tail.pace() });
+        book.note(`eyes at the end of ${v}`, b.conditions());
         probe.errors(v);
       }
       gl.setAnimationLoop(null);
