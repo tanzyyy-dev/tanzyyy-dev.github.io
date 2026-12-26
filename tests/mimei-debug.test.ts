@@ -4,8 +4,9 @@ import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBuf
 import { qualityOf, share } from '../src/mimei/core/engine';
 import { asked, commonFor, endingOf, everywhere, gpuOf, levelOf } from '../src/mimei/core/gpu';
 import { asked as wanted, inspect, type Drawn } from '../src/mimei/debug/inspect';
-import { Hunt, HUNT } from '../src/mimei/debug/hunt';
-import { Journal } from '../src/mimei/debug/journal';
+import { altered, Hunt, HUNT } from '../src/mimei/debug/hunt';
+import { Journal, type Head } from '../src/mimei/debug/journal';
+import { Glance } from '../src/mimei/face/glance';
 import { Tail } from '../src/mimei/debug/tail';
 
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
@@ -128,19 +129,56 @@ test('museum: the last moments before a loss tell what moved, and even what is n
 
 test('museum: a hunt goes on where it was, makes no try twice, and does not count one that drew nothing', () => {
   const s = shelf();
-  const a = new Hunt(s);
+  const heads: Head[] = [];
+  const open = () => new Hunt(s, () => heads);
+  const came = (i: number, status: Head['status']) => heads.push({ id: `r${i}`, test: 'face', query: '', build: '', started: 0, at: 2900, status, begun: 'go on near', ended: '', open: ['go on near'], facts: {}, count: { frames: 121 }, entries: 0, dropped: 0 });
+  const a = open();
   assert.equal(a.next, 0);
   a.begin(0, 'r0');
+  came(0, 'lost');
   // The browser is gone, and with it the page.
-  const b = new Hunt(s);
+  const b = open();
   assert.equal(b.next, 1);
   b.begin(1, 'r1');
   b.undo(1);
-  assert.equal(new Hunt(s).next, 1);
-  for (let i = 1; i < HUNT.tries.length; i++) b.begin(i, `r${i}`);
-  assert.equal(new Hunt(s).next, null);
-  const told = b.text([{ id: 'r0', test: 'face', query: '', build: '', started: 0, at: 2900, status: 'lost', begun: 'go on near', ended: '', open: ['go on near'], facts: {}, count: { frames: 121 }, entries: 0, dropped: 0 }]);
-  assert.match(told, /^1\. [^\n]+\n   LOST after 2\.9s \| last begun: go on near/);
-  b.again();
-  assert.equal(new Hunt(s).next, 0);
+  assert.equal(open().next, 1);
+  /** Which tries are made if these fall and all others are drawn. */
+  const made = (fall: number[]) => {
+    const h = open();
+    h.again();
+    heads.length = 0;
+    const all: number[] = [];
+    for (let i = h.next; i !== null; i = h.next) {
+      h.begin(i, `r${i}`);
+      came(i, fall.includes(i) ? 'lost' : 'done');
+      all.push(i);
+    }
+    return all;
+  };
+  const last = HUNT.tries.length - 1;
+  assert.deepEqual(made([0, last]), [0, 1, 2, 3, 4, 5, 6, 7, 13, last], 'the eyes: what of them');
+  assert.deepEqual(made([0, 4, last]), [0, 1, 2, 3, 4, 5, 6, 7, last], 'no long try of what has just fallen');
+  assert.deepEqual(made([1]), [0, 1, 2, 3, 8, last]);
+  assert.deepEqual(made([]), [0, 1, 2, 3, 10, 11, 12, last], 'none alone: two at a time');
+  made([0]);
+  assert.match(open().text(), /^1\. [^\n]+\n   LOST after 2\.9s \| last begun: go on near/);
+  open().again();
+  assert.equal(open().next, 0);
+});
+
+test('museum: a changed shader is really changed, and only where it is meant to be', () => {
+  const at = Array.from({ length: 64 }, () => 0);
+  const lids = { open: [at, at], closed: [at, at], smile: [at, at] };
+  const pair = [[0, 0], [0, 0], [0, 0]];
+  const g = new Glance({ balls: [[0.03, 0, 0], [-0.03, 0, 0]], strand: 2, lids, ends: [pair, pair] });
+  const { fragmentShader } = g.eyes({}).material as ShaderMaterial;
+  const index = altered(fragmentShader, 'index');
+  assert.match(fragmentShader, /\w+\[(?:i|vEye)\b/);
+  assert.doesNotMatch(index, /\w+\[[^\]\d]/, 'every number in brackets is known');
+  for (let i = 0; i < 64; i++) assert.ok(index.includes(`uLid[${i}]`));
+  assert.doesNotMatch(altered(fragmentShader, 'discard'), /discard|dissolve/);
+  assert.doesNotMatch(altered(fragmentShader, 'fwidth'), /fwidth/);
+  assert.doesNotMatch(altered(fragmentShader, 'noise'), /texture\(/);
+  assert.throws(() => altered('void main() {}', 'fwidth'));
+  assert.throws(() => altered(fragmentShader, 'nothing'));
 });

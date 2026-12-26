@@ -3,7 +3,7 @@ import { qualityOf } from '../core/engine';
 import { asked, gpu, settle } from '../core/gpu';
 import { Bench, VIEWS, type Thing, type Which } from './bench';
 import { about } from './follow';
-import { Hunt, HUNT, simpler } from './hunt';
+import { alter, Hunt, HUNT, simpler } from './hunt';
 import { drawn, estimate, inspect, nameOf, type Drawn } from './inspect';
 import { Journal, vault, type Head } from './journal';
 import { PARTS, SETS, partsOf } from './parts';
@@ -27,7 +27,7 @@ const shelf = (() => {
 const safe = vault();
 const build = document.body.dataset.build ?? '';
 const QUEUE = 'mimei-debug-queue';
-const hunt = new Hunt(shelf);
+const hunt = new Hunt(shelf, () => (shelf ? Journal.list(shelf) : []));
 /** Which try of the hunt this page is. */
 const turn = q.has('hunt') ? Number(q.get('hunt')) : null;
 
@@ -48,9 +48,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   e.append(...kids);
   return e;
 };
+/** Also needed by a page that begins to draw by itself: without it the canvas has no size. */
+const dress = () => document.head.append(el('style', { textContent: CSS }));
 const page = (...kids: Child[]) => {
   document.title = '未明 - debug';
-  document.head.append(el('style', { textContent: CSS }));
+  dress();
   document.body.replaceChildren(el('main', { id: 'lab' }, ...kids));
 };
 const href = (o: Record<string, string>) => `${location.pathname}?debug${Object.entries(o).map(([k, v]) => `&${k}=${v}`).join('')}`;
@@ -136,13 +138,13 @@ const chase = () => {
 /** Where the hunt has got to. */
 function hunting(lost: boolean) {
   const { next } = hunt;
-  const told = shelf ? hunt.text(Journal.list(shelf)) : '';
+  const told = shelf ? hunt.text() : '';
   const pre = el('pre', { textContent: told });
   const b: HTMLButtonElement = button('調査の結果をコピー', () => void copy(b, told, pre), next === null ? 'go' : '');
   const some = hunt.runs.length > 0;
   return el('div', {},
     el('h2', { textContent: `調査: ${HUNT.name}（${next ?? HUNT.tries.length} / ${HUNT.tries.length}）` }),
-    el('p', { textContent: next === null ? '全部終わりました。結果をコピーしてください。' : `次は「${HUNT.tries[next][0]}」。1つ約25秒で、描けたら自動で次へ進みます。落ちたら、ブラウザを完全に終了し、このページを開いて「続ける」を押してください。` }),
+    el('p', { textContent: next === null ? '全部終わりました。結果をコピーしてください。' : `次は「${HUNT.tries[next].label}」。1つ約25秒で、描けたら自動で次へ進みます。落ちたら、ブラウザを完全に終了し、このページを開いて「続ける」を押してください。` }),
     ...(lost && next !== null ? [el('p', { className: 'warn', textContent: 'まだブラウザを完全に終了していなければ、先に終了してください。' })] : []),
     el('div', {}, ...(next === null ? [] : [button(some ? '続ける' : '調査を始める', chase, 'go')]), ...(some ? [b, button('最初からやり直す', () => {
       hunt.again();
@@ -230,11 +232,12 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
   const quality = qualityOf('full');
   const direct = q.get('pipe') === 'direct';
   const book = new Journal(shelf, name, location.search, build, safe);
+  dress();
   const canvas = el('canvas', { id: 'bench' });
   const state = el('div', { id: 'state' });
   document.body.replaceChildren(canvas, state);
   if (turn !== null) hunt.begin(turn, book.id);
-  const say = (s: string) => (state.textContent = `${turn === null ? name : `${turn + 1} / ${HUNT.tries.length}　${HUNT.tries[turn]?.[0]}`}\n${s}`);
+  const say = (s: string) => (state.textContent = `${turn === null ? name : `${turn + 1} / ${HUNT.tries.length}　${HUNT.tries[turn]?.label}`}\n${s}`);
   book.facts({ device: about(), picture: { ...quality, pipe: direct ? 'direct' : 'common' }, features: { ...gpu }, leftOut: [...wish.off] });
 
   let bench: Bench | null = null;
@@ -311,6 +314,11 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
       return list.filter((o) => names.some((n) => nameOf(o).endsWith(`-${n}`)));
     };
     for (const how of ['dull', 'plain'] as const) for (const o of named(how)) simpler(o, how);
+    for (const [piece, way] of (q.get('alter') ?? '').split(',').filter(Boolean).map((k) => k.split(':'))) {
+      const some = list.filter((o) => nameOf(o).endsWith(`-${piece}`));
+      if (!some.length) throw new Error(`alter: no ${piece}`);
+      for (const o of some) alter(o, way);
+    }
     /** Only these are drawn at all. */
     const shown = q.has('show') ? { of: new Set<Object3D>(list), now: new Set<Object3D>(named('show')) } : null;
     probe.alone = shown;
