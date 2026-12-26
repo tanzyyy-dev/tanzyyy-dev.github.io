@@ -3,7 +3,7 @@ import { qualityOf } from '../core/engine';
 import { asked, gpu, settle } from '../core/gpu';
 import { Bench, VIEWS, type Thing, type Which } from './bench';
 import { about } from './follow';
-import { alter, Hunt, HUNT, simpler } from './hunt';
+import { alter, Hunt, HUNT, reform, simpler } from './hunt';
 import { drawn, estimate, inspect, nameOf, type Drawn } from './inspect';
 import { Journal, vault, type Head } from './journal';
 import { PARTS, SETS, partsOf } from './parts';
@@ -141,7 +141,7 @@ function hunting(lost: boolean) {
   const told = shelf ? hunt.text() : '';
   const pre = el('pre', { textContent: told });
   const b: HTMLButtonElement = button('調査の結果をコピー', () => void copy(b, told, pre), next === null ? 'go' : '');
-  const some = hunt.runs.length > 0;
+  const some = hunt.begun;
   return el('div', {},
     el('h2', { textContent: `調査: ${HUNT.name}（${next ?? HUNT.tries.length} / ${HUNT.tries.length}）` }),
     el('p', { textContent: next === null ? '全部終わりました。結果をコピーしてください。' : `次は「${HUNT.tries[next].label}」。1つ約25秒で、描けたら自動で次へ進みます。落ちたら、ブラウザを完全に終了し、このページを開いて「続ける」を押してください。` }),
@@ -314,11 +314,12 @@ async function run(name: string, parts: NonNullable<ReturnType<typeof partsOf>>)
       return list.filter((o) => names.some((n) => nameOf(o).endsWith(`-${n}`)));
     };
     for (const how of ['dull', 'plain'] as const) for (const o of named(how)) simpler(o, how);
-    for (const [piece, way] of (q.get('alter') ?? '').split(',').filter(Boolean).map((k) => k.split(':'))) {
+    for (const [key, change] of [['alter', alter], ['form', reform]] as const) for (const [piece, way] of (q.get(key) ?? '').split(',').filter(Boolean).map((k) => k.split(':'))) {
       const some = list.filter((o) => nameOf(o).endsWith(`-${piece}`));
-      if (!some.length) throw new Error(`alter: no ${piece}`);
-      for (const o of some) alter(o, way);
+      if (!some.length) throw new Error(`${key}: no ${piece}`);
+      for (const o of some) change(o, way);
     }
+    for (const o of named('last')) o.renderOrder = 9;
     /** Only these are drawn at all. */
     const shown = q.has('show') ? { of: new Set<Object3D>(list), now: new Set<Object3D>(named('show')) } : null;
     probe.alone = shown;
