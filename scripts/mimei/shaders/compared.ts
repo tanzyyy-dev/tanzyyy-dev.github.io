@@ -54,8 +54,6 @@ export const LAB: Condition[] = [
   { name: 'varyings', query: `${S}&alter=mouth:varyings`, beside: S, changes: [[MOUTH, /^fragment$/]], follows: [LESS] },
   { name: 'uniforms', query: `${S}&alter=mouth:uniforms`, beside: S, changes: [[MOUTH, /^fragment$/]], follows: [LESS] },
   { name: 'discard', query: `${S}&alter=mouth:discard`, beside: S, changes: [[MOUTH, /^fragment$/]], follows: [LESS] },
-  // Only the text of both shaders: what they are given stays the same.
-  { name: 'own', query: `${S}&alter=hood:own,mouth:own`, beside: S, changes: [[HOOD, /^fragment$/], [MOUTH, /^fragment$/]] },
   { name: 'fence', query: 'fence=0' },
   // Without samples the hair cannot fade by covering some of them, so its shader changes too: with hair this is NOT one condition.
   { name: 'samples', query: 'off=samples', changes: [[/./, /^samples$/], [/hair/, /^fragment$/], [/hair/, /^state coverage$/]] },

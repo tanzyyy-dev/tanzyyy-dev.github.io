@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { differ, judge, LAB, type Condition, type Draw } from '../scripts/mimei/shaders/compared';
-import { altered, FORMS, HUNT, WAYS } from '../src/mimei/debug/hunt';
+import { FORMS, HUNT, WAYS } from '../src/mimei/debug/hunt';
 
 const draw = (name: string, more: Draw = {}): Draw => ({ name, target: 'target', viewport: '0,0,8,8', samples: '4', vertex: 'v', fragment: 'f', count: '6', ...more });
 const picture = () => [draw('face-hood'), draw('face-mouth'), draw('Mesh1', { target: 'screen' })];
@@ -33,16 +33,4 @@ test('museum: every condition of the hunt is among those that are checked', () =
   for (const f of Object.keys(FORMS)) assert.ok(checked.includes(`form=hood:${f}`), f);
   // These three were only used by hunts that are over.
   for (const w of Object.keys(WAYS)) assert.ok(checked.includes(`:${w}`) || ['index', 'fwidth', 'noise'].includes(w), w);
-});
-
-test('museum: `own` gives every call its own copy, also of what calls it in turn, and changes nothing else', () => {
-  const s = altered(`vec3 atmosphere(vec3 d) { if (d.y > 0.0) { return d; } return -d; }
-vec3 sky(vec3 n) { return atmosphere(n) + atmosphere(-n); }
-void main() { c = sky(a) + sky(b) + atmosphere(e); }`, 'own');
-  assert.equal(s.match(/vec3 atmosphere_\d\(vec3 d\) \{ if \(d\.y > 0\.0\) \{ return d; \} return -d; \}/g)?.length, 5);
-  const calls = [...s.matchAll(/(?<!vec3 )\b(atmosphere|sky)_\d\(/g)].map((m) => m[0]);
-  assert.equal(calls.length, 7);
-  assert.equal(new Set(calls).size, 7, 'nobody shares one');
-  assert.ok(!/\b(atmosphere|sky)\(/.test(s));
-  assert.throws(() => altered('void main() {}', 'own'));
 });

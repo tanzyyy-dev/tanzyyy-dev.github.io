@@ -24,7 +24,7 @@ const steps: [name: string, command: string, args: string[]][] = [
   ['deployment', process.execPath, ['--test', 'tests/deployment.test.mjs']],
   ['types', 'npx', ['tsc', '--noEmit']],
   ['build', 'npm', ['run', 'build']],
-  ...(audit ? [['shaders', 'npm', ['run', 'mimei:audit']] as [string, string, string[]]] : []),
+  ...(audit ? [['shaders', 'npm', ['run', 'mimei:audit']], ['calls', 'npm', ['run', 'mimei:calls']]] as [string, string, string[]][] : []),
 ];
 const told: string[] = [];
 let failed = false;
@@ -38,6 +38,6 @@ for (const [name, command, args] of steps) {
     break;
   }
 }
-if (!audit) told.push('not needed  shaders  (nothing the museum draws with has changed)');
+if (!audit) told.push('not needed  shaders, calls  (nothing the museum draws with has changed)');
 console.log(`\nLocal CI of ${git('rev-parse', '--short', 'HEAD')}${open ? ' WITH CHANGES THAT ARE NOT COMMITTED' : ''}\n${told.join('\n')}`);
 process.exitCode = failed ? 1 : 0;

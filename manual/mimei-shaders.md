@@ -19,6 +19,8 @@ A shader that compiles is not thereby correct. GLSL ES 3.00 leaves the result of
 | `if (varying) x = texture(…)`, `if (varying) w = fwidth(…)` | reckon first, choose afterwards; or `textureLod` | differences between pixels are undefined where not all of them pass (8.8, 8.9) |
 | `discard` or `return` before a derivative or a `texture` | at the end of `main` | the same |
 
+Correct is not always enough. A long function that a shader calls from several places is kept once by the compiler and jumped to; on the A16 of an iPad pictures with such jumps in two surfaces were lost, and never without them. `core/apart.ts` therefore gives every place its own copy of the functions named in `LONG`, for every material, before it is compiled. Write them as usual.
+
 `unit`, `sq` and `angle` are in `src/mimei/core/safe.ts`. They come with `GLSL`; a shader without it begins with `${SAFE}`.
 
 - What arrives between corners is not bounded by the corners: with several samples to a pixel its middle can lie outside of the triangle. A varying is limited where it is used, even if every corner keeps to the limits. Only `flat` and `centroid` are safe from this.
@@ -35,6 +37,7 @@ A shader that compiles is not thereby correct. GLSL ES 3.00 leaves the result of
   - watches WebGL (`shaders/guard.ts`): buffers, indices, strides, numbers that are none, completeness of textures and targets, feedback loops, errors;
   - names every shader of the source that was never drawn with, even if it was compiled;
   - puts on, builds and leaves everything six times (`again`): not every round may leave something more on the graphics card.
+- `npm run mimei:calls` compiles the shaders the audit has met for the chips of iPads with Apple's own compiler and fails if a function is still jumped to: enter it in `LONG`. It needs Xcode's Metal toolchain and says so if that is missing.
 - `--ways light,safe` goes the remaining ways of `core/gpu.ts`, `--engine firefox` or `webkit` takes another browser, `--tours` only some scenes. A new scene or material has to come up in `shaders/tour.ts`.
 - `npm run mimei:compare -- --before <old copy>` compares the same moments of all scenes pixel by pixel with an older copy of the repository.
 - `npm run ci` runs the audit on your own computer whenever something changed that the museum draws with. GitHub Actions does not run it: without a graphics card it takes more than twenty minutes.

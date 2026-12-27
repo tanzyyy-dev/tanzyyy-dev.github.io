@@ -152,6 +152,8 @@ const way = (k: number) => async () => {
   const s = w.mimei.stage as Any;
   await dawned();
   const go = await built<() => Promise<void>>(`way ${k} is built`, s.lanterns.ways[k - 1].load());
+  // It begins with its music: how long that takes to arrive is chance too.
+  if (w.still && k === 4) await s.sound.load('parade');
   await until(`way ${k} is entered`, go());
   await run(`way ${k}`, 6);
   // What follows is begun by touching, or by the button that is asked with.

@@ -14,6 +14,7 @@
     "postbuild": "tsx scripts/verify-output.ts",
     "mimei:bake": "tsx scripts/mimei/bake.ts",
     "mimei:audit": "tsx scripts/mimei/audit.ts",
+    "mimei:calls": "tsx scripts/mimei/calls.ts",
     "mimei:compare": "tsx scripts/mimei/compare.ts",
     "mimei:lives": "tsx scripts/mimei/lives.ts",
     "mimei:lab": "tsx scripts/mimei/lab.ts"
