@@ -129,7 +129,9 @@ export class Small {
     const { push, outline } = this.form ?? { push: null, outline: null };
     const at = (p: readonly number[]) => [...pushed(p, push)] as [number, number, number];
     const balls = this.glance.own.uBalls.value.map((b) => b.toArray() as [number, number, number]);
-    const knot = pin === 'none' ? [] : outline ? pushed(this.combed!.knot, outline) : this.combed!.knot;
+    // It sits on the hairstyle, not on the short locks that lie under it.
+    const over = pin === 'none' ? [] : this.combed!.knot.subarray(0, (this.combed!.above ?? Infinity) * 3);
+    const knot = outline ? pushed(over, outline) : over;
     const rest = {
       eyes: [balls[0], balls[1]] as [[number, number, number], [number, number, number]],
       nose: at(PLACES.nose), temple: at(PLACES.temple), ear: at(PLACES.ear), behind: at(PLACES.behind), lobe: at(PLACES.lobe),

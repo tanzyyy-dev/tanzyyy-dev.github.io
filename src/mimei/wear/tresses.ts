@@ -19,6 +19,8 @@ export interface Tresses {
   wide: number;
   /** How much wider a lock is at each knot, where it has to cover more. */
   spread?: Float32Array;
+  /** How many knots belong to the hairstyle itself; those after them only cover the skin. */
+  above?: number;
 }
 const step = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a));
@@ -432,7 +434,119 @@ export function comb(hair: Looks['hair'], own: Tresses, far: Skull, solid: Skull
   const round = mantle(solid);
   const t = fine(style(hair, own, far, round, few), few > 1 ? 18 : 26);
   // A braid has been laid over them already, and would be pressed flat.
-  return deepen(hair === 'braid' ? t : gather(drape(t, round), hair));
+  const laid = hair === 'braid' ? t : drape(t, round);
+  return deepen(under(gather(laid, hair), laid, own, far, few));
+}
+
+/**
+ * The skin of the head never shows: wherever a hairstyle is thin, at a parting,
+ * on the crown, over the temples, short locks are laid under it until enough of
+ * them lie on one another. They run the way the hair above them runs.
+ */
+const ENOUGH = 11;
+const BROAD = 1.5;
+function under(t: Tresses, flow: Tresses, own: Tresses, far: Skull, few: number): Tresses {
+  const m = t.knots;
+  const size = ACROSS * UP;
+  let run = new Float32Array(size * 3);
+  for (let i = 0; i < flow.knot.length / 3; i++) {
+    if (i % m > m - 3) continue;
+    const [a, b] = [i * 3, i * 3 + 3];
+    const p: P = [flow.knot[a] - C[0], flow.knot[a + 1] - C[1], flow.knot[a + 2] - C[2]];
+    const r = hypot(...p);
+    if (r > far([flow.knot[a], flow.knot[a + 1], flow.knot[a + 2]]) + 0.022) continue;
+    const n = cell(p, r) * 3;
+    for (let c = 0; c < 3; c++) run[n + c] += flow.knot[b + c] - flow.knot[a + c];
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const was = run;
+    run = was.map((v, k) => {
+      const [c, n] = [k % 3, floor(k / 3)];
+      const [i, j] = [n % ACROSS, floor(n / ACROSS)];
+      const at = (x: number, y: number) => was[(((x + ACROSS) % ACROSS) + ACROSS * clamp(y, 0, UP - 1)) * 3 + c];
+      return 0.4 * v + 0.15 * (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1));
+    });
+  }
+  const r = mulberry(53);
+  const roots = Array.from({ length: own.knot.length / 3 / own.knots }, (_, i) => own.knot.subarray(i * own.knots * 3, i * own.knots * 3 + 3));
+  const knot: number[] = [];
+  const glow: number[] = [];
+  // How many hairs lie on one another, on a map on which every field is as large as any other.
+  const [SIDE, FIELD] = [52, 0.07];
+  const cover = new Float32Array(SIDE * SIDE);
+  const field = ([x, y, z]: P) => {
+    const k = sqrt(2 / (1.001 + y)) / FIELD;
+    return clamp(floor(x * k + SIDE / 2), 1, SIDE - 2) + SIDE * clamp(floor(z * k + SIDE / 2), 1, SIDE - 2);
+  };
+  const lay = (from: ArrayLike<number>, i: number, k: number, wide: number) => {
+    const p: P = [from[i] - C[0], from[i + 1] - C[1], from[i + 2] - C[2]];
+    const r = hypot(...p);
+    if (r > 0.135) return;
+    // At its root and its end a lock is thin.
+    const full = step(0.04, 0.14, k) * step(1, 0.7, k);
+    cover[field([p[0] / r, p[1] / r, p[2] / r])] += (1.7 * wide * full * hypot(from[i + 3] - from[i], from[i + 4] - from[i + 1], from[i + 5] - from[i + 2])) / (FIELD * r) ** 2;
+  };
+  for (let i = 0; i < t.knot.length / 3; i++) if (i % m < m - 1) lay(t.knot, i * 3, (i % m) / (m - 1), t.wide);
+  const lying = (d: P) => {
+    const n = field(d);
+    let all = 0;
+    for (const j of [-SIDE, 0, SIDE]) for (const i of [-1, 0, 1]) all += cover[n + i + j];
+    return all / 9;
+  };
+  for (let i = 0; i < 14000; i++) {
+    // Anywhere on the upper part of a ball.
+    const [y, a] = [1 - 1.5 * r(), 2 * PI * r()];
+    const w = sqrt(max(0, 1 - y * y));
+    const d: P = [sin(a) * w, y, cos(a) * w];
+    if (lying(d) > ENOUGH) continue;
+    // Not on the brow, the neck and the ears, in front of which it stops.
+    const ear = (q: P) => abs(q[0]) > 0.052 && q[1] < 0.008 && q[2] > -0.018 && q[2] < 0.060;
+    const face = (q: P) => q[2] - 0.55 * max(0, q[1]);
+    if (face(d) > 0.37) continue;
+    const skin = far([C[0] + d[0], C[1] + d[1], C[2] + d[2]]);
+    const from: P = [C[0] + d[0] * skin, C[1] + d[1] * skin, C[2] + d[2] * skin];
+    if ((y < 0.22 || face(d) > 0.36) && !roots.some((q) => hypot(q[0] - from[0], q[1] - from[1], q[2] - from[2]) < 0.014)) continue;
+    const [u, long] = [r(), 0.045 + 0.035 * r()];
+    const way = (p: P): P => {
+      const q: P = [p[0] - C[0], p[1] - C[1], p[2] - C[2]];
+      const n = cell(q, hypot(...q)) * 3;
+      return unit([run[n], run[n + 1], run[n + 2]]);
+    };
+    // Where the hair parts nothing would lie, for there all of it only begins: so it begins on the other side.
+    const [first, over] = [way(from), 0.026 * r()];
+    let p: P = [from[0] - first[0] * over, from[1] - first[1] * over, from[2] - first[2] * over];
+    const line: P[] = [];
+    for (let s = 0; s < long + over; s += 0.005) {
+      const q: P = [p[0] - C[0], p[1] - C[1], p[2] - C[2]];
+      const v = s < over ? first : way(p);
+      const next: P = [q[0] + v[0] * 0.005, q[1] + v[1] * 0.005, q[2] + v[2] * 0.005];
+      const l = hypot(...next);
+      if (face([next[0] / l, next[1] / l, next[2] / l]) > 0.40 || next[1] < -0.05 || ear(next)) {
+        if (s > over) break;
+        p = [C[0] + next[0], C[1] + next[1], C[2] + next[2]];
+        continue;
+      }
+      const to = far([C[0] + next[0], C[1] + next[1], C[2] + next[2]]) + 0.0012 + 0.0018 * u;
+      p = [C[0] + (next[0] * to) / l, C[1] + (next[1] * to) / l, C[2] + (next[2] * to) / l];
+      line.push(p);
+    }
+    if (line.length < 5) continue;
+    const own_ = even(line, m);
+    const flat = own_.flat();
+    for (let k = 0; k < m - 1; k++) lay(flat, k * 3, k / (m - 1), t.wide * BROAD);
+    for (const q of own_) {
+      knot.push(...q);
+      glow.push(150 + 80 * u);
+    }
+  }
+  const join = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+    const all = new Float32Array(a.length + b.length);
+    all.set(a);
+    all.set(b, a.length);
+    return all;
+  };
+  const spread = t.spread && join(t.spread, new Float32Array(glow.length).fill(BROAD));
+  return { ...t, knot: join(t.knot, knot), glow: Uint8Array.from(join(t.glow, glow)), spread, above: t.knot.length / 3 };
 }
 
 /** How hair of this style holds together: how many locks make a strand, how closely they join at its end, how much shorter some are. */
@@ -459,6 +573,8 @@ function gather(t: Tresses, hair: Looks['hair']): Tresses {
   // Over the brow the strands are small, and keep to themselves.
   const brow = free.map((i) => fringe([from[at(i, 0)], from[at(i, 0) + 1], from[at(i, 0) + 2]]) && from[at(i, m - 1) + 1] > -0.05);
   const heads = free.map((i, q) => ({ i, brow: brow[q] })).filter((h) => r() < (h.brow ? 0.13 : 1 / many)).map((h) => ({ ...h, tight: close * (0.55 + 0.65 * r()), short: (h.brow ? 0.10 : uneven) * r() ** 1.6 }));
+  // On the crown they lie side by side; only further down do they part.
+  const apartAt = (i: number, k: number) => (hair === 'short' ? 1 : step(0.055, -0.01, from[at(i, k) + 1]));
   const knot = from.slice();
   const line = new Float32Array(m * 3);
   if (heads.length) for (const [q, i] of free.entries()) {
@@ -471,7 +587,7 @@ function gather(t: Tresses, hair: Looks['hair']): Tresses {
     }
     const long = 1 - to.short - (brow[q] ? 0.10 : uneven * 0.45) * r() ** 2;
     const tight = min(0.93, to.tight * (0.75 + 0.35 * r())) * step(0.075, 0.035, near);
-    for (let k = 0; k < m; k++) for (let c = 0; c < 3; c++) line[k * 3 + c] = from[at(i, k) + c] + (from[at(to.i, k) + c] - from[at(i, k) + c]) * tight * step(0.12, 1, k / (m - 1));
+    for (let k = 0; k < m; k++) for (let c = 0; c < 3; c++) line[k * 3 + c] = from[at(i, k) + c] + (from[at(to.i, k) + c] - from[at(i, k) + c]) * tight * step(0.12, 1, k / (m - 1)) * apartAt(i, k);
     for (let k = 0; k < m; k++) {
       const x = k * long;
       const j = min(m - 2, floor(x));

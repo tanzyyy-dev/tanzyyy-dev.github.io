@@ -30,7 +30,7 @@ export interface Rest {
   tied: P | null;
 }
 /** Where they are on the head as it was made. */
-export const PLACES = { nose: [0, -0.003, 0.022], temple: [0.070, 0.004, -0.040], ear: [0.0785, 0.007, -0.060], behind: [0.0800, -0.020, -0.090], lobe: [0.0805, -0.0425, -0.0600] } satisfies Record<string, P>;
+export const PLACES = { nose: [0, -0.003, 0.022], temple: [0.070, 0.004, -0.040], ear: [0.0785, 0.007, -0.060], behind: [0.0800, -0.020, -0.090], lobe: [0.0716, -0.0470, -0.0627] } satisfies Record<string, P>;
 /** The middle of the skull, as in tresses.ts. */
 const SKULL: P = [0, 0, -0.085];
 
@@ -242,33 +242,37 @@ export function specs(kind: Exclude<Looks['specs'], 'none'>, r: Rest): { frame: 
 /* ------------------------------------------------------------- the ears */
 
 const ring = (c: P, r: number, n: number, on: (x: number, y: number) => P) => Array.from({ length: n + 1 }, (_, i) => add(c, on(cos((i / n) * 2 * PI) * r, sin((i / n) * 2 * PI) * r)));
+/** The lobe looks forwards and outwards, seen from above. */
+const LOBE = [0.655, 0.755] as const;
 export function earrings(kind: Exclude<Looks['ring'], 'none'>, r: Rest): Piece {
   const s = new Smith();
   for (const side of [1, -1]) {
     const lobe: P = [side * r.lobe[0], r.lobe[1], r.lobe[2]];
-    const outer = (d: number, y = 0, z = 0): P => [lobe[0] + side * d, lobe[1] + y, lobe[2] + z];
+    /** Away from the lobe, up, and along it. */
+    const outer = (d: number, y = 0, l = 0): P => [lobe[0] + side * (LOBE[0] * d - LOBE[1] * l), lobe[1] + y, lobe[2] + LOBE[1] * d + LOBE[0] * l];
     s.hook = null;
     s.stuff = STUFF.fit;
     if (kind === 'pearl') {
       s.ball(outer(0.0002), 0.0022);
       s.stuff = STUFF.gem;
-      s.ball(outer(0.0030, -0.0006, 0.0014), 0.0043, undefined, 18);
+      s.ball(outer(0.0034, -0.0004), 0.0043, undefined, 18);
       continue;
     }
     if (kind === 'stone') {
-      s.wire(ring(outer(0.0016), 0.0032, 20, (x, y) => [side * -0.25 * x, y, x]), 0.0007);
+      s.wire(ring(outer(0.0012), 0.0032, 20, (x, y) => [side * LOBE[1] * x, y, -LOBE[0] * x]), 0.0007);
       s.stuff = STUFF.gem;
-      s.ball(outer(0.0016), [0.0022, 0.0029, 0.0029], undefined, 8);
+      s.ball(outer(0.0014), 0.0028, undefined, 8);
       continue;
     }
     // Everything else hangs from a small stud and swings.
     s.ball(outer(0.0010), 0.0014, undefined, 10);
     s.hook = lobe;
-    const down = (y: number): P => outer(0.0022, -y, 0.0004);
+    const down = (y: number): P => outer(0.0022, -y);
     const chain = (to: number) => s.wire(Array.from({ length: 9 }, (_, i) => down((to * i) / 8)), (t) => 0.00042 + 0.00018 * sin(t * 8 * PI), 0.00042, false, [0, 0, 1], 5);
     if (kind === 'hoop') {
       s.stuff = STUFF.gem;
-      s.wire(ring(outer(0.0018, -0.0125), 0.0128, 40, (x, y) => [side * -0.18 * x, y, x]), 0.0010);
+      // It goes through the lobe from the front to the back.
+      s.wire(ring(outer(0.0035, -0.0118), 0.0126, 40, (x, y) => [side * LOBE[0] * x, y, LOBE[1] * x]), 0.0010);
     } else if (kind === 'drop') {
       chain(0.014);
       s.stuff = STUFF.gem;

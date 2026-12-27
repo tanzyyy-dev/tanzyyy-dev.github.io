@@ -667,6 +667,29 @@ test('visitor: every hairstyle can be combed over every garment', () => {
   }
 });
 
+test('visitor: no hairstyle shows the skin of the head, and earrings are in the ears', () => {
+  const b = zlib.gunzipSync(fs.readFileSync('public/mimei/face/whole.bin'));
+  const { meta, f } = decode<{ knots: number }>(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer);
+  const [x, y, z] = PLACES.lobe;
+  let near = Infinity;
+  for (let i = 0; i < f.at.length; i += 3) near = Math.min(near, Math.hypot(f.at[i] - x, f.at[i + 1] - y, f.at[i + 2] - z));
+  assert.ok(near < 0.002, `${near} from the lobe`);
+  const own: Tresses = { knot: f.knot as Float32Array, glow: f.glow as Uint8Array, knots: meta.knots, wide: 0.0026 };
+  const { far } = skull(f.at, f.tri, own);
+  for (const hair of me.LOOKS.hair) {
+    const t = comb(hair, own, far, () => 1);
+    // Down the middle from the brow to the back of the head, and over both temples.
+    for (const d of [[0, 1, 0.3], [0, 1, 0], [0, 1, -0.4], [0, 0.8, -0.8], [0.5, 0.75, 0.3], [-0.5, 0.75, 0.3]]) {
+      const l = Math.hypot(...d);
+      const r = far([d[0] / l, d[1] / l, d[2] / l - 0.085]);
+      const p = [(d[0] / l) * r, (d[1] / l) * r, (d[2] / l) * r - 0.085];
+      const locks = new Set<number>();
+      for (let i = 0; i < t.knot.length; i += 3) if (Math.hypot(t.knot[i] - p[0], t.knot[i + 1] - p[1], t.knot[i + 2] - p[2]) < 0.016) locks.add(Math.floor(i / 3 / t.knots));
+      assert.ok(locks.size >= 25, `${hair}: ${locks.size} locks at ${d}`);
+    }
+  }
+});
+
 test('visitor: glasses, earrings and what is worn in the hair fit every face', () => {
   // Whoever chooses a colour or something that a hood hides gets to see it; glasses are worn under the hood.
   assert.equal(me.changed(me.FIRST, 'specs', 'cat').wear, 'cloak');
