@@ -33,14 +33,12 @@ export const gpuOf = (level: Level): Gpu => (level === 'compat' || level === 'sa
 
 /**
  * One picture for every device: the one of computers, with the fine face in the
- * finale, and nothing that lowers it by itself. While `everywhere` is false only
- * the development server and `?debug` show it, because on iPads the picture
- * still brings the browser down and the reason is not known. Once a real iPad
- * has borne it, set it to true and take out what then no longer has a use:
- * levels, `endingOf`, `share`, `pace`, `coat`, `doubt` and `trial.ts`.
+ * finale, and nothing that lowers it by itself. A real iPad (A16) has borne it.
+ * Set to false, visitors get the older ways by device again; `?current` shows
+ * these on the development server, so that they can still be checked.
  */
-export const everywhere = false;
-export const commonFor = (a: Pick<Asked, 'debug' | 'current'>, dev = !!import.meta.env?.DEV) => everywhere || a.debug || (dev && !a.current);
+export const everywhere = true;
+export const commonFor = (a: Pick<Asked, 'debug' | 'current'>, dev = !!import.meta.env?.DEV) => a.debug || (dev ? !a.current : everywhere);
 /** Settled together with `gpu`. */
 export const rule = { common: false, /** Second at which the finale begins, for whoever looks for a fault in its end. */ from: 0 };
 
