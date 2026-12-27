@@ -25,10 +25,11 @@ test('museum: the common picture is the same for every device, after any fall an
   }
 });
 
-test('museum: visitors get the common picture only once it has been switched on for everybody', () => {
-  assert.equal(commonFor(asked('?gpu=full&on=half'), false), everywhere, 'nothing else in an address may ask for it');
+test('museum: visitors get the common picture, and the switch alone decides it', () => {
+  assert.ok(everywhere);
+  for (const q of ['', '?current', '?gpu=full&on=half']) assert.equal(commonFor(asked(q), false), everywhere, 'nothing in an address changes it');
   assert.ok(commonFor(asked('?debug'), false));
-  assert.ok(commonFor(asked(''), true) && (everywhere || !commonFor(asked('?current'), true)), 'the development server shows both');
+  assert.ok(commonFor(asked(''), true) && !commonFor(asked('?current'), true), 'the development server shows both');
 });
 
 function shelf() {
