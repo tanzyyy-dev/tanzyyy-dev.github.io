@@ -7,7 +7,7 @@ import { Score } from './core/score';
 import { Sound } from './core/sound';
 import { Watch } from './core/watch';
 import { shared } from './core/shared';
-import { again, blank, debugging, evening, forget, load, loadSettings, store, storeSettings } from './core/state';
+import { again, blank, debugging, dressing, evening, forget, load, loadSettings, store, storeSettings } from './core/state';
 import { Stage } from './stage';
 import { lightmap } from './world/lightmap';
 import { createInscriptions } from './world/script';
@@ -297,7 +297,10 @@ async function boot() {
     s.rig.cut();
   }
   s.engine.fade = 0;
-  void s.director.to(2.4, (v) => (s.engine.fade = v * v * (3 - 2 * v)));
+  void s.director.to(2.4, (v) => {
+    // Straight into a room, the picture is already going dark again.
+    if (!dressing || !s.walking) s.engine.fade = v * v * (3 - 2 * v);
+  });
   let last = performance.now();
   let looked = 0;
   s.engine.gl.setAnimationLoop((now: number) => {
@@ -321,7 +324,7 @@ async function boot() {
     if (e.persisted && !broken) location.reload();
   });
   if (wish.trial) void examine(s);
-  else ui.ready(!!saved?.path.length);
+  else ui.ready(!!saved?.path.length, dressing ? t.into(t.dress.place) : undefined);
   document.body.dataset.ready = '1';
   // Sunlight is only needed much later.
   void lightmap('b', small).then((b) => {
@@ -358,6 +361,7 @@ async function begin(fresh: boolean) {
   ui.enter();
   s.rig.view = null;
   s.begin();
+  if (dressing) void s.lanterns.straight(2);
   trail?.begin(s);
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch) ui.touch();

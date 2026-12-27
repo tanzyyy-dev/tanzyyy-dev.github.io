@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { Ground } from '../src/mimei/core/ground';
 import { Player } from '../src/mimei/core/player';
 import { LOOPS } from '../src/mimei/core/sound';
-import { evening, load } from '../src/mimei/core/state';
+import { dressed, evening, load } from '../src/mimei/core/state';
 import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
 import { mould, pushed } from '../src/mimei/face/mould';
 import { decode } from '../src/mimei/face/packed';
@@ -372,6 +372,11 @@ test('museum: the last minutes of the night can be opened again without a visit'
   const morning = evening(null, true);
   assert.ok(morning.done && morning.pup && morning.awake.length === 6);
   assert.equal(evening({ ...morning, sea: 5 }, true).sea, 5);
+  // From the dressing room only the looks come back, and only to a visit that has seen the morning.
+  const mine = { ...me.FIRST, lens: 'violet' as const };
+  assert.deepEqual(dressed(real, { ...morning, me: mine, steps: 99 }), { ...real, me: mine, dog: undefined });
+  assert.equal(dressed(fresh, { ...morning, me: mine }), null);
+  assert.equal(dressed(null, { ...morning, me: mine }), null);
 });
 
 test('museum: both languages say the same things', () => {

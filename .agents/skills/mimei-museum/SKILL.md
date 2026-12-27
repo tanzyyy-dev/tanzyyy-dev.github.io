@@ -144,6 +144,7 @@ Every device is to get the same picture, the one made for computers. A crash is 
 ## Verification
 
 - `/mimei/#morning` opens the museum in the morning with the small dog; like `#dawn` it changes nothing in a remembered visit, so nothing met there is kept.
+- `/mimei/#dress` does the same and leads from the start button straight into the dressing room (`Lanterns.straight`). Only the looks chosen there are kept, and only for whoever has really brought the morning.
 - `/mimei/#dawn` opens the museum on the last minutes of the night, with the finale waiting at the table. A remembered visit is neither changed nor forgotten by it.
 
 - Run `npm test`, `npx tsc --noEmit` and `npm run build`; compare the built portfolio pages with the previous build to show they are unchanged.
