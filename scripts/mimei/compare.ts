@@ -6,7 +6,7 @@
  *     [--engine chromium] [--soft] [--size 960x540] [--limit 1] [--out dir]
  *
  * The old one is taken twice: what differs between those two is chance. Fails
- * if a picture differs on average by more than `limit` of 255 beyond that.
+ * if a picture differs on average by more than `limit` of 255 from both.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -75,9 +75,10 @@ async function main() {
     let far = 0;
     for (let i = 0; i < a.length; i++) {
       const chance = b[i] ? await apart(a[i].url, b[i].url) : 0;
-      const d = await apart(a[i].url, c[i].url);
+      // Where the old one differs from itself, the new one has to be like one of the two.
+      const d = Math.min(await apart(a[i].url, c[i].url), b[i] ? await apart(b[i].url, c[i].url) : Infinity);
       if (d > worst[0]) worst = [d, chance, a[i].name];
-      if (d <= chance + limit) continue;
+      if (d <= limit) continue;
       far++;
       for (const [who, l] of [['before', a[i]], ['now', c[i]]] as const) writeFileSync(join(dir, `${String(i).padStart(3, '0')} ${who}.png`), Buffer.from(l.url.split(',')[1], 'base64'));
     }

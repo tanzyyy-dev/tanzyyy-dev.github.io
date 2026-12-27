@@ -12,6 +12,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { together } from '../../src/mimei/core/apart';
 import { bundle, hashOf, launch, serve, stop } from './shaders/browser';
 import { broken, prove, written, type Told } from './shaders/judge';
 
@@ -90,7 +91,7 @@ function judge(told: Told[], wrong: string[]) {
   for (const s of broken(told)) wrong.push(s);
   console.log(`${pairs} pairs of shaders, ${checks} operations looked at, ${unproven.length} not proven`);
 
-  const sources = told.flatMap((t) => t.programs.flatMap((x) => (x.draws ? [t.shaders[x.v].source, t.shaders[x.f].source] : [])));
+  const sources = told.flatMap((t) => t.programs.flatMap((x) => (x.draws ? [t.shaders[x.v].source, t.shaders[x.f].source].map(together) : [])));
   let sites = 0;
   const missed: string[] = [];
   const look = (dir: string) => {

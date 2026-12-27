@@ -1,3 +1,4 @@
+import { apart } from './apart';
 import { AdditiveBlending, CustomBlending, ShaderMaterial, type IUniform } from 'three';
 import { apple, handheld, tablet, type Device } from './device';
 
@@ -133,18 +134,19 @@ export const plain = <M extends ShaderMaterial>(m: M) => {
 };
 let coated = false;
 /** From now on every material of the world is stored in eight bits. */
-function coat() {
-  if (coated) return;
-  coated = true;
-  ShaderMaterial.prototype.onBeforeCompile = function (this: ShaderMaterial, shader) {
-    if (this.userData.plain) return;
+const coat = () => (coated = true);
+/** What every material of the museum goes through before it is compiled, whichever way things are drawn. */
+ShaderMaterial.prototype.onBeforeCompile = function (this: ShaderMaterial, shader) {
+  if (coated && !this.userData.plain) {
     shader.uniforms.uGround_ = ground;
     shader.fragmentShader = bent(shader.fragmentShader, this.blending);
-  };
-  ShaderMaterial.prototype.customProgramCacheKey = function (this: ShaderMaterial) {
-    return `${this.userData.plain ? 'plain' : 'bent'}${this.blending}`;
-  };
-}
+  }
+  shader.vertexShader = apart(shader.vertexShader);
+  shader.fragmentShader = apart(shader.fragmentShader);
+};
+ShaderMaterial.prototype.customProgramCacheKey = function (this: ShaderMaterial) {
+  return coated ? `${this.userData.plain ? 'plain' : 'bent'}${this.blending}` : '';
+};
 
 /* ----------------------------------------------------------- decisions */
 
