@@ -21,6 +21,8 @@ const CASES: Record<string, [query: string, holds: (r: Any, base: Any) => boolea
   'the surfaces meet': ['scale=0.35', (r) => r.boxesMeet],
   'no samples': ['msaa=0', (r) => r.samples.drawn <= 1],
   'two samples': ['msaa=2', (r) => r.samples.drawn === 2],
+  'the long sky, called': [`${LIKE}&call=1`, (r, base) => r.picture !== base.picture],
+  'the long sky, written out': [`${LIKE}&call=2`, (r, base) => r.picture !== base.picture],
   'like the hood of the museum': [LIKE, (r) => Math.abs(r.measured.shell.area - 0.63) < 0.08 && Math.abs(r.measured.shell.xyCut - 550) < 90 && Math.abs(r.measured.shell.outside - 2843) < 300 && !r.measured.shell.nearCut],
 };
 (async () => {
@@ -45,6 +47,13 @@ const CASES: Record<string, [query: string, holds: (r: Any, base: Any) => boolea
       if (!well) process.exitCode = 1;
       console.log(`${well ? 'right' : 'WRONG'}  ${name}: ${tell(r)} ${JSON.stringify(r.errors ?? [])}`);
     }
+  }
+  if (!wish) {
+    // The two long skies differ in their text only.
+    const [a, b] = [await run(`${LIKE}&call=1`), await run(`${LIKE}&call=2`)];
+    const same = JSON.stringify(a.measured) === JSON.stringify(b.measured) && a.covered === b.covered;
+    if (!same) process.exitCode = 1;
+    console.log(`${same ? 'right' : 'WRONG'}  called or written out, the same surfaces; ${a.picture === b.picture ? 'every pixel the same' : 'pixels differ'}`);
   }
   await browser.close();
 })();

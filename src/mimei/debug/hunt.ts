@@ -151,7 +151,34 @@ export const WAYS: Record<string, [from: string | RegExp, to: string][]> = {
   uniforms: [[/void main\(\) \{[\s\S]*$/, 'void main() { outColor = vec4(uSunDir * uDawn + uLampColor * uLampPower + uChroma.xyz + uSunIn * uAmbient + uShow * 0.1, 1.0); }']],
   noise: [[/texture\(uNoise, (?:[^()]|\([^()]*\))*\)/g, 'vec4(0.5)']],
 };
+/**
+ * A function of its own for every place that calls it. The same is reckoned, but
+ * a compiler that keeps a long function called from several places as one, and
+ * jumps there, now has none to jump to.
+ */
+export function own(shader: string, names = ['sky', 'atmosphere']) {
+  let s = shader;
+  for (const name of names) {
+    const from = s.search(new RegExp(`\\bvec3 ${name}\\(vec3 \\w+\\) \\{`));
+    if (from < 0) continue;
+    let to = s.indexOf('{', from);
+    for (let deep = 0; ; to++) {
+      if (s[to] === '{') deep++;
+      if (s[to] === '}' && !--deep) break;
+    }
+    const body = s.slice(from, ++to);
+    let n = 0;
+    const rest = s.slice(to).replace(new RegExp(`\\b${name}\\(`, 'g'), () => `${name}_${n++}(`);
+    if (n) s = s.slice(0, from) + Array.from({ length: n }, (_, i) => body.replace(`${name}(`, `${name}_${i}(`)).join('\n') + rest;
+  }
+  return s;
+}
 export function altered(shader: string, way: string) {
+  if (way === 'own') {
+    const s = own(shader);
+    if (s === shader) throw new Error('own: nothing to replace');
+    return s;
+  }
   let s = shader;
   for (const [from, to] of WAYS[way] ?? []) {
     const now = s.replace(from, () => to);
