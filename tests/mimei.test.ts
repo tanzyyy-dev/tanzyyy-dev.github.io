@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { Ground } from '../src/mimei/core/ground';
 import { Player } from '../src/mimei/core/player';
 import { LOOPS } from '../src/mimei/core/sound';
-import { evening, load } from '../src/mimei/core/state';
+import { dressed, evening, load } from '../src/mimei/core/state';
 import { EDGE, HALLS, PILLAR, TOP, bed, course, floors, stands, walls } from '../src/mimei/deep/place';
 import { mould, pushed } from '../src/mimei/face/mould';
 import { decode } from '../src/mimei/face/packed';
@@ -18,6 +18,7 @@ import * as room from '../src/mimei/dress/place';
 import { PATTERNS, SOLID } from '../src/mimei/wear/cut';
 import * as me from '../src/mimei/wear/me';
 import { Figure } from '../src/mimei/world/figure';
+import { PLACES, earrings, pinned, specs, type Piece, type Rest } from '../src/mimei/wear/adorn';
 import { comb, skull, type Tresses } from '../src/mimei/wear/tresses';
 import { GATE, RING, SONGS, USUAL, lampAt, song, stoneAt } from '../src/mimei/song/songs';
 import { text } from '../src/mimei/ui/text';
@@ -371,6 +372,11 @@ test('museum: the last minutes of the night can be opened again without a visit'
   const morning = evening(null, true);
   assert.ok(morning.done && morning.pup && morning.awake.length === 6);
   assert.equal(evening({ ...morning, sea: 5 }, true).sea, 5);
+  // From the dressing room only the looks come back, and only to a visit that has seen the morning.
+  const mine = { ...me.FIRST, lens: 'violet' as const };
+  assert.deepEqual(dressed(real, { ...morning, me: mine, steps: 99 }), { ...real, me: mine, dog: undefined });
+  assert.equal(dressed(fresh, { ...morning, me: mine }), null);
+  assert.equal(dressed(null, { ...morning, me: mine }), null);
 });
 
 test('museum: both languages say the same things', () => {
@@ -499,8 +505,8 @@ test('visitor: whatever was remembered can be worn, has a name, and hair is neve
     assert.ok(worn(me.FIRST).length > 4);
   }
   for (const dye of me.LOOKS.dye) assert.ok(me.clothOf(me.changed(me.FIRST, 'dye', dye)).flat().every((v) => v > 0));
-  // Every look is chosen in one of the two panels; paint does not take the hood down, and the first face is bare.
-  assert.deepEqual([...me.WORN, ...me.PAINTED, ...me.FELT], me.TRAITS);
+  // Every look is chosen in one of the panels; paint does not take the hood down, and the first face is bare.
+  assert.deepEqual([...me.WORN, ...me.PAINTED, ...me.FELT, ...me.DECKED].sort(), [...me.TRAITS].sort());
   assert.equal(me.changed(me.FIRST, 'lips', 'red').wear, 'cloak');
   assert.deepEqual(me.painted(me.FIRST), [0, 0, 0, 0]);
   assert.deepEqual(new Figure().moves.uPaint.value.toArray(), [0, 0, 0, 0]);
@@ -658,6 +664,68 @@ test('visitor: every hairstyle can be combed over every garment', () => {
     const t = comb(hair, own, far, ([x, y, z]) => SOLID[wear](x * 1.06, 1.538 + y * 1.06, 0.066 + z * 1.06) / 1.06, 2);
     assert.ok(t.knot.length >= 100 * t.knots * 3 && t.glow.length * 3 === t.knot.length, `${hair} ${wear}`);
     for (const v of t.knot) assert.ok(Math.abs(v) < 0.6, `${hair} ${wear} ${v}`);
+  }
+});
+
+test('visitor: no hairstyle shows the skin of the head, and earrings are in the ears', () => {
+  const b = zlib.gunzipSync(fs.readFileSync('public/mimei/face/whole.bin'));
+  const { meta, f } = decode<{ knots: number }>(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer);
+  const [x, y, z] = PLACES.lobe;
+  let near = Infinity;
+  for (let i = 0; i < f.at.length; i += 3) near = Math.min(near, Math.hypot(f.at[i] - x, f.at[i + 1] - y, f.at[i + 2] - z));
+  assert.ok(near < 0.002, `${near} from the lobe`);
+  const own: Tresses = { knot: f.knot as Float32Array, glow: f.glow as Uint8Array, knots: meta.knots, wide: 0.0026 };
+  const { far } = skull(f.at, f.tri, own);
+  for (const hair of me.LOOKS.hair) {
+    const t = comb(hair, own, far, () => 1);
+    // Down the middle from the brow to the back of the head, and over both temples.
+    for (const d of [[0, 1, 0.3], [0, 1, 0], [0, 1, -0.4], [0, 0.8, -0.8], [0.5, 0.75, 0.3], [-0.5, 0.75, 0.3]]) {
+      const l = Math.hypot(...d);
+      const r = far([d[0] / l, d[1] / l, d[2] / l - 0.085]);
+      const p = [(d[0] / l) * r, (d[1] / l) * r, (d[2] / l) * r - 0.085];
+      const locks = new Set<number>();
+      for (let i = 0; i < t.knot.length; i += 3) if (Math.hypot(t.knot[i] - p[0], t.knot[i + 1] - p[1], t.knot[i + 2] - p[2]) < 0.016) locks.add(Math.floor(i / 3 / t.knots));
+      assert.ok(locks.size >= 25, `${hair}: ${locks.size} locks at ${d}`);
+    }
+  }
+});
+
+test('visitor: glasses, earrings and what is worn in the hair fit every face', () => {
+  // Whoever chooses a colour or something that a hood hides gets to see it; glasses are worn under the hood.
+  assert.equal(me.changed(me.FIRST, 'specs', 'cat').wear, 'cloak');
+  assert.equal(me.changed(me.FIRST, 'ring', 'pearl').wear, 'down');
+  assert.equal(me.changed({ ...me.FIRST, ring: 'pearl' }, 'ring', 'none').wear, 'cloak');
+  assert.equal(me.changed(me.FIRST, 'glass', 'smoke').specs, 'drop');
+  assert.equal(me.changed(me.FIRST, 'rim', 'red').specs, 'round');
+  assert.equal(me.changed({ ...me.FIRST, pin: 'comb' }, 'gem', 'jade').ring, 'none');
+  assert.equal(me.shown({ ...me.FIRST, pin: 'comb' }).wear, 'down');
+  assert.equal(me.lensOf(me.FIRST).cover, 0);
+  for (const lens of me.LOOKS.lens) assert.ok(me.lensOf(me.changed(me.FIRST, 'lens', lens)).size >= 1);
+  const forms: (me.Form | undefined)[] = [undefined, { wide: 100, noseZ: 100, eyeX: 100, eyeSize: 100 }, { wide: -100, noseZ: -100, eyeX: -100, eyeY: -100, long: 100 }];
+  for (const form of forms) {
+    const push = mould(form)?.push;
+    const at = (p: readonly number[]) => [...pushed(p, push)] as [number, number, number];
+    const rest: Rest = { eyes: [at([0.0297, 0, 0]), at([-0.0297, 0, 0])], nose: at(PLACES.nose), temple: at(PLACES.temple), ear: at(PLACES.ear), behind: at(PLACES.behind), lobe: at(PLACES.lobe), hair: () => 0.1, tied: null };
+    const sound = (p: Piece, name: string) => {
+      const n = p.at.length / 3;
+      assert.ok(n > 20 && p.normal.length === n * 3 && p.info.length === n * 2, name);
+      for (const v of [...p.at, ...p.info]) assert.ok(Number.isFinite(v), name);
+      for (let i = 0; i < n; i++) {
+        assert.ok(Math.abs(Math.hypot(p.normal[i * 3], p.normal[i * 3 + 1], p.normal[i * 3 + 2]) - 1) < 1e-3, `${name}: normal`);
+        assert.ok(Math.hypot(p.at[i * 3], p.at[i * 3 + 1], p.at[i * 3 + 2]) < 0.24, `${name}: far away`);
+      }
+      for (const i of p.tri) assert.ok(i >= 0 && i < n, name);
+    };
+    for (const kind of me.LOOKS.specs) {
+      if (kind === 'none') continue;
+      const { frame, glass } = specs(kind, rest);
+      sound(frame, kind);
+      sound(glass, kind);
+      // No glass touches an eye, however large it is and wherever it lies.
+      for (let i = 0; i < glass.at.length; i += 3) for (const e of rest.eyes) assert.ok(Math.hypot(glass.at[i] - e[0], glass.at[i + 1] - e[1], glass.at[i + 2] - e[2]) > 0.0143 * (form?.eyeSize ? 1.21 : 1) + 0.003, kind);
+    }
+    for (const kind of me.LOOKS.ring) if (kind !== 'none') sound(earrings(kind, rest), kind);
+    for (const kind of me.LOOKS.pin) if (kind !== 'none') sound(pinned(kind, rest), kind);
   }
 });
 

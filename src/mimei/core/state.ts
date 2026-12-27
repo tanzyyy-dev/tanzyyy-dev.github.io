@@ -56,14 +56,18 @@ export const blank = (): Save => ({
  * With `#dawn` behind the address the museum opens on the last minutes of the
  * night, so that the finale can be seen again, or on another device. Whatever
  * is remembered of a real visit is neither changed nor forgotten. `#morning`
- * does the same for the time after that, with the small dog already there.
+ * does the same for the time after that, with the small dog already there, and
+ * `#dress` leads from there straight into the dressing room. What is put on in
+ * that room is kept for whoever has really brought the morning.
  */
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 /** Looking for a fault: whatever is remembered of a real visit is only read. */
 export const debugging = query.has('debug');
 const wish = typeof location === 'undefined' ? '' : debugging ? ({ finale: '#dawn', morning: '#morning' }[query.get('scene') ?? ''] ?? '') : location.hash;
-export const again = debugging || wish === '#dawn' || wish === '#morning';
-export function evening(s: Save | null, morning = wish === '#morning'): Save {
+/** Straight into the dressing room, without the way there. */
+export const dressing = wish === '#dress';
+export const again = debugging || dressing || wish === '#dawn' || wish === '#morning';
+export function evening(s: Save | null, morning = dressing || wish === '#morning'): Save {
   if (debugging && !wish && !morning) return s ?? blank();
   const e = s?.awake.length === 6 && s.path.length ? s : { ...blank(), awake: [1, 2, 3, 4, 5, 6], when: [60, 200, 330, 480, 640, 800], poem: [0, 1, 2, 3, 4], ...stroll() };
   if (morning) return { ...e, done: true, pup: e.pup || 1, at: [2, 21, Math.PI, 1.2] };
@@ -108,10 +112,16 @@ export function load(): Save | null {
   }
 }
 
+/** Only the looks of two visits are joined: the rest of the real one stays as it was. */
+export function dressed(real: Save | null, s: Save): Save | null {
+  return real?.done && real.pup ? { ...real, me: s.me ?? real.me, dog: s.dog ?? real.dog } : null;
+}
+
 export function store(s: Save) {
-  if (again) return;
+  const keep = dressing ? dressed(load(), s) : again ? null : s;
+  if (!keep) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify(keep));
   } catch {
     // Private windows may refuse; the visit simply is not remembered.
   }

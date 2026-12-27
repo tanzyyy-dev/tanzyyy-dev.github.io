@@ -172,6 +172,25 @@ export class Lanterns {
     if (!this.going) this.s.ui.ask(null);
   }
 
+  /** Through one of them without walking there. Whatever does not arrive leaves the visitor in front of it. */
+  async straight(k: number) {
+    const w = this.ways.find((q) => q.k === k)!;
+    const { s } = this;
+    this.going = true;
+    await s.director.scene(async () => {
+      s.input.release();
+      await s.fade(0, 0.5);
+      s.stand(...Lanterns.before(k), 1.2);
+      for (const until = performance.now() + 20000; performance.now() < until && !(this.ready.has(w) && s.companion);) {
+        this.fetch(w);
+        await s.director.wait(0.1);
+      }
+      if (!this.ready.has(w) || !s.companion) await s.fade(1, 0.8);
+    });
+    this.going = false;
+    if (this.ready.has(w) && s.companion) await this.enter(w);
+  }
+
   private async enter(w: Way) {
     if (this.going) return;
     this.going = true;

@@ -33,6 +33,7 @@ export class Outfit {
     head.wear(moves);
     const { far, cap } = skull(head.data.at, head.data.tri, head.locks);
     this.far = far;
+    head.scalp = far;
     head.crown(cap);
     this.gown = new Mesh(new BufferGeometry(), gown({ ...moves, ...this.sheet, uUnder: { value: 0 }, uKind: this.kind, uCloth: { value: this.cloth }, uLine: { value: this.line } }));
     this.gown.frustumCulled = false;
@@ -84,6 +85,9 @@ export class Outfit {
   }
   mould(form: Form | undefined) {
     this.head.mould(form);
+  }
+  deck(l: Looks) {
+    this.head.deck(l);
   }
   fringe(kind: Fringe | null) {
     this.head.fringe(kind);

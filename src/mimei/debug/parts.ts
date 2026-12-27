@@ -3,7 +3,7 @@ import { PIECES } from '../core/watch';
 import { evening } from '../core/state';
 import { FINE, type Fine } from '../face/her';
 import { SCENE } from '../face/scene';
-import { FIRST } from '../wear/me';
+import { FIRST, type Looks } from '../wear/me';
 import { createDust } from '../world/dust';
 import { Flora } from '../world/flora';
 import { lightmap } from '../world/lightmap';
@@ -64,13 +64,15 @@ const birds = (keep?: number): Make => async (b, mark) => {
     }
   }, look: { far: b.at([2.6, 3.4, 4], [0, 2.2, 14]), near: b.at([1.4, 2.0, 9.4], [0.6, 1.4, 11]) } };
 };
-const outfit = (kneeling: boolean): Make => async (b, mark) => {
+const outfit = (kneeling: boolean, more: Partial<Looks> = {}): Make => async (b, mark) => {
   mark('fetch');
   const { Outfit } = await import('../wear/outfit');
   const worn = await Outfit.load(b.figure, false);
   b.figure.hang(worn);
   mark('build');
-  await worn.dress(kneeling ? { ...FIRST } : { ...FIRST, wear: 'dress', hair: 'wave' });
+  const looks: Looks = kneeling ? { ...FIRST } : { ...FIRST, wear: 'dress', hair: 'wave', ...more };
+  b.figure.paint(looks);
+  await worn.dress(looks);
   named(worn.group, 'outfit');
   if (kneeling) {
     const { Whole } = await import('../body/whole');
@@ -145,6 +147,7 @@ export const PARTS: Record<string, Part> = {
   'birds-shadows': { label: '鳩の影だけ', group: '鳥', make: birds(1) },
   'birds-flock': { label: '遠くを飛ぶ群れだけ', group: '鳥', make: birds(2) },
   looks: { label: '服と髪型', group: '体と服', make: outfit(false) },
+  trinkets: { label: '眼鏡と飾り', group: '体と服', make: outfit(false, { hair: 'up', specs: 'round', glass: 'sea', ring: 'drop', pin: 'blossom' }) },
   body: { label: '手とひざ', group: '体と服', make: outfit(true) },
   ...Object.fromEntries(Object.entries(world).map(([k, [label, make]]) => [k, { label, group: '館', make }])),
   ...Object.fromEntries(Object.entries(BASICS).map(([k, [label, make]]) => [`gl-${k}`, { label, group: 'WebGLの機能', make }])),

@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, Group, Matrix4, Mes
 import { SAFE } from '../core/safe';
 import { GLSL, shared, uniforms } from '../core/shared';
 import type { Player } from '../core/player';
-import { FIRST, LASHES, MIENS, baseOf, browsOf, mixed, painted, tintOf, type Form, type Fringe, type Looks, type Mien } from '../wear/me';
+import { FIRST, LASHES, MIENS, baseOf, browsOf, lensOf, mixed, painted, tintOf, type Form, type Fringe, type Looks, type Mien } from '../wear/me';
 import type { Outfit } from '../wear/outfit';
 import { DRAPE } from '../body/drape';
 import type { Whole } from '../body/whole';
@@ -55,6 +55,8 @@ export interface Face {
   /** The look on it. */
   feel(mien: Mien | null, held: boolean): void;
   fringe(kind: Fringe | null): void;
+  /** Glasses and what else is put on. */
+  deck(l: Looks): void;
   mould(form: Form | undefined): void;
   /** The hair that shows under the hood has its own colour as well. */
   dye?(hair: readonly number[]): void;
@@ -198,6 +200,8 @@ export class Figure {
     /* A Vector4 ends with 1 by itself, and that would take her brows away. */
     uBrow: { value: [new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0)] },
     uBrowInk: { value: new Vector4(0, 0, 0, 0) },
+    /** Contact lenses: colour round the pupil and how much of the iris it covers, colour at the rim and how large it is. */
+    uLens: { value: [new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 1)] },
     /** The sun as seen from inside the hood. */
     uSunIn: { value: new Vector3() },
     /** On her knees: see body/. */
@@ -387,6 +391,10 @@ export class Figure {
     const { shape, tone: ink, on } = browsOf(me);
     this.own.uBrow.value.forEach((v, i) => v.fromArray(shape, i * 4));
     this.own.uBrowInk.value.set(...ink, on);
+    const lens = lensOf(me);
+    this.own.uLens.value[0].set(...lens.inner, lens.cover);
+    this.own.uLens.value[1].set(...lens.outer, lens.size);
+    this.decked = me;
     this.lashes = me.lashes;
     this.hair = tintOf(me);
     this.clad = me.wear;
@@ -396,6 +404,7 @@ export class Figure {
   }
   private mood = FIRST.mood;
   private lashes = FIRST.lashes;
+  private decked: Looks = FIRST;
   private hair = tintOf(FIRST);
   private form: Form | undefined;
   /** The shape of the face alone, while it is being changed. */
@@ -421,6 +430,7 @@ export class Figure {
     for (const f of [this.face, this.outfit]) {
       f?.feel(MIENS[this.mood], this.held);
       f?.fringe(LASHES[this.lashes]);
+      f?.deck(this.decked);
     }
   }
   rest(seconds: number) {

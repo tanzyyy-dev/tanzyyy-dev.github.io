@@ -229,7 +229,7 @@ const haori: Piece[] = [
   },
   {
     // The doubled band along its edges and round the nape.
-    stuff: 'cloth', h: 0.7, from: [-0.18, 0.42, -0.14], to: [0.18, 1.41, 0.21],
+    stuff: 'cloth', h: 0.7, from: [-0.18, 0.42, -0.16], to: [0.18, 1.41, 0.21],
     f: (x, y, z) => {
       const lapel = max(abs(haoriBody(x, y, z) - 0.001) - 0.0125, haoriHem(x, y, z), abs(abs(x) - parted(y) - 0.015) - 0.018, -z - 0.03, y - 1.375);
       const nape = max(abs(hypot(x, z + 0.030) - 0.092) - 0.011, y - 1.392, 1.315 - y, z + 0.022);

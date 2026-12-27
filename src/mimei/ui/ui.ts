@@ -208,10 +208,10 @@ export class Ui {
     this.veil.setAttribute('inert', '');
   }
   /** Everything is loaded: offer the way in. */
-  ready(resumable: boolean) {
+  ready(resumable: boolean, way = resumable ? this.text.resume : this.text.start) {
     this.veil.dataset.state = 'ready';
     $<HTMLElement>('#afresh').hidden = !resumable;
-    $('#start').textContent = resumable ? this.text.resume : this.text.start;
+    $('#start').textContent = way;
     $<HTMLButtonElement>('#start').focus({ preventScroll: true });
   }
   enter() {
