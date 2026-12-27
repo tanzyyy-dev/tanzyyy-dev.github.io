@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, GLSL3, Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4, type IUniform, type ShaderMaterialParameters,
+  BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, FrontSide, GLSL3, Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4, type IUniform, type ShaderMaterialParameters,
 } from 'three';
 import { clamp, mix } from '../core/director';
 import { gpu } from '../core/gpu';
@@ -8,13 +8,15 @@ import { shared } from '../core/shared';
 import type { Player } from '../core/player';
 import type { Act } from '../world/figure';
 import { PIECES } from '../core/watch';
-import type { Form, Fringe, Mien } from '../wear/me';
+import { PLACES, TIED, earrings, pinned, reach, specs, type Piece } from '../wear/adorn';
+import type { Form, Fringe, Looks, Mien } from '../wear/me';
 import { PAINT } from '../wear/paint';
 import type { Tresses } from '../wear/tresses';
 import { cowl, loadCowl } from './cowl';
 import { Glance, turning, type Lids } from './glance';
 import { mould, normals, pushed, ways, type Mould } from './mould';
 import { bytes, decode } from './packed';
+import { Trinkets } from './trinket';
 import { carry, EYES, light, still } from './worn';
 
 interface Data extends Lids { knots: number }
@@ -91,7 +93,7 @@ export class Small {
 
   /** Put on under the hood whose movements it shares. `only`: nothing but these pieces is made, for finding a fault. */
   wear(hood: Record<string, IUniform>, only?: readonly string[]) {
-    const u = { ...hood, ...this.own, ...this.glance.own };
+    const u = (this.shares = { ...hood, ...this.own, ...this.glance.own });
     for (const [i, make] of this.make.splice(0).entries()) {
       if (only && !only.includes(PIECES[i])) continue;
       const mesh = make(u);
@@ -100,6 +102,52 @@ export class Small {
       this.group.add(mesh);
     }
   }
+
+  private shares: Record<string, IUniform> = {};
+  private trinkets: Trinkets | null = null;
+  private decked: Looks | null = null;
+  private laid = '';
+  /** Where the skin is below the hair, seen from the middle of the skull. */
+  scalp: ((p: [number, number, number]) => number) | null = null;
+  /** Glasses, and without a hood also what is worn at the ears and in the hair. */
+  deck(l: Looks) {
+    this.decked = l;
+    const some = l.specs !== 'none' || (this.whole && (l.ring !== 'none' || l.pin !== 'none'));
+    if (!this.group.children.length || (!some && !this.trinkets)) return;
+    if (!this.trinkets) {
+      this.trinkets = new Trinkets(this.shares);
+      this.group.add(this.trinkets.solid, this.trinkets.glass);
+    }
+    this.trinkets.tone(l);
+    const pin = this.whole && this.combed && this.scalp ? l.pin : 'none';
+    const ring = this.whole ? l.ring : 'none';
+    // Only what is pinned into the hair has to know how it is combed.
+    const key = [l.specs, ring, pin, this.formed, pin === 'none' ? '' : `${l.hair} ${this.style}`].join(' ');
+    if (key === this.laid) return;
+    this.laid = key;
+    // They are stiff: the places they rest on move with the face, and they are made anew between them.
+    const { push, outline } = this.form ?? { push: null, outline: null };
+    const at = (p: readonly number[]) => [...pushed(p, push)] as [number, number, number];
+    const balls = this.glance.own.uBalls.value.map((b) => b.toArray() as [number, number, number]);
+    const knot = pin === 'none' ? [] : outline ? pushed(this.combed!.knot, outline) : this.combed!.knot;
+    const rest = {
+      eyes: [balls[0], balls[1]] as [[number, number, number], [number, number, number]],
+      nose: at(PLACES.nose), temple: at(PLACES.temple), ear: at(PLACES.ear), behind: at(PLACES.behind), lobe: at(PLACES.lobe),
+      hair: pin === 'none' ? () => 0.09 : reach(knot, this.scalp!),
+      tied: TIED[l.hair] ?? null,
+    };
+    const [solid, glass]: [Piece[], Piece[]] = [[], []];
+    if (l.specs !== 'none') {
+      const made = specs(l.specs, rest);
+      solid.push(made.frame);
+      glass.push(made.glass);
+    }
+    if (ring !== 'none') solid.push(earrings(ring, rest));
+    if (pin !== 'none') solid.push(pinned(pin, rest));
+    this.trinkets.put(solid, glass);
+  }
+  /** Counts the hairstyles that have been put on. */
+  private style = 0;
 
   private face(f: Record<string, ArrayLike<number>>, u: Record<string, IUniform>) {
     const g = new BufferGeometry();
@@ -112,7 +160,8 @@ export class Small {
     g.setAttribute('aTone', new BufferAttribute(Float32Array.from(f.tone, (v) => v / 255), 2));
     still(g);
     return new Mesh(g, new ShaderMaterial({
-      glslVersion: GLSL3, uniforms: { ...u, uSkin: { value: this.skin } },
+      // Without a hood the ears are seen from behind as well, and they have no other side.
+      glslVersion: GLSL3, side: this.whole ? DoubleSide : FrontSide, uniforms: { ...u, uSkin: { value: this.skin } },
       vertexShader: /* glsl */ `${SAFE}
         ${carry}
         in vec3 aShut; in vec3 aSmile; in vec2 aUv; in vec2 aTone;
@@ -134,7 +183,7 @@ export class Small {
         uniform sampler2D uSkin; in vec2 vUv; in vec2 vTone; in vec3 vRest; in vec3 vTurn; uniform vec2 uBlink;
         ${PAINT}
         void main() {
-          vec3 N = unit(vN), V = unit(cameraPosition - vWorld), H = unit(V + uSunDir);
+          vec3 N = unit(vN) * (gl_FrontFacing ? 1.0 : -1.0), V = unit(cameraPosition - vWorld), H = unit(V + uSunDir);
           /* lashes: a dark line along the upper lid */
           vec3 albedo = texture(uSkin, vUv).rgb;
           /* The picture was a photograph's equal, and nothing else in this world is: its small contrasts are halved, its orange
@@ -149,15 +198,19 @@ export class Small {
           if (abs(vTone.y) < 1.01 && vTone.y > -0.5) paint(vUv, wide, grain, albedo, sheen, metal, N, V);
           albedo *= mix(1.0, 0.30, smoothstep(0.35, 0.95, vTone.y));
           /* The back of the neck was never seen, and the picture is dark there. */
-          float nape = vTone.y < -0.5 ? 1.0 : uOpen * (1.0 - smoothstep(-0.082, -0.062, vRest.y)) * (1.0 - smoothstep(-0.056, -0.022, vRest.z));
+          float high = 0.040 * (1.0 - smoothstep(-0.072, -0.052, vRest.z)) * (1.0 - smoothstep(0.056, 0.064, abs(vRest.x)));
+          float nape = vTone.y < -0.5 ? 1.0 : uOpen * (1.0 - smoothstep(-0.082, -0.062, vRest.y - high)) * (1.0 - smoothstep(-0.056, -0.022, vRest.z));
           vec3 neck = vec3(0.37, 0.222, 0.170) * uTone;
-          albedo = mix(albedo, vTone.y < -0.5 ? neck : max(albedo, neck), nape);
+          albedo = mix(albedo, vTone.y < -0.5 ? neck : mix(max(albedo, neck), neck, 1.0 - smoothstep(-0.066, -0.040, vRest.z)), nape);
           float dew = uVeil.y * (1.0 - nape) * smoothstep(0.03, 0.09, luma(albedo));
           sheen += dew * 0.40;
-          float free = mix(vTone.x, 0.85, nape);
+          float free = vTone.y < -0.5 ? vTone.x : mix(vTone.x, 0.85, nape);
           /* The skin under the hair has the colour of the hair. */
           float hairy = uOpen * (1.0 - smoothstep(0.03, 0.16, max(albedo.r, albedo.g))) * max(smoothstep(0.050, 0.066, vRest.y), (1.0 - smoothstep(-0.070, -0.050, vRest.z)) * smoothstep(-0.086, -0.066, vRest.y));
+          hairy = max(hairy, uOpen * (1.0 - step(-0.5, vTone.y)) * smoothstep(-0.016, -0.004, vRest.y));
           albedo = mix(albedo, uHair * 0.8, max(hairy, step(1.5, vTone.y)));
+          /* What is seen from inside is the back of the ear: it lies in the shade of the hair. */
+          albedo *= gl_FrontFacing ? 1.0 : 0.5;
           float nl = dot(N, uSunDir), sun = sunlit();
           /* Red light travels furthest inside the skin and comes out beyond the edge of the shade. */
           vec3 far = vec3(0.42, 0.27, 0.22), lit = clamp((nl + far) / (1.0 + far), 0.0, 1.0); lit *= lit * (3.0 - 2.0 * lit) * 0.35 + 0.65;
@@ -175,6 +228,8 @@ export class Small {
             c += (SUN * sun * sat(nl + 0.2) * pow(sat(dot(N, H)), 46.0) * 0.16 + sky(reflect(-V, N)) * 0.045) * sheen;
             c = mix(c, c * 0.45 + albedo * (sky(reflect(-V, N)) * 1.3 + SUN * sun * (0.15 * lit + 1.5 * pow(sat(dot(N, H)), 9.0))), metal);
           }
+          /* The neck has clothes round it, and its inside is nobody's to see. */
+          if (!gl_FrontFacing && vRest.y < -0.055) discard;
           show(c);
         }`,
     }));
@@ -259,9 +314,11 @@ export class Small {
     const [middle, side] = [[0, -0.0690, 0.0135], [0.0195, -0.0690, 0.0135]].map((p) => pushed(p, form?.push));
     this.own.uGap.value.set(middle[0], middle[1], middle[2], side[0] - middle[0]);
     this.own.uCorner.value = side[1] - middle[1];
-    if (!form?.outline && !before?.outline) return;
-    if (this.back) into(this.back.mesh.geometry, 'position', (out) => pushed(this.back!.at, form?.outline, out));
-    if (this.tresses && this.combed) this.lay(this.combed, this.tresses.geometry);
+    if (form?.outline || before?.outline) {
+      if (this.back) into(this.back.mesh.geometry, 'position', (out) => pushed(this.back!.at, form?.outline, out));
+      if (this.tresses && this.combed) this.lay(this.combed, this.tresses.geometry);
+    }
+    if (this.decked) this.deck(this.decked);
   }
 
   /** What closes the head under the hair, in the colour of the hair. */
@@ -291,6 +348,8 @@ export class Small {
     if (!this.tresses) return;
     this.tresses.geometry.dispose();
     this.tresses.geometry = this.ribbons(t);
+    this.style++;
+    if (this.decked) this.deck(this.decked);
   }
   private ribbons(t: Tresses) {
     const { knot, glow, knots, wide, spread } = t;
@@ -350,7 +409,10 @@ export class Small {
           p.xz += uOpen * vec2(sin(uGait.z * 1.7 + aInfo.w * 9.0), cos(uGait.z * 1.3 + aInfo.w * 7.0)) * (0.0012 + 0.010 * uWind) * (1.0 - smoothstep(-0.30, 0.05, position.y)) * aInfo.y;
           vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
           vT = unit(mat3(modelMatrix) * aWay);
-          vec3 V = unit(cameraPosition - vWorld), side = unit(cross(vT, V) + 1e-4);
+          vec3 V = unit(cameraPosition - vWorld), side = cross(vT, V);
+          /* A lock that points at the viewer has no side of its own: it lies flat on the head. */
+          vec3 flat_ = cross(mat3(modelMatrix) * unit(position - vec3(0.0, uOpen * min(0.0, position.y + 0.02), -0.080)), V);
+          side = unit(side + flat_ * (dot(side, flat_) < 0.0 ? -1.0 : 1.0) * uOpen * (1.0 - smoothstep(0.30, 0.90, length(side))) + 1e-4);
           vWorld += side * aInfo.x * uWide * aSpread * 1.25;
           /* round like a head, not flat like a ribbon */
           vN = unit(mat3(modelMatrix) * (position - vec3(0.0, uOpen * min(0.0, position.y + 0.02), -0.080)) + side * aInfo.x * 0.05);
@@ -362,29 +424,45 @@ export class Small {
         in vec3 vT; in vec4 vInfo;
         float gloss(vec3 T, vec3 V, vec3 L, float k) { float s = dot(T, unit(V + L)); return pow(sqrt(max(0.0, 1.0 - s * s)), k); }
         void main() {
-          /* A lock is seven strands. Each has its own length and comes to a point. */
-          float across = (vInfo.x * 0.5 + 0.5) * 7.0, lane = clamp(floor(across), 0.0, 6.0), px = fwidth(across);
+          /* A lock is five strands. Each has its own length and comes to a point. */
+          float across = (vInfo.x * 0.5 + 0.5) * 5.0, lane = clamp(floor(across), 0.0, 4.0), px = fwidth(across);
           float own = fract(sin(lane * 12.99 + vInfo.w * 781.3) * 437.58), other = fract(own * 57.31 + vInfo.w * 13.7);
-          float outer = abs(lane - 3.0) / 3.0;
+          float outer = abs(lane - 2.0) / 2.0;
           float end = 1.0 - 0.22 * own * own - 0.06 * outer;
-          float thick = (1.0 - smoothstep(end - 0.22, end, vInfo.y)) * mix(1.0, 0.45 + 0.5 * other, outer * outer);
+          float thick = (1.0 - mix(smoothstep(-0.22, 0.0, vInfo.y - end), smoothstep(-0.27, 0.0, vInfo.y - end), uOpen)) * mix(1.0, 0.45 + 0.5 * other, outer * outer);
+          /* Along the brow it leaves the skin as single hairs, not as a band. */
+          float bare = uOpen * smoothstep(-0.005, 0.030, vIn.z);
+          /* Elsewhere too no lock begins with a straight cut: each strand has its own root. */
+          float root = mix(1.0, smoothstep(0.0, 0.05 + 0.03 * other, vInfo.y - 0.09 * own), uOpen);
+          thick *= mix(root, smoothstep(-0.02, 0.05 + 0.07 * own, vInfo.y), bare);
           float cover = sat((thick - abs(across - lane - 0.5) * 2.0) / max(px * 2.0, 0.05) + 0.5 * step(0.98, thick));
           /* From afar only the sum of them is seen. */
           cover = mix(cover, thick, smoothstep(0.6, 1.4, px));
           /* What lies deep is a dense mass: nothing shines through it but at its ends. */
-          cover = max(cover, (1.0 - smoothstep(0.55, 0.80, vInfo.z)) * (1.0 - smoothstep(0.70, 0.88, vInfo.y)));
+          cover = max(cover, (1.0 - smoothstep(0.55, 0.80, vInfo.z)) * (1.0 - mix(smoothstep(0.70, 0.88, vInfo.y), smoothstep(0.60, 0.82, vInfo.y), uOpen)) * mix(root, smoothstep(0.02, 0.10, vInfo.y), bare));
+          /* Seen along its length a lock is a row of hairs behind one another. */
+          cover = max(cover, uOpen * root * smoothstep(0.80, 0.95, abs(dot(unit(vT), unit(cameraPosition - vWorld)))) * (1.0 - smoothstep(0.60, 0.85, vInfo.y)) * (1.0 - smoothstep(0.45, 0.80, abs(vInfo.x) - 0.3 * own)));
           float worn = texture(uNoise, vec2(vInfo.w * 7.3 + vInfo.x * 0.035, vInfo.y * 0.12 + vInfo.w)).r;
           if (cover < ${gpu.samples ? '0.04' : '0.42'}) discard;
           vec3 T = unit(vT), V = unit(cameraPosition - vWorld), N = unit(vN);
           float streak = 0.5 * worn + 0.5 * mix(own, 0.5, smoothstep(0.5, 1.3, px));
-          vec3 base = uHair * (0.35 + 1.3 * streak);
-          float sun = sunlit() * smoothstep(-0.25, 0.45, dot(N, uSunDir)), open = vInfo.z;
+          vec3 base = uHair * (0.45 + 1.1 * streak) * mix(1.0, mix(0.62, 1.0, smoothstep(0.0, 0.22, vInfo.y)), uOpen);
+          float day = sunlit(), sun = day * smoothstep(-0.25, 0.45, dot(N, uSunDir));
+          /* Light hair hands the light on from one to the next: its depths are not dark. */
+          float open = mix(vInfo.z, sqrt(max(vInfo.z, 0.0)), 0.75 * min(1.0, luma(uHair) * 4.0) * uOpen);
           vec3 c = base * (sky(N) + SUN * sun * 1.6) * open;
-          /* Hair shines across its own direction: in bands round the head. */
-          float shift = (streak - 0.5) * 0.22;
-          vec3 Ts = unit(T + N * shift);
-          c += sky(vec3(0.0, 0.5, 0.0) + V * 0.4) * (gloss(Ts, V, vec3(0.0, 1.0, 0.0), 26.0) * (0.030 + 0.130 * uOpen) + 0.075 * uOpen * gloss(Ts, V, N, 9.0) * smoothstep(0.15, 0.9, dot(N, V))) * (0.35 + 0.9 * streak) * open;
-          c += SUN * sun * gloss(Ts, V, uSunDir, 42.0) * 0.13 * (0.3 + streak) * open;
+          /* Light comes back from a hair twice: white from its surface, nearer the root, and in the colour of the hair from its far side, wider and nearer the tip.
+             Both run in bands round the head, and every strand moves them a little. */
+          float shift = (streak - 0.5) * 0.26;
+          vec3 hue = uHair / max(luma(uHair), 0.030), up = vec3(0.0, 1.0, 0.0), Ta = unit(T + N * (shift - 0.05)), Tb = unit(T + N * (shift * 1.4 + 0.16));
+          vec3 above = sky(vec3(0.0, 0.5, 0.0) + V * 0.4);
+          float face = smoothstep(0.10, 0.85, dot(N, V)), own_ = 0.30 + 1.0 * streak;
+          c += above * (gloss(Ta, V, unit(up + N * 0.35), 46.0) * (0.030 + 0.100 * uOpen) + 0.055 * uOpen * gloss(Ta, V, N, 11.0) * face) * own_ * open;
+          c += above * hue * gloss(Tb, V, unit(up + N * 0.8), 9.0) * (0.020 + 0.034 * uOpen) * own_ * open;
+          c += SUN * sun * (gloss(Ta, V, uSunDir, 70.0) * 0.15 + hue * gloss(Tb, V, uSunDir, 13.0) * 0.085) * own_ * open;
+          /* With the sun behind them thin ends and the outline glow. */
+          float thin = sq(1.0 - sat(abs(dot(N, V)))) + 0.35 * smoothstep(0.55, 1.0, vInfo.y);
+          c += SUN * day * hue * pow(sat(dot(-V, uSunDir)), 3.0) * thin * open * open * (0.12 + 0.55 * min(luma(uHair) * 6.0, 1.0)) * (0.5 + streak) * uOpen;
           show(c);
           outColor.a = cover;
         }`,
@@ -480,6 +558,7 @@ export class Small {
     if (mien) up = mix(up, up + (mien.look ?? 0) * 2, much);
     let [hx, hy] = [this.posing ? clamp(round * 0.80, -0.55, 0.55) : clamp(round * 0.62, -0.34, 0.34), clamp(up * (trunk ? 0.86 : 0.72) + much * (mien?.nod ?? 0), trunk ? -0.62 : -0.24, 0.20)];
     if (part) [hx, hy] = [hx * 0.35 * part.meet, -part.nod];
+    this.trinkets?.swing(dt, this.head, this.shares.uLag.value as Vector2);
     this.head.x += (hx + Math.sin(time * 0.61) * 0.012 + Math.sin(time * 0.29 + 2) * 0.014 - this.head.x) * k(2.4);
     this.head.y += (hy + Math.sin(time * 1.5 - 0.6) * 0.007 + Math.sin(time * 0.43) * 0.010 - this.head.y) * k(2.2);
     // Eyes are never quite still.

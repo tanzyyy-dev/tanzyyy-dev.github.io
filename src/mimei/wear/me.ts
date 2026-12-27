@@ -16,10 +16,17 @@ export const LOOKS = {
   cheeks: ['bare', 'peach', 'evening', 'freckles', 'tipsy', 'glow', MIXED],
   mark: ['none', 'blossom', 'moon', 'ring', 'stars', 'waves', 'mole'],
   mood: ['calm', 'smile', 'laugh', 'wink', 'wonder', 'wistful', 'sulk', 'drowsy'],
+  lens: ['own', 'large', 'hazel', 'chestnut', 'mist', 'moss', 'water', 'violet', 'gold', 'dawn', MIXED],
+  specs: ['none', 'round', 'large', 'square', 'half', 'cat', 'drop', 'single'],
+  rim: ['gold', 'silver', 'black', 'shell', 'red', 'ivory', MIXED],
+  glass: ['clear', 'smoke', 'umber', 'rose', 'sea', 'dusk', MIXED],
+  ring: ['none', 'pearl', 'stone', 'hoop', 'drop', 'moon', 'bell', 'tassel'],
+  pin: ['none', 'blossom', 'stars', 'comb', 'ribbon', 'band'],
+  gem: ['pearl', 'gold', 'silver', 'coral', 'jade', 'lapis', MIXED],
 } as const;
 type Chosen = { [K in keyof typeof LOOKS]: (typeof LOOKS)[K][number] };
 export type Trait = keyof Chosen;
-export const HUED = ['dye', 'tint', 'base', 'lips', 'eyes', 'cheeks'] as const;
+export const HUED = ['dye', 'tint', 'base', 'lips', 'eyes', 'cheeks', 'lens', 'rim', 'glass', 'gem'] as const;
 export type Hued = (typeof HUED)[number];
 export const hued = (t: Trait): t is Hued => (HUED as readonly Trait[]).includes(t);
 /** `mix`: the colours the visitor has made, as #rrggbb. They are kept while something else is chosen. */
@@ -60,15 +67,18 @@ export const without = (form: Form | undefined, part: Part) => formOf(Object.fro
 export const TRAITS = Object.keys(LOOKS) as Trait[];
 /** What is chosen together: things to wear, and things to paint. */
 export const WORN = ['wear', 'dye', 'hair', 'tint'] as const;
-export const PAINTED = ['base', 'lips', 'eyes', 'brows', 'lashes', 'cheeks', 'mark'] as const;
+export const PAINTED = ['base', 'lips', 'eyes', 'lens', 'brows', 'lashes', 'cheeks', 'mark'] as const;
+/** What is put on last: before the eyes, at the ears, in the hair. */
+export const DECKED = ['specs', 'rim', 'glass', 'ring', 'pin', 'gem'] as const;
 /** How she likes to look at people. */
 export const FELT = ['mood'] as const;
 /** What is drawn on the skin, in the order of the shader. */
 const DRAWN = ['lips', 'eyes', 'cheeks', 'mark'] as const;
 
 /** As one came through the night. */
-export const FIRST: Looks = { wear: 'cloak', dye: 'night', hair: 'own', tint: 'black', base: 'bare', lips: 'bare', eyes: 'bare', brows: 'own', lashes: 'own', cheeks: 'bare', mark: 'none', mood: 'calm' };
-export const BARE = { base: 'bare', lips: 'bare', eyes: 'bare', brows: 'own', lashes: 'own', cheeks: 'bare', mark: 'none' } as const;
+export const FIRST: Looks = { wear: 'cloak', dye: 'night', hair: 'own', tint: 'black', base: 'bare', lips: 'bare', eyes: 'bare', brows: 'own', lashes: 'own', cheeks: 'bare', mark: 'none', mood: 'calm', lens: 'own', specs: 'none', rim: 'gold', glass: 'clear', ring: 'none', pin: 'none', gem: 'pearl' };
+export const BARE = { base: 'bare', lips: 'bare', eyes: 'bare', brows: 'own', lashes: 'own', cheeks: 'bare', mark: 'none', lens: 'own' } as const;
+export const PLAINLY = { specs: 'none', ring: 'none', pin: 'none' } as const;
 
 /** Whatever was remembered, with everything unknown put right. */
 export function looksOf(raw: unknown): Looks {
@@ -85,9 +95,17 @@ export const alike = (a: Looks, b: Looks, by: readonly Trait[] = TRAITS) => by.e
 export function changed(now: Looks, trait: Trait, to: string): Looks {
   // Mixing begins with the colour there is.
   const mix = to === MIXED && hued(trait) ? { ...now.mix, [trait]: now.mix?.[trait] ?? seen(HUES[trait]?.[now[trait]] ?? PLAIN[trait]) } : now.mix;
-  const next = looksOf({ ...now, mix, [trait]: to });
-  return (trait === 'hair' || trait === 'tint') && next.wear === 'cloak' ? { ...next, wear: 'down' } : next;
+  const next: { -readonly [K in keyof Looks]: Looks[K] } = looksOf({ ...now, mix, [trait]: to });
+  // Who chooses the colour of something wants to see it.
+  if (trait === 'rim' && next.specs === 'none') next.specs = 'round';
+  if (trait === 'glass' && next.specs === 'none') next.specs = 'drop';
+  if (trait === 'gem' && next.ring === 'none' && next.pin === 'none') next.ring = 'drop';
+  const hidden = trait === 'hair' || trait === 'tint' || trait === 'gem' || ((trait === 'ring' || trait === 'pin') && to !== 'none');
+  return hidden && next.wear === 'cloak' ? { ...next, wear: 'down' } : next;
 }
+
+/** With the hood down, if there is something under it that is to be seen. */
+export const shown = (l: Looks): Looks => (l.wear === 'cloak' && (l.ring !== 'none' || l.pin !== 'none') ? { ...l, wear: 'down' } : l);
 
 /** Places in the lists above, for the shader. */
 export const painted = (l: Looks) => DRAWN.map((t) => (LOOKS[t] as readonly string[]).indexOf(l[t]));
@@ -134,6 +152,43 @@ export const LASHES: Record<Looks['lashes'], Fringe | null> = {
   doll: { long: 1.05, under: 2.1, middle: 0.75, curl: 0.55, thick: 1.6 },
   snow: { long: 1.25, under: 1.2, curl: 0.30, thick: 1.35, tone: [0.62, 0.64, 0.68] },
 };
+/** Contact lenses: the colour round the pupil and at the rim, how much of her own iris they hide, how much larger they are. */
+export const LENSES: Record<Exclude<Looks['lens'], typeof MIXED>, { inner: Tone; outer: Tone; cover: number; size: number }> = {
+  own: { inner: [0, 0, 0], outer: [0, 0, 0], cover: 0, size: 1 },
+  large: { inner: [0.030, 0.014, 0.009], outer: [0.010, 0.006, 0.005], cover: 0.8, size: 1.13 },
+  hazel: { inner: [0.230, 0.110, 0.034], outer: [0.085, 0.066, 0.026], cover: 0.92, size: 1.03 },
+  chestnut: { inner: [0.170, 0.066, 0.025], outer: [0.100, 0.036, 0.015], cover: 0.92, size: 1.05 },
+  mist: { inner: [0.250, 0.235, 0.225], outer: [0.150, 0.155, 0.170], cover: 0.94, size: 1.04 },
+  moss: { inner: [0.200, 0.180, 0.060], outer: [0.060, 0.125, 0.068], cover: 0.94, size: 1.03 },
+  water: { inner: [0.150, 0.250, 0.320], outer: [0.050, 0.120, 0.250], cover: 0.95, size: 1.03 },
+  violet: { inner: [0.250, 0.150, 0.330], outer: [0.120, 0.060, 0.230], cover: 0.95, size: 1.04 },
+  gold: { inner: [0.520, 0.310, 0.070], outer: [0.290, 0.140, 0.026], cover: 0.96, size: 1.03 },
+  dawn: { inner: [0.480, 0.210, 0.085], outer: [0.120, 0.070, 0.250], cover: 0.96, size: 1.04 },
+};
+export function lensOf(l: Looks) {
+  const own = mixed(l, 'lens');
+  return own ? { inner: own.map((v) => v * 0.62 + 0.004) as Tone, outer: own.map((v) => v * 0.36 + 0.002) as Tone, cover: 0.95, size: 1.04 } : (LENSES[l.lens as keyof typeof LENSES] ?? LENSES.own);
+}
+/** Frames and ornaments: their colour, and whether they are metal (1), polished (0) or shine from within like pearl (-1). */
+type Finish = [tone: Tone, metal: number];
+export const RIMS: Record<Exclude<Looks['rim'], typeof MIXED>, Finish> = {
+  gold: [[0.720, 0.470, 0.170], 1], silver: [[0.640, 0.650, 0.670], 1], black: [[0.014, 0.013, 0.015], 0], shell: [[0.220, 0.092, 0.026], 0], red: [[0.280, 0.022, 0.018], 0], ivory: [[0.620, 0.560, 0.450], 0],
+};
+export const GEMS: Record<Exclude<Looks['gem'], typeof MIXED>, Finish> = {
+  pearl: [[0.700, 0.660, 0.620], -1], gold: [[0.720, 0.470, 0.170], 1], silver: [[0.640, 0.650, 0.670], 1], coral: [[0.560, 0.120, 0.080], 0], jade: [[0.130, 0.330, 0.200], 0], lapis: [[0.030, 0.070, 0.300], 0],
+};
+/** Colour of the glass, and how much it keeps back. */
+export const GLASSES: Record<Exclude<Looks['glass'], typeof MIXED>, [tone: Tone, dense: number]> = {
+  clear: [[0.90, 0.93, 0.93], 0], smoke: [[0.016, 0.017, 0.020], 0.92], umber: [[0.075, 0.034, 0.014], 0.78], rose: [[0.420, 0.120, 0.130], 0.46], sea: [[0.050, 0.150, 0.230], 0.56], dusk: [[0.130, 0.060, 0.210], 0.60],
+};
+export function deckOf(l: Looks) {
+  const [rim, glass, gem] = [mixed(l, 'rim'), mixed(l, 'glass'), mixed(l, 'gem')];
+  return {
+    rim: rim ? ([rim, 0] as Finish) : (RIMS[l.rim as keyof typeof RIMS] ?? RIMS.gold), shell: l.rim === 'shell' ? 1 : 0,
+    glass: glass ? ([glass.map((v) => v * 0.5) as Tone, 0.62] as const) : (GLASSES[l.glass as keyof typeof GLASSES] ?? GLASSES.clear),
+    gem: gem ? ([gem, 0] as Finish) : (GEMS[l.gem as keyof typeof GEMS] ?? GEMS.pearl),
+  };
+}
 /** What makes up a look on her face: amounts of the movements in `moods.bin`, how far each lid is shut (less than 0: opened wide), and where head and eyes go. */
 export interface Mien { smile: number; joy?: number; raise?: number; worry?: number; down?: number; pout?: number; gape?: number; lids?: [her_left: number, her_right: number]; cast?: number; heavy?: number; nod?: number; look?: number }
 export const MIENS: Record<Looks['mood'], Mien | null> = {
@@ -164,9 +219,13 @@ export const HUES: Partial<Record<Trait, Record<string, Tone>>> = {
   tint: TINTS,
   lips: { cherry: [0.55, 0.19, 0.20], red: [0.42, 0.022, 0.024], grape: [0.15, 0.018, 0.055], beetle: [0.10, 0.20, 0.07], coral: [0.60, 0.17, 0.10], rose: [0.36, 0.125, 0.135], nude: [0.45, 0.235, 0.175] },
   eyes: { wisteria: [0.30, 0.19, 0.42], vermilion: [0.50, 0.040, 0.022], gold: [0.58, 0.36, 0.13], ink: [0.012, 0.010, 0.011], petal: [0.62, 0.27, 0.27], smoke: [0.12, 0.10, 0.105], celadon: [0.17, 0.36, 0.33] },
+  lens: Object.fromEntries(Object.entries(LENSES).filter(([k]) => k !== 'own').map(([k, { inner }]) => [k, inner])),
+  rim: Object.fromEntries(Object.entries(RIMS).map(([k, [tone]]) => [k, tone])),
+  glass: Object.fromEntries(Object.entries(GLASSES).map(([k, [tone]]) => [k, tone])),
+  gem: Object.fromEntries(Object.entries(GEMS).map(([k, [tone]]) => [k, tone])),
 };
 /** Where mixing begins if nothing with a colour has been chosen. */
-const PLAIN: Record<Hued, Tone> = { dye: CLOTH.night[0], tint: TINTS.black, base: SKIN, lips: [0.50, 0.150, 0.155], eyes: [0.30, 0.19, 0.42], cheeks: [0.62, 0.20, 0.17] };
+const PLAIN: Record<Hued, Tone> = { dye: CLOTH.night[0], tint: TINTS.black, base: SKIN, lips: [0.50, 0.150, 0.155], eyes: [0.30, 0.19, 0.42], cheeks: [0.62, 0.20, 0.17], lens: LENSES.water.inner, rim: RIMS.gold[0], glass: GLASSES.sea[0], gem: GEMS.coral[0] };
 
 /** A mixed colour, or none. */
 export function mixed(l: Looks, t: Hued): Tone | null {

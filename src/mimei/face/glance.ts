@@ -125,7 +125,7 @@ export class Glance {
         }`,
       fragmentShader: /* glsl */ `${SAFE}
         ${light}
-        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec3 uEye;
+        uniform vec3 uGaze; uniform vec2 uAim[2]; uniform vec2 uLid[${STEPS * 2}]; uniform vec2 uEnds[2]; uniform vec3 uEye; uniform vec4 uLens[2];
         in vec3 vL; in float vWhich; in vec3 vFace;
         void main() {
           int vEye = vWhich > 0.5 ? 1 : 0;
@@ -154,13 +154,18 @@ export class Glance {
 
           /* Fibres run from the pupil outwards; the rim is dark and has no hard edge. */
           vec3 right = unit(cross(vec3(0.0, 1.0, 0.0), gaze)), up = cross(gaze, right);
-          float round_ = angle(dot(L, up), dot(L, right)) / 6.2831853, rho = a / 0.405;
+          float round_ = angle(dot(L, up), dot(L, right)) / 6.2831853, disc = 0.405 * uLens[1].w, rho = a / max(disc, 0.1);
           float fibre = mix(texture(uNoise, vec2(round_ * 3.0, rho * 0.05 + 0.2)).r, texture(uNoise, vec2(round_ * 7.0, rho * 0.09 + 0.6)).b, 0.45);
           vec3 iris = mix(vec3(0.0110, 0.0056, 0.0044), vec3(0.0400, 0.0185, 0.0112), sat(0.10 + 1.0 * fibre));
           iris *= 0.75 + 0.75 * (1.0 - smoothstep(-0.7, 0.1, dot(L - gaze, up) / 0.4));
           iris = mix(iris, vec3(0.0065, 0.0042, 0.0038), smoothstep(0.66, 1.0, rho));
+          /* A lens is printed as rays: her own iris is seen between them near the pupil, and it is darkest at its rim. */
+          float ray = sat(0.25 + 1.1 * fibre), print = uLens[0].w * smoothstep(0.36, 0.54, rho + 0.22 * (fibre - 0.5));
+          vec3 tint = mix(uLens[0].rgb, uLens[1].rgb, smoothstep(0.50, 0.90, rho + 0.30 * (fibre - 0.5))) * (0.45 + 0.85 * ray);
+          tint *= 0.80 + 0.55 * (1.0 - smoothstep(-0.7, 0.3, dot(L - gaze, up) / 0.4));
+          iris = mix(iris, mix(tint, uLens[1].rgb * 0.16, smoothstep(0.80, 0.98, rho)), print);
           iris = mix(vec3(0.0020), iris, smoothstep(0.150 - soft, 0.165 + soft, a));
-          float edge = 1.0 - smoothstep(0.405 - 0.022 - soft, 0.405 + 0.022 + soft, a);
+          float edge = 1.0 - smoothstep(disc - 0.022 - soft, disc + 0.022 + soft, a);
 
           /* The upper lid and its lashes throw a soft shade, the corners lie deep. */
           float shade = mix(0.26, 1.0, smoothstep(-0.2, mix(3.2, 4.2, edge), under)) * mix(0.72, 1.0, smoothstep(-0.1, 1.4, above));

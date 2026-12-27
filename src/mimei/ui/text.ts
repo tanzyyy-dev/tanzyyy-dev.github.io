@@ -38,6 +38,8 @@ export interface DressText {
   /** The panel for the face, the way back from it, and what can be done there. */
   face: string;
   clothes: string;
+  deck: string;
+  undeck: string;
   shut: string;
   bare: string;
   first: string;
@@ -528,6 +530,8 @@ const ja: Text = {
     twirl: 'まわる',
     face: '化粧',
     clothes: '服と髪',
+    deck: '眼鏡と飾り',
+    undeck: 'すべて外す',
     shut: '目を閉じる',
     bare: '素顔',
     first: 'もとの姿',
@@ -546,7 +550,7 @@ const ja: Text = {
         noseX: '左右', noseLong: '高さ', noseWide: '横幅', noseTall: '縦幅', noseZ: '鼻の高さ', bridge: '鼻筋', noseUp: '鼻先の向き',
         mouthX: '左右', mouthY: '高さ', mouthWide: '横幅', lips: '厚み', lipTop: '上唇と下唇', corner: '口角', mouthZ: '前後',
       },
-      traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', brows: '眉', lashes: 'まつ毛', cheeks: '頬', mark: '文様', mood: '表情' },
+      traits: { wear: '服', dye: '服の色', hair: '髪型', tint: '髪の色', base: '肌', lips: '紅', eyes: '目元', brows: '眉', lashes: 'まつ毛', cheeks: '頬', mark: '文様', mood: '表情', lens: '瞳', specs: '眼鏡', rim: '枠の色', glass: 'レンズの色', ring: '耳飾り', pin: '髪飾り', gem: '飾りの色' },
       kinds: {
         wear: { cloak: 'いつもの外套', down: 'フードを下ろす', robe: '長衣', haori: '羽織と袴', dress: 'ドレス' },
         dye: { night: '夜', indigo: '藍', madder: '茜', turmeric: '鬱金', pine: '松葉', wisteria: '藤', ink: '墨', plain: '生成り', mixed: '色を作る' },
@@ -560,6 +564,13 @@ const ja: Text = {
         cheeks: { bare: 'なし', peach: '桃', evening: '夕映え', freckles: 'そばかす', tipsy: 'ほろ酔い', glow: '真珠', mixed: '色を作る' },
         mark: { none: 'なし', blossom: '花', moon: '月', ring: '環', stars: '星', waves: '波', mole: '泣きぼくろ' },
         mood: { calm: '自然', smile: '微笑み', laugh: '笑顔', wink: '片目', wonder: '驚き', wistful: '憂い', sulk: 'すねる', drowsy: 'まどろみ' },
+        lens: { own: '裸眼', large: '黒目がち', hazel: 'はしばみ', chestnut: '栗', mist: '霧', moss: '苔', water: '水', violet: '菫', gold: '金', dawn: '未明', mixed: '色を作る' },
+        specs: { none: 'なし', round: '丸眼鏡', large: '大きな丸', square: '四角', half: '半縁', cat: '猫の目', drop: '飛行士', single: '片眼鏡' },
+        rim: { gold: '金', silver: '銀', black: '黒', shell: 'べっ甲', red: '赤', ivory: '象牙', mixed: '色を作る' },
+        glass: { clear: '透明', smoke: '黒', umber: '茶', rose: '薔薇', sea: '海', dusk: '宵', mixed: '色を作る' },
+        ring: { none: 'なし', pearl: '真珠', stone: '石', hoop: '輪', drop: '雫', moon: '三日月', bell: '鈴', tassel: '房' },
+        pin: { none: 'なし', blossom: '花', stars: '星', comb: '櫛', ribbon: 'リボン', band: 'カチューシャ' },
+        gem: { pearl: '真珠', gold: '金', silver: '銀', coral: '珊瑚', jade: '翡翠', lapis: '瑠璃', mixed: '色を作る' },
       },
     },
     back: '美術館へ戻る',
@@ -886,6 +897,8 @@ const en: Text = {
     twirl: 'Twirl',
     face: 'Face',
     clothes: 'Clothes',
+    deck: 'Glasses and jewellery',
+    undeck: 'Take all off',
     shut: 'Close eyes',
     bare: 'Bare face',
     first: 'As I came',
@@ -904,7 +917,7 @@ const en: Text = {
         noseX: 'Sideways', noseLong: 'Height', noseWide: 'Width', noseTall: 'Tallness', noseZ: 'Projection', bridge: 'Bridge', noseUp: 'Tip',
         mouthX: 'Sideways', mouthY: 'Height', mouthWide: 'Width', lips: 'Fullness', lipTop: 'Upper or lower', corner: 'Corners', mouthZ: 'Projection',
       },
-      traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', brows: 'Brows', lashes: 'Lashes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look' },
+      traits: { wear: 'Clothes', dye: 'Dye', hair: 'Hair', tint: 'Hair colour', base: 'Skin', lips: 'Lips', eyes: 'Eyes', brows: 'Brows', lashes: 'Lashes', cheeks: 'Cheeks', mark: 'Mark', mood: 'Look', lens: 'Lenses', specs: 'Glasses', rim: 'Frame', glass: 'Tint', ring: 'Earrings', pin: 'In the hair', gem: 'Colour of ornaments' },
       kinds: {
         wear: { cloak: 'The old cloak', down: 'Hood down', robe: 'Long robe', haori: 'Haori and hakama', dress: 'Dress' },
         dye: { night: 'Night', indigo: 'Indigo', madder: 'Madder', turmeric: 'Turmeric', pine: 'Pine', wisteria: 'Wisteria', ink: 'Ink', plain: 'Undyed', mixed: 'Mix my own' },
@@ -918,6 +931,13 @@ const en: Text = {
         cheeks: { bare: 'Bare', peach: 'Peach', evening: 'Evening', freckles: 'Freckles', tipsy: 'Tipsy', glow: 'Pearl', mixed: 'Mix my own' },
         mark: { none: 'None', blossom: 'Blossom', moon: 'Moon', ring: 'Ring', stars: 'Stars', waves: 'Waves', mole: 'Beauty mark' },
         mood: { calm: 'Natural', smile: 'Smile', laugh: 'Beam', wink: 'Wink', wonder: 'Wonder', wistful: 'Wistful', sulk: 'Sulk', drowsy: 'Drowsy' },
+        lens: { own: 'None', large: 'Larger, dark', hazel: 'Hazel', chestnut: 'Chestnut', mist: 'Mist', moss: 'Moss', water: 'Water', violet: 'Violet', gold: 'Gold', dawn: 'Daybreak', mixed: 'Mix my own' },
+        specs: { none: 'None', round: 'Round', large: 'Large round', square: 'Square', half: 'Half rim', cat: 'Cat-eye', drop: 'Aviator', single: 'Monocle' },
+        rim: { gold: 'Gold', silver: 'Silver', black: 'Black', shell: 'Tortoiseshell', red: 'Red', ivory: 'Ivory', mixed: 'Mix my own' },
+        glass: { clear: 'Clear', smoke: 'Smoke', umber: 'Brown', rose: 'Rose', sea: 'Sea', dusk: 'Dusk', mixed: 'Mix my own' },
+        ring: { none: 'None', pearl: 'Pearl', stone: 'Stone', hoop: 'Hoop', drop: 'Drop', moon: 'Crescent', bell: 'Bell', tassel: 'Tassel' },
+        pin: { none: 'None', blossom: 'Blossom', stars: 'Stars', comb: 'Comb', ribbon: 'Ribbon', band: 'Band' },
+        gem: { pearl: 'Pearl', gold: 'Gold', silver: 'Silver', coral: 'Coral', jade: 'Jade', lapis: 'Lapis', mixed: 'Mix my own' },
       },
     },
     back: 'Back to the museum',

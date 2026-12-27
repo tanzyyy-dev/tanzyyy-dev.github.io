@@ -202,8 +202,9 @@ export class Room implements Realm {
     });
     s.ui.hint(document.body.dataset.touch ? t.touch1 : t.mouse);
   }
-  private showMe(page: 'clothes' | 'face' | 'form' = 'clothes') {
+  private showMe(page: 'clothes' | 'face' | 'deck' | 'form' = 'clothes') {
     const face = page === 'face';
+    const deck = page === 'deck';
     const { s } = this;
     const t = s.text.dress;
     const now = () => this.s.save.me!;
@@ -213,8 +214,8 @@ export class Room implements Realm {
       options: me.LOOKS[k].map((id) => ({ id: id as string, name: (t.my.kinds[k] as Record<string, string>)[id], tint: css(me.HUES[k]?.[id]) })),
       mix: me.hued(k) ? { id: me.MIXED, now: () => now().mix?.[k] ?? '#808080', set: (hex: string) => this.mix(k, hex), done: () => s.persist() } : undefined,
     });
-    const door = (name: string, to: 'clothes' | 'face' | 'form') => ({ key: '', name, options: [], go: () => this.showMe(to) });
-    const any = (all: readonly me.Trait[]) => this.wear(me.looksOf({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>((k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k]).filter((id) => id !== me.MIXED), now()[k])])) }));
+    const door = (name: string, to: 'clothes' | 'face' | 'deck' | 'form') => ({ key: '', name, options: [], go: () => this.showMe(to) });
+    const any = (all: readonly me.Trait[]) => this.wear(me[all === me.DECKED ? 'shown' : 'looksOf']({ ...now(), ...Object.fromEntries(all.map((k) => [k, other<string>((k === 'wear' ? me.LOOKS.wear.slice(1) : me.LOOKS[k]).filter((id) => id !== me.MIXED), now()[k])])) } as me.Looks));
     this.closer = page === 'clothes' ? 0 : 2;
     this.part = page === 'form' ? me.PARTS[0] : null;
     if (page === 'form') {
@@ -232,7 +233,7 @@ export class Room implements Realm {
             pads: me.PADS[k].map(([name, x, y]) => ({ name: t.my.pads[name], x: measure(x), y: measure(y) })),
             sliders: me.MEASURES[k].filter((id) => !me.PADS[k].some((p) => (p as readonly string[]).includes(id, 1))).map(measure),
           })),
-          door(t.face, 'face'), door(t.clothes, 'clothes'),
+          door(t.face, 'face'), door(t.deck, 'deck'), door(t.clothes, 'clothes'),
         ],
         now: () => ({}),
         idle: () => false,
@@ -251,15 +252,18 @@ export class Room implements Realm {
       return;
     }
     s.ui.wardrobe({
-      name: face ? t.face : t.mine,
-      rows: face ? [...me.PAINTED.map(row), ...me.FELT.map(row), door(t.clothes, 'clothes'), door(t.form, 'form')] : [...me.WORN.map(row), door(t.face, 'face'), door(t.form, 'form')],
+      name: face ? t.face : deck ? t.deck : t.mine,
+      rows: face ? [...me.PAINTED.map(row), ...me.FELT.map(row), door(t.deck, 'deck'), door(t.clothes, 'clothes'), door(t.form, 'form')]
+        : deck ? [...me.DECKED.map(row), door(t.clothes, 'clothes'), door(t.face, 'face'), door(t.form, 'form')]
+        : [...me.WORN.map(row), door(t.face, 'face'), door(t.deck, 'deck'), door(t.form, 'form')],
       now: () => now() as Record<me.Trait, string>,
       idle: () => false,
       tall: true,
-      open: (k) => (this.closer = face ? 2 : k === 'hair' || k === 'tint' ? 1 : 0),
+      open: (k) => (this.closer = face ? 2 : deck ? (k === 'pin' || k === 'gem' ? 1.35 : 1.8) : k === 'hair' || k === 'tint' ? 1 : 0),
       pick: (k, id) => this.wear(me.changed(now(), k as me.Trait, id)),
       acts: face
         ? [[t.shut, () => s.figure.rest(2.6)], [t.any, () => any(me.PAINTED)], [t.bare, () => this.wear({ ...now(), ...me.BARE })]]
+        : deck ? [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.DECKED)], [t.undeck, () => this.wear({ ...now(), ...me.PLAINLY })]]
         : [[t.twirl, () => (this.twirl ||= 2 * PI)], [t.any, () => any(me.WORN)], [t.first, () => this.wear({ ...me.FIRST, mix: now().mix, form: now().form })]],
       done: [t.done, () => this.close()],
       mixer: t.mixer,
