@@ -705,16 +705,84 @@
         "repositoryUrl": "https://github.com/tanzyyy-dev/you-are-a-game-engineer",
         "availabilityStatus": "active",
         "playUrl": "https://tanzyyy-dev.github.io/you-are-a-game-engineer/",
-        "version": "0.6.0",
+        "version": "0.7.0",
         "updatedAt": "2026-12-29",
         "updateNotes": [
           {
-            "ja": "公開しました。六つの工程を十の架空モデルに任せ、約6分の3Dデモを鑑賞できます。",
-            "en": "First public version: hand six jobs to ten fictional models and watch a 3D demo of about six minutes."
+            "ja": "担当の癖で起きる笑いが、七十二そろいました。誰に任せ、どの Effort で頼むかで、出る笑いが変わります。",
+            "en": "All seventy-two gags caused by the makers' habits are in. Which ones you get depends on whom you ask, and at what Effort."
           },
           {
-            "ja": "担当の癖で崩れる二十四の見せ場と、三つの大トリを収録しました。",
-            "en": "Includes twenty-four scenes bent by the habits of whoever made them, and three special finales."
+            "ja": "最後に水の中から現れるものが、十人の担当すべてで変わるようになりました。",
+            "en": "All ten makers now have a finale of their own rising out of the water."
+          },
+          {
+            "ja": "詰めこみすぎた納品物は、途中で上映中止になって謝罪会見が始まるか、幕が開かなくなります。",
+            "en": "Cram in too much and the film is called off half-way for a press apology, or the curtain never opens at all."
+          }
+        ],
+        "homeFeature": "update"
+      }
+    },
+    {
+      "id": 1516328612,
+      "name": "exit-error",
+      "project": {
+        "slug": "exit-error",
+        "category": "games",
+        "title": "EXIT ERROR",
+        "summary": {
+          "ja": "非常口から飛び出したピクトグラムを引っぱって、看板へ投げ戻そう。壁や回転棒で跳ね回り、一投で帰るか、リングを集めて寄り道するか。ゴールの瞬間のポーズに芸術点がつきます。",
+          "en": "Pull back and fling a runaway exit sign figure home. Bank off walls and spinning bars for a hole in one, or take the scenic route through the rings. Your landing pose earns artistic marks."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/synced/7cdeb135b6c1c83e1fdbda1eeb806337555017882fd44391f61958d02589f64d.gif",
+            "alt": {
+              "ja": "ピクトグラムがリングを2個くぐり、一投で非常口に飛び込む様子",
+              "en": "The figure flies through two rings and into the exit sign in a single shot."
+            }
+          }
+        ],
+        "releasedAt": "2026-12-29",
+        "genre": {
+          "ja": "3D物理アクション",
+          "en": "3D physics action"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "format": "browser",
+        "pricingModel": "free",
+        "authRequirement": "none",
+        "notices": [
+          {
+            "kind": "requirement",
+            "text": {
+              "ja": "WebGL 2 対応ブラウザが必要です。",
+              "en": "Requires a browser with WebGL 2 support."
+            }
+          },
+          {
+            "kind": "storage",
+            "text": {
+              "ja": "自己ベストと音声設定をブラウザに保存します。",
+              "en": "Personal bests and sound settings are stored in your browser."
+            }
+          }
+        ],
+        "repositoryUrl": "https://github.com/tanzyyy-dev/exit-error",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/exit-error/",
+        "version": "0.1.0",
+        "updatedAt": "2026-12-29",
+        "updateNotes": [
+          {
+            "ja": "3D物理アクション「EXIT ERROR」を公開しました。帰還ポーズの採点結果を画像で保存できます。",
+            "en": "Released EXIT ERROR, a 3D physics game. Save your landing pose and scores as an image."
           }
         ],
         "homeFeature": "new-release"
