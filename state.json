@@ -620,6 +620,105 @@
         ],
         "homeFeature": "new-release"
       }
+    },
+    {
+      "id": 1514852941,
+      "name": "you-are-a-game-engineer",
+      "project": {
+        "slug": "you-are-a-game-engineer",
+        "category": "games",
+        "title": "あなたは優秀なゲームエンジニアです。",
+        "summary": {
+          "ja": "依頼は「忍が姫を救い、からくり屋敷から脱出するゲーム」。指揮役のAIになって六つの工程を架空のAIたちに任せると、できあがったゲームが3Dの自動デモで上映されます。誰に任せたかで、同じ屋敷がまともな活劇にも、とんでもない納品物にもなります。",
+          "en": "The client wants a game about a ninja rescuing a princess from a mansion full of contraptions. You play the AI in charge: hand six jobs to fictional AI models, then watch the finished game run as a real-time 3D demo. Depending on who did what, the same mansion becomes a proper adventure, or something no client should ever receive."
+        },
+        "media": [
+          {
+            "type": "image",
+            "src": "/synced/d3bd3ebe77140f801fc67547cac5095e7f9157729ae4a9cc7d8f3df17bd5199c.jpg",
+            "alt": {
+              "ja": "廊下の床から飛び出した竹槍の間で、目を丸くして固まる忍と姫",
+              "en": "A ninja and a princess frozen wide-eyed among bamboo spears that shot up through a corridor floor"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/096199a768ede87a34b4f97b0e12608c123eab70ed854420a256d1148a87eef7.jpg",
+            "alt": {
+              "ja": "満月の下、大屋根の棟を天守へ向かって走る忍",
+              "en": "The ninja running along a rooftop ridge towards the castle keep under a full moon"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/b199a832dd0c6f1e89e8679f69989e7ac68b92ae76ba45fc5f0bdb97622fdba8.jpg",
+            "alt": {
+              "ja": "鬼面の武者の刀を、忍が手甲で弾き返す場面",
+              "en": "The ninja deflecting the sword of a warrior in a demon mask with an armoured gauntlet"
+            }
+          },
+          {
+            "type": "image",
+            "src": "/synced/12614ee591c92ed152f0b82bd5cb1766da9d55fddff8f0b23ba4843e244366c5.jpg",
+            "alt": {
+              "ja": "大蝦蟇が長い舌を伸ばし、鬼面の武者に貼り付ける場面",
+              "en": "A giant toad slapping its long tongue onto the masked warrior"
+            }
+          }
+        ],
+        "releasedAt": "2026-12-29",
+        "genre": {
+          "ja": "AI制作指揮コメディ",
+          "en": "AI production comedy"
+        },
+        "devices": [
+          "pc",
+          "tablet",
+          "smartphone"
+        ],
+        "format": "browser",
+        "pricingModel": "free",
+        "authRequirement": "none",
+        "notices": [
+          {
+            "kind": "requirement",
+            "text": {
+              "ja": "WebGL 2 対応のブラウザが必要です。音声を使用します。",
+              "en": "Requires a browser with WebGL 2. Uses sound."
+            }
+          },
+          {
+            "kind": "info",
+            "text": {
+              "ja": "初回は40MB前後を読み込みます。Wi-Fiでの接続をおすすめします。",
+              "en": "Loads around 40 MB the first time; Wi-Fi is recommended."
+            }
+          },
+          {
+            "kind": "info",
+            "text": {
+              "ja": "文字と音声は日本語です。お下品な笑いを少し含みます。",
+              "en": "Text and voices are in Japanese. Contains some toilet humour."
+            }
+          }
+        ],
+        "repositoryUrl": "https://github.com/tanzyyy-dev/you-are-a-game-engineer",
+        "availabilityStatus": "active",
+        "playUrl": "https://tanzyyy-dev.github.io/you-are-a-game-engineer/",
+        "version": "0.6.0",
+        "updatedAt": "2026-12-29",
+        "updateNotes": [
+          {
+            "ja": "公開しました。六つの工程を十の架空モデルに任せ、約6分の3Dデモを鑑賞できます。",
+            "en": "First public version: hand six jobs to ten fictional models and watch a 3D demo of about six minutes."
+          },
+          {
+            "ja": "担当の癖で崩れる二十四の見せ場と、三つの大トリを収録しました。",
+            "en": "Includes twenty-four scenes bent by the habits of whoever made them, and three special finales."
+          }
+        ],
+        "homeFeature": "new-release"
+      }
     }
   ],
   "articles": [
