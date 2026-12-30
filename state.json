@@ -705,20 +705,12 @@
         "repositoryUrl": "https://github.com/tanzyyy-dev/you-are-a-game-engineer",
         "availabilityStatus": "active",
         "playUrl": "https://tanzyyy-dev.github.io/you-are-a-game-engineer/",
-        "version": "0.9.0",
+        "version": "0.9.1",
         "updatedAt": "2026-12-30",
         "updateNotes": [
           {
-            "ja": "はじめて開くと、起動画面から音つきのオープニングが始まるようになりました。依頼人から届いた「いまのゲーム」を観てから、作り直しに取り掛かります。",
-            "en": "A first visit now opens with a start screen and an opening with sound: you watch the game the client already has, then set about remaking it."
-          },
-          {
-            "ja": "納品されたムービーがトップページに残るようになりました。解放した条件と担当の顔ぶれを確かめて、もう一度観られます。",
-            "en": "Films that were delivered now stay on the front page. See what unlocked each one and who made it, and watch it again."
-          },
-          {
-            "ja": "ムービーの再生速度を、1倍・1.5倍・2倍から選べるようになりました。速くしても、声と曲の高さは変わりません。",
-            "en": "Films can now play at 1x, 1.5x or 2x speed, with voices and music kept at their own pitch."
+            "ja": "スマートフォンでムービーを続けて観ると、途中でページが落ちる問題を直しました。",
+            "en": "Fixed the page being closed partway through when several films were watched in a row on a phone."
           }
         ],
         "homeFeature": "update"
