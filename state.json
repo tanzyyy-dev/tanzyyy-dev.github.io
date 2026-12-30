@@ -705,20 +705,20 @@
         "repositoryUrl": "https://github.com/tanzyyy-dev/you-are-a-game-engineer",
         "availabilityStatus": "active",
         "playUrl": "https://tanzyyy-dev.github.io/you-are-a-game-engineer/",
-        "version": "0.7.0",
-        "updatedAt": "2026-12-29",
+        "version": "0.9.0",
+        "updatedAt": "2026-12-30",
         "updateNotes": [
           {
-            "ja": "担当の癖で起きる笑いが、七十二そろいました。誰に任せ、どの Effort で頼むかで、出る笑いが変わります。",
-            "en": "All seventy-two gags caused by the makers' habits are in. Which ones you get depends on whom you ask, and at what Effort."
+            "ja": "はじめて開くと、起動画面から音つきのオープニングが始まるようになりました。依頼人から届いた「いまのゲーム」を観てから、作り直しに取り掛かります。",
+            "en": "A first visit now opens with a start screen and an opening with sound: you watch the game the client already has, then set about remaking it."
           },
           {
-            "ja": "最後に水の中から現れるものが、十人の担当すべてで変わるようになりました。",
-            "en": "All ten makers now have a finale of their own rising out of the water."
+            "ja": "納品されたムービーがトップページに残るようになりました。解放した条件と担当の顔ぶれを確かめて、もう一度観られます。",
+            "en": "Films that were delivered now stay on the front page. See what unlocked each one and who made it, and watch it again."
           },
           {
-            "ja": "詰めこみすぎた納品物は、途中で上映中止になって謝罪会見が始まるか、幕が開かなくなります。",
-            "en": "Cram in too much and the film is called off half-way for a press apology, or the curtain never opens at all."
+            "ja": "ムービーの再生速度を、1倍・1.5倍・2倍から選べるようになりました。速くしても、声と曲の高さは変わりません。",
+            "en": "Films can now play at 1x, 1.5x or 2x speed, with voices and music kept at their own pitch."
           }
         ],
         "homeFeature": "update"
