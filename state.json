@@ -724,8 +724,8 @@
         "category": "games",
         "title": "EXIT ERROR",
         "summary": {
-          "ja": "非常口から飛び出したピクトグラムを引っぱって、看板へ投げ戻そう。壁や回転棒で跳ね回り、一投で帰るか、リングを集めて寄り道するか。ゴールの瞬間のポーズに芸術点がつきます。",
-          "en": "Pull back and fling a runaway exit sign figure home. Bank off walls and spinning bars for a hole in one, or take the scenic route through the rings. Your landing pose earns artistic marks."
+          "ja": "非常口から逃げ出したピクトグラムを引っぱって、看板へ投げ戻そう。全10面を一投ずつ攻略するか、街を自由に跳ね回るか。フリーモードでは、看板に飛び込んだ瞬間の珍ポーズに芸術点がつきます。",
+          "en": "Pull back and fling a runaway pictogram into a sign. Take on ten one-shot challenges or bounce freely across the city in Free Mode, where your landing pose earns artistic marks."
         },
         "media": [
           {
@@ -769,15 +769,24 @@
         "repositoryUrl": "https://github.com/tanzyyy-dev/exit-error",
         "availabilityStatus": "active",
         "playUrl": "https://tanzyyy-dev.github.io/exit-error/",
-        "version": "0.1.0",
-        "updatedAt": "2026-12-29",
+        "version": "1.0.0",
+        "updatedAt": "2026-12-31",
         "updateNotes": [
           {
-            "ja": "3D物理アクション「EXIT ERROR」を公開しました。帰還ポーズの採点結果を画像で保存できます。",
-            "en": "Released EXIT ERROR, a 3D physics game. Save your landing pose and scores as an image."
+            "ja": "EXIT ERROR Ver.1.0 正式公開。チャレンジでは街の地図から全10面の看板を選び、一投での帰還を狙います。",
+            "en": "EXIT ERROR Ver.1.0 is out. Pick a sign on the city map and aim for a one-shot finish in each of ten Challenge stages."
+          },
+          {
+            "ja": "フリーモードではリングを集めて弾力を上げ、壁や回転棒を使って街を跳ね回れます。",
+            "en": "In Free Mode, collect rings to get springier and bounce across the city using walls and spinning bars."
+          },
+          {
+            "ja": "フリーモードで決めた帰還ポーズは、綺麗さと芸術点を添えて画像に保存できます。",
+            "en": "Save your Free Mode landing pose as an image with your beauty and artistry scores."
           }
         ],
-        "homeFeature": "new-release"
+        "homeFeature": "update",
+        "releaseUrl": "https://github.com/tanzyyy-dev/exit-error/releases/tag/v1.0.0"
       }
     }
   ],
